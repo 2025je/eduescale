@@ -43,6 +43,33 @@ def _create_database(path, records):
         database.commit()
 
 
+def test_stream_schools_uses_batches_and_can_be_cancelled(tmp_path):
+    source = tmp_path / "offline.sqlite3"
+    _create_database(
+        source,
+        [("Lima", "Lima", "Lima", {"nombre": str(index)}) for index in range(501)],
+    )
+    use_cases = OfflineDatabaseUseCases(SqliteOfflineDatabaseRepository())
+    batches = []
+    use_cases.stream_schools(source, lambda: False, batches.append)
+    assert [len(batch) for batch in batches] == [500, 1]
+    assert batches[-1][0]["nombre"] == "500"
+
+    batches.clear()
+    with pytest.raises(SearchCancelled):
+        use_cases.stream_schools(source, lambda: bool(batches), batches.append)
+    assert [len(batch) for batch in batches] == [500]
+
+
+def test_stream_schools_reports_invalid_records(tmp_path):
+    source = tmp_path / "offline.sqlite3"
+    _create_database(source, [("Lima", "Lima", "Lima", ["invalid"])])
+    with pytest.raises(TypeError, match="registro 1"):
+        OfflineDatabaseUseCases(SqliteOfflineDatabaseRepository()).stream_schools(
+            source, lambda: False, lambda _batch: None
+        )
+
+
 def test_legacy_database_refuses_new_level_and_management_filters(tmp_path):
     source = tmp_path / "old.sqlite3"
     _create_database(source, [("Lima", "Lima", "Lima", {"nivel": "primaria"})])

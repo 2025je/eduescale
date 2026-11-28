@@ -27,6 +27,7 @@ HEADERS = (
     "Alumnos",
     "Secciones",
 )
+GOOGLE_MAPS_HEADER = "Google Maps"
 EXCEL_MAX_ROWS = 1_048_576
 EXCEL_LEVEL_LABELS = {
     "inicial": "Inicial",
@@ -93,7 +94,25 @@ class _DistrictSheetState(TypedDict):
     table_order: int
 
 
-def export_excel(database_path: Path, output_path: Path) -> None:
+def google_maps_url(item: dict) -> str | None:
+    latitude = item.get("latitud")
+    longitude = item.get("longitud")
+    if (
+        isinstance(latitude, bool)
+        or not isinstance(latitude, (int, float))
+        or not -90 <= latitude <= 90
+        or isinstance(longitude, bool)
+        or not isinstance(longitude, (int, float))
+        or not -180 <= longitude <= 180
+    ):
+        return None
+    return f"https://www.google.com/maps/search/?api=1&query={latitude},{longitude}"
+
+
+def export_excel(
+    database_path: Path, output_path: Path, include_google_maps: bool = False
+) -> None:
+    headers = HEADERS + (GOOGLE_MAPS_HEADER,) if include_google_maps else HEADERS
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temporary_path = create_temporary_export_path(output_path, ".xlsx")
     workbook = Workbook(write_only=True)
@@ -127,6 +146,8 @@ def export_excel(database_path: Path, output_path: Path) -> None:
             ("H", 14),
         ):
             worksheet.column_dimensions[column].width = width
+        if include_google_maps:
+            worksheet.column_dimensions["I"].width = 18
         return {
             "worksheet": worksheet,
             "current_level": None,
@@ -154,6 +175,7 @@ def export_excel(database_path: Path, output_path: Path) -> None:
             table_number,
             state["table_start_row"],
             state["sheet_row_count"],
+            headers,
         )
 
     try:
@@ -206,13 +228,14 @@ def export_excel(database_path: Path, output_path: Path) -> None:
                             district,
                             EXCEL_LEVEL_LABELS[level],
                             MANAGEMENT_LABELS[management],
+                            len(headers),
                         ),
                     )
                     append_row(
                         current_state,
                         [
                             _safe_cell(current_state["worksheet"], header)
-                            for header in HEADERS
+                            for header in headers
                         ],
                     )
                     current_state["table_start_row"] = current_state["sheet_row_count"]
@@ -221,24 +244,31 @@ def export_excel(database_path: Path, output_path: Path) -> None:
                     current_state["table_order"] = 0
 
                 current_state["table_order"] += 1
-                append_row(
-                    current_state,
-                    [
-                        _safe_cell(
-                            current_state["worksheet"], current_state["table_order"]
-                        ),
-                        *(
-                            _safe_cell(current_state["worksheet"], item[field])
-                            for field in EXCEL_FIELDS
-                        ),
-                    ],
-                )
+                row = [
+                    _safe_cell(
+                        current_state["worksheet"], current_state["table_order"]
+                    ),
+                    *(
+                        _safe_cell(current_state["worksheet"], item[field])
+                        for field in EXCEL_FIELDS
+                    ),
+                ]
+                if include_google_maps:
+                    url = google_maps_url(item)
+                    cell = _safe_cell(
+                        current_state["worksheet"], "Ver mapa" if url else None
+                    )
+                    if url:
+                        cell.hyperlink = url
+                        cell.style = "Hyperlink"
+                    row.append(cell)
+                append_row(current_state, row)
 
         if current_state is None:
             current_state = create_sheet_state("Sin datos")
             append_row(
                 current_state,
-                [_safe_cell(current_state["worksheet"], header) for header in HEADERS],
+                [_safe_cell(current_state["worksheet"], header) for header in headers],
             )
         else:
             finish_table(current_state)
@@ -296,7 +326,9 @@ def management_group(item: dict) -> str:
     return "sin_especificar"
 
 
-def _district_heading(worksheet, region, province, district, level, management):
+def _district_heading(
+    worksheet, region, province, district, level, management, column_count
+):
     fill = PatternFill(fill_type="solid", fgColor="1E4D73")
     row = []
     for index, value in enumerate(
@@ -307,7 +339,7 @@ def _district_heading(worksheet, region, province, district, level, management):
             f"Nivel: {level}",
             f"Gestión: {management}",
         )
-        + ("",) * (len(HEADERS) - 5)
+        + ("",) * (column_count - 5)
     ):
         cell = _safe_cell(worksheet, value)
         if index < 5:
@@ -317,14 +349,14 @@ def _district_heading(worksheet, region, province, district, level, management):
     return row
 
 
-def _add_district_table(worksheet, table_number, start_row, end_row):
+def _add_district_table(worksheet, table_number, start_row, end_row, headers):
     table = Table(
         displayName=f"DistrictTable{table_number:04d}",
-        ref=f"A{start_row}:{get_column_letter(len(HEADERS))}{end_row}",
+        ref=f"A{start_row}:{get_column_letter(len(headers))}{end_row}",
     )
     table.tableColumns = [
         TableColumn(id=index, name=header)
-        for index, header in enumerate(HEADERS, start=1)
+        for index, header in enumerate(headers, start=1)
     ]
     table.tableStyleInfo = TableStyleInfo(
         name="TableStyleMedium2",

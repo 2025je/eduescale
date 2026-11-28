@@ -1,0 +1,50 @@
+import math
+
+EARTH_RADIUS_KM = 6371.0088
+
+
+def straight_line_seconds(
+    origin: tuple[float, float], destination: tuple[float, float], speed_kmh: float
+) -> float:
+    if not math.isfinite(speed_kmh) or speed_kmh <= 0:
+        raise ValueError("La velocidad debe ser mayor que cero.")
+    latitude1, longitude1 = map(math.radians, origin)
+    latitude2, longitude2 = map(math.radians, destination)
+    haversine = (
+        math.sin((latitude2 - latitude1) / 2) ** 2
+        + math.cos(latitude1)
+        * math.cos(latitude2)
+        * math.sin((longitude2 - longitude1) / 2) ** 2
+    )
+    distance_km = EARTH_RADIUS_KM * 2 * math.asin(math.sqrt(min(1, haversine)))
+    return distance_km / speed_kmh * 3600
+
+
+def straight_line_area(
+    origin: tuple[float, float], seconds: float, speed_kmh: float
+) -> dict[str, object]:
+    if not math.isfinite(speed_kmh) or speed_kmh <= 0 or seconds <= 0:
+        raise ValueError("El tiempo y la velocidad deben ser mayores que cero.")
+    latitude, longitude = map(math.radians, origin)
+    angular_distance = speed_kmh * seconds / 3600 / EARTH_RADIUS_KM
+    ring = []
+    for index in range(128):
+        bearing = 2 * math.pi * index / 128
+        destination_latitude = math.asin(
+            math.sin(latitude) * math.cos(angular_distance)
+            + math.cos(latitude) * math.sin(angular_distance) * math.cos(bearing)
+        )
+        destination_longitude = longitude + math.atan2(
+            math.sin(bearing) * math.sin(angular_distance) * math.cos(latitude),
+            math.cos(angular_distance)
+            - math.sin(latitude) * math.sin(destination_latitude),
+        )
+        ring.append(
+            [math.degrees(destination_longitude), math.degrees(destination_latitude)]
+        )
+    ring.append(ring[0])
+    return {
+        "type": "Feature",
+        "properties": {},
+        "geometry": {"type": "Polygon", "coordinates": [ring]},
+    }

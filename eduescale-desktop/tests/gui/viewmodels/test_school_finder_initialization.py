@@ -8,6 +8,8 @@ from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
 from eduescale.domain.schools import SchoolFilters
+from eduescale.gui.adapters.offline_map import OfflineMapRunner
+from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.application import create_view_model
 from eduescale.gui.contracts.ports import (
     DataSource,
@@ -143,7 +145,9 @@ def test_restores_export_folder_and_window_size(
         ),
         export_request_service=ExportRequestService(),
         offline_database_use_cases=offline_database_use_cases,
+        offline_map_runner=OfflineMapRunner(offline_database_use_cases),
         data_directory=tmp_path,
+        travel_times=TravelTimes(tmp_path),
     )
 
     try:
@@ -208,7 +212,9 @@ def test_restores_legacy_theme_and_persists_theme_mode(
         ),
         export_request_service=ExportRequestService(),
         offline_database_use_cases=offline_database_use_cases,
+        offline_map_runner=OfflineMapRunner(offline_database_use_cases),
         data_directory=tmp_path,
+        travel_times=TravelTimes(tmp_path),
     )
     changes = []
     view_model.darkThemeChanged.connect(lambda: changes.append(view_model.darkTheme))

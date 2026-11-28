@@ -632,6 +632,33 @@ def summarize_local_database_by_location(
 
 
 class SqliteOfflineDatabaseRepository:
+    def stream_schools(
+        self,
+        database_path: Path,
+        cancelled: Callable[[], bool],
+        school_batch: Callable[[list[dict[str, object]]], None],
+    ) -> None:
+        engine = create_database_engine(database_path, read_only=True)
+        try:
+            with engine.connect() as connection:
+                cursor = connection.exec_driver_sql("SELECT payload FROM records")
+                batch: list[dict[str, object]] = []
+                for index, (payload,) in enumerate(cursor, start=1):
+                    if cancelled():
+                        raise SearchCancelled
+                    batch.append(_decode_school_payload(payload, index))
+                    if len(batch) >= SEARCH_BATCH_SIZE:
+                        school_batch(batch)
+                        batch = []
+                if cancelled():
+                    raise SearchCancelled
+                if batch:
+                    school_batch(batch)
+        except (sqlite3.Error, SQLAlchemyError) as error:
+            raise DataAccessError(str(error)) from error
+        finally:
+            engine.dispose()
+
     def inspect(
         self,
         database_path: Path,

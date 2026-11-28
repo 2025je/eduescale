@@ -98,6 +98,19 @@ class LocalDatabaseSearchRunnerPort(Protocol):
     def shutdown(self) -> None: ...
 
 
+class OfflineMapRunnerPort(Protocol):
+    schoolsReceived: SignalInstance
+    detailsReceived: SignalInstance
+    failed: SignalInstance
+    finished: SignalInstance
+
+    def start(self, database_path: Path) -> None: ...
+
+    def cancel(self) -> None: ...
+
+    def shutdown(self) -> None: ...
+
+
 class ExportRunnerPort(Protocol):
     started: SignalInstance
     completed: SignalInstance
@@ -110,6 +123,7 @@ class ExportRunnerPort(Protocol):
         output_path: Path,
         password: str | None = None,
         compressed: bool = False,
+        include_google_maps: bool = False,
     ) -> None: ...
 
     def shutdown(self) -> None: ...

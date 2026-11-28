@@ -137,6 +137,55 @@ departamento, provincia y distrito. Luego elige gestión pública directa, públ
 de gestión privada o privada, y uno o varios niveles: Inicial, Primaria,
 Secundaria, Básica Alternativa, Educación Especial, Superior Pedagógica,
 Superior Artística, Superior Tecnológica o CETPRO.
+Al usar una base offline, la casilla **Mostrar colegios de la base offline**
+del mapa de selección permite mostrar u ocultar sus colegios con coordenadas
+válidas. Está marcada por defecto; los puntos se cargan progresivamente.
+Haz clic en un colegio para ver su ficha; al hacer clic fuera de los colegios
+puedes seguir seleccionando los límites geográficos. Los
+puntos corresponden a toda la base, antes de aplicar los filtros de búsqueda.
+En ambos mapas, **Agrupar colegios** permite activar o desactivar los grupos;
+está desmarcada por defecto y muestra los puntos individuales.
+
+Con **Tiempo de viaje** puedes mostrar un área de alcance para un tiempo máximo
+en el mapa de selección y en el mapa de resultados. Elige un distrito o un punto
+en el mapa y arrastra el marcador para ajustar el origen. En el mapa de selección,
+al seleccionar un distrito se usa inicialmente un punto interior representativo.
+Al elegir un punto con un clic o mover el marcador, también se identifica el
+distrito y se muestra junto con la provincia y el departamento.
+El área se dibuja en rojo transparente y no oculta ni filtra los colegios del mapa.
+En el cálculo por carretera, se rellenan los huecos interiores del contorno.
+Al seleccionar un colegio con un origen elegido, su ficha muestra la distancia y
+el tiempo estimado desde ese origen, sin calcularlos para los demás colegios.
+Después de calcular, al soltar el marcador en otra ubicación se recalcula el área
+con las opciones elegidas. Usa **Maximizar mapa** para ocupar la ventana y
+**Restaurar mapa** o Escape para volver a la vista anterior.
+
+La opción **Línea recta** es una estimación con velocidad configurable (40 km/h
+en automóvil o 5 km/h a pie por defecto); el área es un círculo aproximado y
+no sigue calles ni obstáculos.
+**Por carretera** usa una red vial offline de Perú para automóvil o a pie:
+descárgala explícitamente desde el panel (aproximadamente 425 MiB, más espacio
+temporal durante la descarga). Requiere Python 3.12 o superior. Los tiempos
+son estimaciones sin tráfico en tiempo real; los accesos desde el origen y los
+colegios a la red vial son aproximados y no se incluyen en el tiempo. El área
+por carretera es una isócrona aproximada de hasta 120 minutos; cerca de sus
+bordes puede diferir de los tiempos individuales de la lista.
+El área se muestra antes de que termine el cálculo de la lista; si este falla,
+el panel informa del error y conserva el área. La barra permanece animada mientras
+se calcula el área y después indica el avance sobre los colegios que se están
+procesando. Para evitar cálculos innecesarios,
+se reutiliza el motor y, con la versión compatible de Valhalla, se excluyen de
+la matriz los colegios demasiado lejanos incluso considerando velocidades y
+ajustes a la red muy conservadores. Al mover repetidamente el marcador se espera
+una breve pausa antes de recalcular.
+El panel muestra un diagnóstico con el tiempo en cola, la preparación del motor,
+el cálculo de la isócrona, la serialización JSON y el procesamiento y primer
+fotograma del mapa tras cargar el área. La red se puede leer de forma diferida durante el cálculo;
+por tanto, la preparación del motor no representa toda la carga de la red.
+El dibujo se mide desde que el mapa recibe el área, sin incluir su transferencia
+desde la aplicación.
+La visualización del mapa base puede necesitar conexión a internet.
+
 Pulsa **Agregar a mis búsquedas** para guardar los filtros y repite el
 proceso para agregar otros criterios. Cada combinación debe tener al menos una
 opción de Gestión y una de Nivel educativo. Puedes quitar combinaciones antes
@@ -160,8 +209,10 @@ Cada tabla indica el nivel y el distrito en su cabecera;
 sus columnas incluyen nombre del colegio, dirección, localidad, centro poblado
 (CP), turno, alumnos y secciones. La primera columna indica el orden de los
 colegios dentro de cada tabla, empezando en 1. Departamento, provincia y distrito solo
-aparecen en la cabecera de la tabla. No incluye coordenadas ni enlaces de Google
-Maps. El Excel se prepara en orientación horizontal y ajustado al ancho de página.
+aparecen en la cabecera de la tabla. En la confirmación de Excel o PDF se puede
+marcar **Añadir ubicación en Google Maps** para agregar un enlace por colegio a
+cada tabla; la celda queda vacía si faltan coordenadas válidas. La opción está
+desmarcada por defecto. El Excel se prepara en orientación horizontal y ajustado al ancho de página.
 El PDF conserva esta organización; cuando una tabla continúa en otra página,
 repite sus encabezados y mantiene cada fila de colegio completa.
 
@@ -267,8 +318,8 @@ visible. MapLibre se distribuye bajo BSD-3-Clause; su licencia está en
 `eduescale/gui/assets/maplibre/LICENSE.txt`.
 
 El mapa permite acercarse hasta el nivel 19. En la vista de colegios, los
-puntos cercanos se agrupan con un contador para mantener legible el mapa con
-miles de resultados; al pulsar un grupo, el mapa se acerca, y al seleccionar
+puedes agrupar los puntos cercanos con un contador para mantener legible el mapa
+con miles de resultados; al pulsar un grupo, el mapa se acerca, y al seleccionar
 un punto individual se abre la ficha del colegio. Durante la descarga, los
 puntos se envían al mapa en lotes de hasta 500 ubicaciones, espaciados para
 mantener ágil la interfaz sin reemplazar la capa incremental ni el clustering.

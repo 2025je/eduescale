@@ -16,15 +16,18 @@ from eduescale.application.use_cases.offline_database import (
 from eduescale.gui.adapters.export_runner import ExportRunner
 from eduescale.gui.adapters.local_database import LocalDatabaseSearchRunner
 from eduescale.gui.adapters.location_service import LocationService
+from eduescale.gui.adapters.offline_map import OfflineMapRunner
 from eduescale.gui.adapters.qt_logging import log_qt_message
 from eduescale.gui.adapters.resources import resource_path, resource_url
 from eduescale.gui.adapters.scrape_runner import ScrapeRunner
+from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
     DistrictMapCatalogPort,
     ExportRunnerPort,
     LocalDatabaseSearchRunnerPort,
     LocationServicePort,
     OfflineDatabaseUseCasesPort,
+    OfflineMapRunnerPort,
     ScrapeRunnerPort,
 )
 from eduescale.gui.services.district_map_catalog import DistrictMapCatalog
@@ -101,12 +104,17 @@ class ApplicationContainer(containers.DeclarativeContainer):
         LocalDatabaseSearchRunner,
         use_cases=offline_database_use_cases,
     )
+    offline_map_runner = providers.Factory(
+        OfflineMapRunner,
+        use_cases=offline_database_use_cases,
+    )
     school_search_workflow = providers.Factory(
         SchoolSearchWorkflow,
         scrape_runner=scrape_runner,
         local_database_search_runner=local_database_search_runner,
     )
     data_directory = providers.Callable(application_data_directory)
+    travel_times = providers.Factory(TravelTimes, data_directory=data_directory)
     export_history_store = providers.Factory(
         QSettingsExportHistoryStore,
         settings=settings,
@@ -138,6 +146,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         preferences=preferences,
         export_runner=export_runner,
         offline_database_use_cases=offline_database_use_cases,
+        offline_map_runner=offline_map_runner,
         offline_database_update_service=offline_database_update_service,
         export_history_store=export_history_store,
         district_map_catalog=district_map_catalog,
@@ -145,6 +154,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         school_search_service=school_search_service,
         export_request_service=export_request_service,
         data_directory=data_directory,
+        travel_times=travel_times,
     )
 
 
@@ -230,6 +240,7 @@ def create_view_model(
     school_search_service: SchoolSearchRequestServicePort | None = None,
     export_request_service: ExportRequestServicePort | None = None,
     school_search_workflow: SchoolSearchWorkflowPort | None = None,
+    offline_map_runner: OfflineMapRunnerPort | None = None,
 ) -> SchoolFinderViewModel:
     container = ApplicationContainer()
     if location_service is not None:
@@ -246,6 +257,8 @@ def create_view_model(
         container.offline_database_use_cases.override(
             providers.Object(offline_database_use_cases)
         )
+    if offline_map_runner is not None:
+        container.offline_map_runner.override(providers.Object(offline_map_runner))
     if offline_database_update_service is not None:
         container.offline_database_update_service.override(
             providers.Object(offline_database_update_service)

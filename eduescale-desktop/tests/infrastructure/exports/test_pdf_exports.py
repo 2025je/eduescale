@@ -18,6 +18,7 @@ def test_pdf_row_order_increments_and_restarts_for_each_table(mocker):
     renderer.title_font = object()
     renderer.header_font = object()
     renderer.body_font = object()
+    renderer.headers = pdf_module.HEADERS
     renderer._row_height = mocker.Mock(return_value=10)
     renderer._heading_height = mocker.Mock(return_value=10)
     renderer._draw_table_headers = mocker.Mock()
@@ -70,6 +71,7 @@ def test_pdf_keeps_next_district_table_on_page_when_it_fits(mocker):
     renderer.title_font = object()
     renderer.header_font = object()
     renderer.body_font = object()
+    renderer.headers = pdf_module.HEADERS
     renderer._row_height = mocker.Mock(return_value=10)
     renderer._heading_height = mocker.Mock(return_value=10)
     renderer._draw_table_headers = mocker.Mock()
@@ -165,7 +167,7 @@ def test_pdf_orders_levels_and_management_as_requested(mocker, tmp_path):
     tables = []
 
     class _RendererSpy:
-        def __init__(self, _writer, _painter):
+        def __init__(self, _writer, _painter, _include_google_maps):
             pass
 
         def draw_summary(self, *_args):
@@ -174,7 +176,7 @@ def test_pdf_orders_levels_and_management_as_requested(mocker, tmp_path):
         def start_table(self, _region, _province, _district, level, management, _row):
             tables.append((level, management))
 
-        def draw_row(self, _row):
+        def draw_row(self, _row, _map_url):
             pass
 
         def draw_empty(self):

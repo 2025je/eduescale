@@ -1,7 +1,10 @@
 import json
 import re
+import sqlite3
 import sys
+import threading
 import time
+from contextlib import closing
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -24,7 +27,10 @@ from shiboken6 import delete
 from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
+from eduescale.gui.adapters import travel_time as travel_time_adapter
 from eduescale.gui.adapters.local_database import LocalDatabaseSearchRunner
+from eduescale.gui.adapters.offline_map import OfflineMapRunner
+from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.application import (
     configure_application_font,
     configure_application_icon,
@@ -106,10 +112,13 @@ class FakeExportRunner(QObject):
         output_path,
         password=None,
         compressed=False,
+        include_google_maps=False,
     ):
         request = (export_type, database_path, output_path)
         if password is not None or compressed:
             request += (password, compressed)
+        if include_google_maps:
+            request += (include_google_maps,)
         self.started_requests.append(request)
 
     def shutdown(self):
@@ -152,7 +161,9 @@ view_model = SchoolFinderViewModel(
     ),
     export_request_service=ExportRequestService(),
     offline_database_use_cases=offline_database_use_cases,
+    offline_map_runner=OfflineMapRunner(offline_database_use_cases),
     data_directory=Path(sys.argv[2]).parent,
+    travel_times=TravelTimes(Path(sys.argv[2]).parent),
 )
 school_locations = []
 view_model.schoolLocationsReceived.connect(school_locations.extend)
@@ -199,7 +210,171 @@ def select_map_codes(webview, map_item, codes):
         ):
             application.processEvents()
             time.sleep(0.025)
-        assert qml_value(map_item, "selectedCodes") == expected_codes
+        assert qml_value(map_item, "selectedCodes") == expected_codes, (
+            qml_value(map_item, "selectedCodes"),
+            expected_codes,
+            map_item.property("loadingError"),
+            [warning.toString() for warning in qml_warnings],
+        )
+
+
+def assert_map_maximizes(
+    map_item, webview, button_name, while_maximized=None, use_escape=False
+):
+    surface = map_item.property("mapSurfaceItem")
+    button = child(button_name)
+    original_size = (surface.width(), surface.height())
+    selection = qml_value(map_item, "selectedCodes")
+    assert not map_item.property("maximized")
+    assert QMetaObject.invokeMethod(
+        webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "window.cameraBeforeMaximize = {zoom: map.getZoom(),"
+            " center: map.getCenter().toArray()};",
+        ),
+    )
+    button.click()
+    QTest.qWait(350)
+    assert map_item.property("maximized")
+    assert abs(surface.width() - window.width()) <= 1
+    assert abs(surface.height() - window.height()) <= 1
+    assert button.property("text") == "Restaurar mapa"
+    original_window_size = (window.width(), window.height())
+    window.resize(window.width() + 80, window.height() + 40)
+    QTest.qWait(250)
+    assert abs(surface.width() - window.width()) <= 1
+    assert abs(surface.height() - window.height()) <= 1
+    window.resize(*original_window_size)
+    QTest.qWait(250)
+    if while_maximized:
+        while_maximized()
+    assert QMetaObject.invokeMethod(
+        webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "if (map.getCanvas().clientWidth !== map.getContainer().clientWidth"
+            " || map.getCanvas().clientHeight !== map.getContainer().clientHeight)"
+            " bridge.reportMapError('El mapa ampliado no se redimensionó');",
+        ),
+    )
+    QTest.qWait(250)
+    assert not map_item.property("loadingError"), map_item.property("loadingError")
+    if use_escape:
+        QTest.keyClick(window, Qt.Key_Escape)
+    else:
+        button_center = button.mapToItem(
+            window.contentItem(), QPointF(button.width() / 2, button.height() / 2)
+        ).toPoint()
+        QTest.mouseClick(window, Qt.LeftButton, Qt.NoModifier, button_center)
+    QTest.qWait(350)
+    assert not map_item.property("maximized")
+    assert abs(surface.width() - original_size[0]) <= 1
+    assert abs(surface.height() - original_size[1]) <= 1
+    assert button.property("text") == "Maximizar mapa"
+    assert qml_value(map_item, "selectedCodes") == selection
+    assert QMetaObject.invokeMethod(
+        webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "if (!travelArea || Math.abs(map.getZoom() - cameraBeforeMaximize.zoom) > 0.001"
+            " || Math.abs(map.getCenter().lng - cameraBeforeMaximize.center[0]) > 0.001"
+            " || Math.abs(map.getCenter().lat - cameraBeforeMaximize.center[1]) > 0.001)"
+            " bridge.reportMapError('El mapa no conservó la vista o el área');",
+        ),
+    )
+    QTest.qWait(250)
+    assert not map_item.property("loadingError"), map_item.property("loadingError")
+
+
+def select_school_in_maximized_map():
+    assert QMetaObject.invokeMethod(
+        live_map_bridge, "selectSchoolFromWeb", Q_ARG("QVariant", school_id)
+    )
+    deadline = time.monotonic() + 5
+    while not live_controller.schoolMetricsReady and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.025)
+    assert live_controller.schoolMetricsReady
+    assert school_details_card.property("visible")
+    assert school_details_card.parentItem() == live_schools_map.property(
+        "mapSurfaceItem"
+    )
+    travel_metrics = school_details_card.findChild(QObject, "schoolTravelMetricsValue")
+    assert "km" in travel_metrics.property("text")
+    assert "min" in travel_metrics.property("text")
+    child("closeSchoolDetailsButton").click()
+    application.processEvents()
+    assert not school_details_card.property("visible")
+
+
+def open_travel_panel_in_maximized_map():
+    assert QMetaObject.invokeMethod(
+        district_map.findChild(QObject, "mapBridge"),
+        "selectSchoolFromWeb",
+        Q_ARG("QVariant", school_id),
+    )
+    application.processEvents()
+    offline_card = child("offlineSchoolDetailsCard")
+    assert offline_card.property("visible")
+    assert offline_card.parentItem().parentItem().parentItem() == district_map.property(
+        "mapSurfaceItem"
+    )
+    offline_card.findChild(QObject, "closeSchoolDetailsButton").click()
+    application.processEvents()
+    district_map.findChild(QObject, "selectionTravelButton").click()
+    application.processEvents()
+    popup = district_map.findChild(QObject, "travelTimePopup")
+    assert popup.property("visible")
+    assert popup.property("height") >= 400
+    assert district_map.findChild(QObject, "calculateTravelButton").property("enabled")
+    assert QMetaObject.invokeMethod(popup, "close")
+    application.processEvents()
+
+
+def drag_origin_and_wait(webview, map_item, controller, longitude, latitude):
+    previous_request = controller._request_id
+    assert QMetaObject.invokeMethod(
+        webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "travelOriginMarker.setLngLat("
+            + json.dumps([longitude, latitude])
+            + "); travelOriginMarker.fire('dragend');",
+        ),
+    )
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        application.processEvents()
+        if (
+            controller._request_id > previous_request
+            and controller.hasArea
+            and not controller.busy
+            and abs(map_item.property("travelLongitude") - longitude) < 0.00001
+            and abs(map_item.property("travelLatitude") - latitude) < 0.00001
+        ):
+            break
+        time.sleep(0.025)
+    assert controller._request_id > previous_request
+    assert controller.hasArea, controller.status
+    QTest.qWait(250)
+    assert QMetaObject.invokeMethod(
+        webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "if (!travelArea || !insidePolygon("
+            + json.dumps([longitude, latitude])
+            + ", travelArea.geometry.coordinates))"
+            " bridge.reportMapError('El área no sigue el marcador');",
+        ),
+    )
+    QTest.qWait(250)
+    assert not map_item.property("loadingError"), map_item.property("loadingError")
 
 
 def wait_for_map_count(map_item, count):
@@ -684,9 +859,11 @@ assert excel_dialog.property("defaultSuffix") == "xlsx"
 assert pdf_dialog.property("defaultSuffix") == "pdf"
 assert eduescale_dialog.property("defaultSuffix") == "eduescale"
 
+online_scroll_heights = {}
 for width, height in ((560, 600), (1280, 720), (1366, 768), (1600, 900), (1920, 1080)):
     window.resize(width, height)
     application.processEvents()
+    online_scroll_heights[width, height] = scroll_view.property("height")
 
     expected_columns = 1 if width < 720 else 2
     expected_workspace_columns = 1 if width < 1100 else 2
@@ -759,12 +936,6 @@ for width, height in ((560, 600), (1280, 720), (1366, 768), (1600, 900), (1920, 
         window_content,
         QPointF(0, dashboard_header.property("height")),
     ).y()
-    source_top = source_bar.mapToItem(window_content, QPointF(0, 0)).y()
-    source_bottom = source_bar.mapToItem(
-        window_content,
-        QPointF(0, source_bar.property("height")),
-    ).y()
-    action_bar_top = action_bar.mapToItem(window_content, QPointF(0, 0)).y()
     review_button_bottom = download_button.mapToItem(
         action_surface,
         QPointF(0, download_button.property("height")),
@@ -778,8 +949,13 @@ for width, height in ((560, 600), (1280, 720), (1366, 768), (1600, 900), (1920, 
         QPointF(0, dashboard_shell.property("height")),
     ).y()
     assert scroll_top >= header_bottom
-    assert source_top >= scroll_bottom
-    assert source_bottom <= action_bar_top + 1
+    assert source_bar.parentItem() == child("searchSidebar")
+    assert (
+        source_bar.mapToItem(
+            scroll_view.property("contentItem"), QPointF(0, source_bar.height())
+        ).y()
+        <= scroll_view.property("contentHeight") + 1
+    )
     assert source_bar.property("width") <= searches_card.property("width") + 1
     assert action_surface.property("height") - review_button_bottom >= 22, (
         action_surface.property("height"),
@@ -1111,7 +1287,38 @@ large_school_batch = [
     }
     for index in range(1201)
 ]
+live_cluster_checkbox = live_schools_map.findChild(QObject, "liveSchoolClusterCheckBox")
+assert live_cluster_checkbox.property("visible")
+assert not live_cluster_checkbox.property("checked")
+deadline = time.monotonic() + 10
+while not live_schools_map.property("mapReady") and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert live_schools_map.property("mapReady"), live_schools_map.property("loadingError")
+live_webview = child("liveSchoolsMapWebView")
+assert QMetaObject.invokeMethod(
+    live_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "try {"
+        " if (schoolClustering || map.getSource('schools-live').workerOptions.geojsonVtOptions.cluster)"
+        "  bridge.reportMapError('La agrupación debe iniciar desactivada');"
+        "} catch (error) { bridge.reportMapError('Error al comprobar agrupación: ' + error.message); }",
+    ),
+)
+QTest.qWait(250)
+assert not live_schools_map.property("loadingError"), live_schools_map.property(
+    "loadingError"
+)
 live_schools_map.appendSchoolLocations(large_school_batch)
+batch_deadline = time.monotonic() + 10
+while not school_batch_sizes and time.monotonic() < batch_deadline:
+    application.processEvents()
+    time.sleep(0.01)
+assert school_batch_sizes
+assert live_cluster_checkbox.setProperty("checked", True)
+assert live_cluster_checkbox.property("checked")
 batch_deadline = time.monotonic() + 10
 while (
     sum(school_batch_sizes) < len(large_school_batch)
@@ -1125,6 +1332,8 @@ assert sum(school_batch_sizes) == len(large_school_batch), (
     live_schools_map.property("mapReady"),
 )
 assert all(0 < size <= 500 for size in school_batch_sizes), school_batch_sizes
+assert live_cluster_checkbox.setProperty("checked", False)
+assert not live_cluster_checkbox.property("checked")
 
 database_path = Path(sys.argv[2]).parent / "schools.sqlite3"
 scrape_runner.completed.emit(str(database_path), 1, 1, 1)
@@ -1158,6 +1367,100 @@ assert school_map_bounds[1][0] >= max(
 assert school_map_bounds[1][1] >= max(
     location["latitud"] for location in large_school_batch
 )
+live_webview = child("liveSchoolsMapWebView")
+assert QMetaObject.invokeMethod(
+    live_webview, "runJavaScript", Q_ARG(str, "setTravelOrigin([-77.2, -12.1])")
+)
+QTest.qWait(250)
+live_controller = view_model._travel_times.results_controller
+live_controller.calculate(-12.1, -77.2, 60, "straight", "auto", 40)
+deadline = time.monotonic() + 5
+while (
+    not live_controller.hasArea or live_controller.busy
+) and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert live_controller.hasArea
+QTest.qWait(250)
+assert QMetaObject.invokeMethod(
+    live_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "if (!travelArea || !map.getLayer('travel-area-fill'))"
+        " bridge.reportMapError('Falta el área de alcance en resultados');"
+        "map.getSource('schools-live').getData().then(data => {"
+        " if (data.features.length !== 1201)"
+        "  bridge.reportMapError('Se ocultaron colegios en resultados');"
+        "});",
+    ),
+)
+QTest.qWait(250)
+assert not live_schools_map.property("loadingError")
+
+live_cluster_checkbox = live_schools_map.findChild(QObject, "liveSchoolClusterCheckBox")
+assert live_cluster_checkbox.property("visible")
+assert not live_cluster_checkbox.property("checked")
+assert QMetaObject.invokeMethod(
+    live_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "if (schoolClustering || map.queryRenderedFeatures({layers: ['school-clusters']}).length"
+        " || map.queryRenderedFeatures({layers: ['school-points']}).length < 1000)"
+        " bridge.reportMapError('Los colegios deben aparecer desagrupados por defecto');",
+    ),
+)
+QTest.qWait(250)
+assert not live_schools_map.property("loadingError")
+live_cluster_checkbox.click()
+assert live_cluster_checkbox.property("checked")
+QTest.qWait(1500)
+assert QMetaObject.invokeMethod(
+    live_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "if (!schoolClustering || !map.queryRenderedFeatures({layers: ['school-clusters']})"
+        ".some(f => f.properties.point_count >= 1000) || !travelArea)"
+        " bridge.reportMapError('No se agruparon los colegios');"
+        "map.getSource('schools-live').getData().then(data => {"
+        " if (data.features.length !== 1201)"
+        " bridge.reportMapError('Se perdieron colegios al agrupar');"
+        "});",
+    ),
+)
+QTest.qWait(250)
+assert not live_schools_map.property("loadingError"), live_schools_map.property(
+    "loadingError"
+)
+live_cluster_checkbox.click()
+assert not live_cluster_checkbox.property("checked")
+QTest.qWait(1500)
+assert QMetaObject.invokeMethod(
+    live_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "if (schoolClustering || map.queryRenderedFeatures({layers: ['school-clusters']}).length"
+        " || map.queryRenderedFeatures({layers: ['school-points']}).length < 1000)"
+        " bridge.reportMapError('No se restauraron los puntos individuales');",
+    ),
+)
+QTest.qWait(250)
+assert not live_schools_map.property("loadingError")
+
+drag_origin_and_wait(live_webview, live_schools_map, live_controller, -75, -12.1)
+drag_origin_and_wait(live_webview, live_schools_map, live_controller, -77.2, -12.1)
+assert_map_maximizes(
+    live_schools_map,
+    live_webview,
+    "liveMapMaximizeButton",
+    select_school_in_maximized_map,
+)
+assert live_controller.hasArea
+assert school_details_card.parentItem() == live_schools_map.property("mapSurfaceItem")
+live_controller.invalidate()
 live_schools_map.clearSchoolLocations()
 application.processEvents()
 assert school_wizard_page.property("visible")
@@ -1188,6 +1491,41 @@ assert view_model.property("exportsAvailable")
 assert window.findChild(QObject, "downloadExcelButton") is None
 assert window.findChild(QObject, "downloadPdfButton") is None
 assert window.findChild(QObject, "downloadEduEscaleButton") is None
+
+for kind, suffix in (("excel", ".xlsx"), ("pdf", ".pdf")):
+    selected_path = default_export_path.parent / ("maps" + suffix)
+    window.setProperty("pendingAction", kind)
+    window.setProperty(
+        "pendingOutputUrl", QUrl.fromLocalFile(str(selected_path)).toString()
+    )
+    assert QMetaObject.invokeMethod(window, "openPendingConfirmation")
+    application.processEvents()
+    maps_checkbox = child("googleMapsCheckBox")
+    assert maps_checkbox.property("visible")
+    assert not maps_checkbox.property("checked")
+    maps_checkbox.setProperty("checked", True)
+    child("confirmActionButton").click()
+    application.processEvents()
+    assert export_runner.started_requests[-1] == (
+        kind,
+        database_path,
+        selected_path,
+        True,
+    )
+    view_model._export_running = False
+    view_model.stateChanged.emit()
+
+window.setProperty("pendingAction", "eduescale")
+window.setProperty(
+    "pendingOutputUrl", QUrl.fromLocalFile(str(default_export_path)).toString()
+)
+assert QMetaObject.invokeMethod(window, "openPendingConfirmation")
+application.processEvents()
+assert not child("googleMapsCheckBox").property("visible")
+assert not child("googleMapsCheckBox").property("checked")
+child("cancelConfirmationButton").click()
+application.processEvents()
+export_runner.started_requests.clear()
 
 assert export_runner.started_requests == []
 chosen_excel_path = default_export_path.parent / "colegios-personalizado.xlsx"
@@ -1324,6 +1662,37 @@ assert data_source_combo.property("displayText") == "Base offline", (
 assert offline_database_controls.property("visible")
 assert child("selectOfflineDatabaseButton").property("visible")
 assert child("updateOfflineDatabaseButton").property("visible")
+for width, height in ((560, 600), (1280, 720), (1920, 1080)):
+    window.resize(width, height)
+    application.processEvents()
+    assert scroll_view.property("height") >= online_scroll_heights[width, height] - 1
+    viewport = scroll_view.property("contentItem")
+    source_bottom_in_content = source_bar.mapToItem(
+        viewport, QPointF(0, source_bar.height())
+    ).y()
+    assert source_bottom_in_content <= scroll_view.property("contentHeight") + 1
+    viewport.setProperty(
+        "contentY",
+        max(
+            0,
+            scroll_view.property("contentHeight")
+            - scroll_view.property("availableHeight"),
+        ),
+    )
+    application.processEvents()
+    source_visible_bottom = source_bar.mapToItem(
+        scroll_view, QPointF(0, source_bar.height())
+    ).y()
+    assert source_visible_bottom <= scroll_view.property("height") + 1, (
+        width,
+        height,
+        source_visible_bottom,
+        scroll_view.property("height"),
+        scroll_view.property("contentHeight"),
+        viewport.property("contentY"),
+    )
+window.resize(1280, 720)
+application.processEvents()
 update_path = Path(sys.argv[2]).parent / "update-test.sqlite3"
 assert view_model.updateOfflineDatabase(QUrl.fromLocalFile(str(update_path)).toString())
 application.processEvents()
@@ -1365,20 +1734,18 @@ offline_controls_bottom = offline_database_controls.mapToItem(
 assert offline_controls_top >= 0
 assert offline_controls_bottom <= source_bar.property("height") + 1
 source_top = source_bar.mapToItem(window_content, QPointF(0, 0)).y()
-source_bottom = source_bar.mapToItem(
-    window_content,
-    QPointF(0, source_bar.property("height")),
-).y()
-offline_action_top = action_bar.mapToItem(window_content, QPointF(0, 0)).y()
+assert source_bar.parentItem() == child("searchSidebar")
 assert (
     source_top
-    >= scroll_view.mapToItem(
-        window_content,
-        QPointF(0, scroll_view.property("height")),
-    ).y()
+    >= searches_card.mapToItem(window_content, QPointF(0, searches_card.height())).y()
 )
-assert source_bottom <= offline_action_top + 1
-assert source_bottom <= window.height() + 1
+assert scroll_view.property("height") >= online_scroll_heights[1280, 720] - 1
+assert (
+    source_bar.mapToItem(
+        scroll_view.property("contentItem"), QPointF(0, source_bar.height())
+    ).y()
+    <= scroll_view.property("contentHeight") + 1
+)
 assert not child("scrapeButton").property("enabled")
 assert clear_all_filters_button.property("enabled")
 clear_all_filters_button.click()
@@ -1400,6 +1767,665 @@ assert child("departmentCombo").property("currentIndex") == 0
 assert child("provinceCombo").property("currentIndex") == 0
 assert child("districtCombo").property("currentIndex") == 0
 assert not clear_all_filters_button.property("enabled")
+
+offline_map_path = Path(sys.argv[2]).parent / "offline-map.sqlite3"
+with closing(sqlite3.connect(offline_map_path)) as database:
+    database.execute(
+        "CREATE TABLE records (region TEXT, province TEXT, district TEXT, payload TEXT)"
+    )
+    for record in (
+        school_record,
+        {**school_record, "nivel": "secundaria"},
+        {
+            **school_record,
+            "codigo_local": "lejos",
+            "nombre": "Colegio lejano",
+            "latitud": -3.7,
+            "longitud": -73.2,
+        },
+        {**school_record, "codigo_local": "sin-coordenadas", "latitud": None},
+    ):
+        database.execute(
+            "INSERT INTO records VALUES (?, ?, ?, ?)",
+            ("Lima", "Lima", "Lima", json.dumps(record)),
+        )
+    database.commit()
+assert view_model.selectOfflineDatabase(
+    QUrl.fromLocalFile(str(offline_map_path)).toString()
+)
+offline_map_checkbox = child("offlineMapCheckBox")
+assert offline_map_checkbox.property("visible")
+assert offline_map_checkbox.property("checked")
+window.resize(560, 600)
+application.processEvents()
+assert (
+    offline_map_checkbox.mapToItem(
+        district_map, QPointF(0, offline_map_checkbox.height())
+    ).y()
+    <= 0
+)
+assert district_map.property("height") >= 250
+window.resize(1280, 720)
+application.processEvents()
+deadline = time.monotonic() + 10
+while district_map.property("schoolPointCount") != 2 and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert district_map.property("schoolPointCount") == 2, view_model_errors
+assert district_map.property("schoolOverlay")
+QTest.qWait(250)
+district_webview = child("districtMapWebView")
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "if (schoolFeatures.length !== 2 || schoolClustering"
+        " || map.getSource('schools-live').workerOptions.geojsonVtOptions.cluster"
+        ' || map.getLayoutProperty("school-points", "visibility") !== "visible"'
+        ' || map.getLayoutProperty("boundary-fill", "visibility") !== "visible")'
+        ' bridge.reportMapError("La capa offline no está visible");',
+    ),
+)
+QTest.qWait(500)
+assert not district_map.property("loadingError"), district_map.property("loadingError")
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "map.getSource('schools-live').setData({type: 'FeatureCollection',"
+        " features: schoolFeatures.map(feature => feature.id === "
+        + json.dumps(school_id)
+        + " ? {...feature, geometry: {type: 'Point', coordinates: [-77.03, -12.05]}}"
+        " : feature)});"
+        "map.jumpTo({center: [-77.03, -12.05], zoom: 9});",
+    ),
+)
+QTest.qWait(500)
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "(function() {"
+        " const point = map.project([-77.03, -12.05]);"
+        " if (!map.queryRenderedFeatures(point, {layers: ['school-points']}).length)"
+        "   bridge.reportMapError('No se dibujó el colegio para la prueba');"
+        " const boundaries = map.queryRenderedFeatures(point, {layers: ['boundary-fill']});"
+        " if (!boundaries.length || featureCode(boundaries[0]) !== '15')"
+        "   bridge.reportMapError('El colegio no está sobre Lima en la prueba');"
+        " map.fire('click', {point: point, lngLat: map.unproject(point),"
+        " originalEvent: {target: map.getCanvas()}});"
+        "})();",
+    ),
+)
+deadline = time.monotonic() + 5
+while (
+    not qml_value(window, "selectedOfflineSchoolDetails").get("schoolId")
+    and time.monotonic() < deadline
+):
+    application.processEvents()
+    time.sleep(0.025)
+offline_details = qml_value(window, "selectedOfflineSchoolDetails")
+assert offline_details["nombre"] == "Colegio Ejemplo"
+assert offline_details["niveles"] == ["primaria", "secundaria"]
+assert offline_details["alumnos"] == 20
+assert qml_value(district_map, "selectedCodes") == []
+offline_card = child("offlineSchoolDetailsCard")
+assert offline_card.property("visible")
+offline_name = offline_card.findChild(QObject, "schoolDetailsName")
+deadline = time.monotonic() + 5
+while (
+    offline_name.property("text") != "Colegio Ejemplo" and time.monotonic() < deadline
+):
+    application.processEvents()
+    time.sleep(0.025)
+assert offline_name.property("text") == "Colegio Ejemplo", (
+    offline_name.property("text"),
+    qml_value(offline_card, "schoolDetails"),
+    [warning.toString() for warning in qml_warnings],
+)
+view_model._offline_map_runner.detailsReceived.emit(
+    [{**offline_details, "alumnos": 30}]
+)
+application.processEvents()
+assert qml_value(window, "selectedOfflineSchoolDetails")["alumnos"] == 30
+offline_card.findChild(QObject, "closeSchoolDetailsButton").click()
+application.processEvents()
+assert qml_value(window, "selectedOfflineSchoolDetails") == {}
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "(function() { window.pickTravelOrigin('point');"
+        "const point = map.project([-77.03, -12.05]);"
+        "map.fire('click', {point: point, lngLat: map.unproject(point),"
+        " originalEvent: {target: map.getCanvas()}}); })();",
+    ),
+)
+deadline = time.monotonic() + 5
+while not district_map.property("travelHasOrigin") and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert abs(district_map.property("travelLatitude") - (-12.05)) < 0.00001
+assert abs(district_map.property("travelLongitude") - (-77.03)) < 0.00001
+assert qml_value(window, "selectedOfflineSchoolDetails") == {}
+assert qml_value(district_map, "selectedCodes") == []
+assert district_map.property("mapReady"), district_map.property("loadingError")
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "(function() {"
+        " const point = map.project([-76.9, -12.05]);"
+        " const boundaries = map.queryRenderedFeatures(point, {layers: ['boundary-fill']});"
+        " if (!boundaries.length || featureCode(boundaries[0]) !== '15')"
+        "   bridge.reportMapError('No se encontró el límite de Lima para la prueba');"
+        " map.fire('click', {point: point, lngLat: map.unproject(point),"
+        " originalEvent: {target: map.getCanvas()}});"
+        "})();",
+    ),
+)
+deadline = time.monotonic() + 5
+while (
+    qml_value(district_map, "selectedCodes") != ["15"] and time.monotonic() < deadline
+):
+    application.processEvents()
+    time.sleep(0.025)
+assert qml_value(district_map, "selectedCodes") == ["15"]
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "map.getSource('schools-live').setData("
+        "{type: 'FeatureCollection', features: JSON.parse(JSON.stringify(schoolFeatures))});",
+    ),
+)
+assert QMetaObject.invokeMethod(
+    district_webview, "runJavaScript", Q_ARG(str, "window.selectBoundary('15')")
+)
+deadline = time.monotonic() + 5
+while qml_value(district_map, "selectedCodes") and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert qml_value(district_map, "selectedCodes") == []
+selection_cluster_checkbox = district_map.findChild(
+    QObject, "selectionSchoolClusterCheckBox"
+)
+assert not district_map.property("loadingError"), district_map.property("loadingError")
+assert selection_cluster_checkbox.property("visible")
+assert not selection_cluster_checkbox.property("checked")
+selection_cluster_checkbox.click()
+assert selection_cluster_checkbox.property("checked"), (
+    selection_cluster_checkbox.property("enabled"),
+    district_map.property("mapReady"),
+    district_map.property("loadingError"),
+)
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "map.getSource('schools-live').setData({type: 'FeatureCollection',"
+        " features: schoolFeatures.map(feature => ({...feature, geometry:"
+        " {type: 'Point', coordinates: [-77.03, -12.05]}}))});",
+    ),
+)
+QTest.qWait(500)
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "(function() {"
+        " const point = map.project([-77.03, -12.05]);"
+        " if (!map.queryRenderedFeatures(point, {layers: ['school-clusters']}).length)"
+        "   bridge.reportMapError('No se dibujó el grupo para la prueba');"
+        " window.clusterTestZoom = map.getZoom();"
+        " map.fire('click', {point: point, lngLat: map.unproject(point),"
+        " originalEvent: {target: map.getCanvas()}});"
+        "})();",
+    ),
+)
+QTest.qWait(500)
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "if (map.getZoom() <= window.clusterTestZoom)"
+        " bridge.reportMapError('El clic en el grupo no amplió el mapa');"
+        "map.getSource('schools-live').setData("
+        "{type: 'FeatureCollection', features: JSON.parse(JSON.stringify(schoolFeatures))});",
+    ),
+)
+QTest.qWait(250)
+assert not district_map.property("loadingError"), district_map.property("loadingError")
+assert qml_value(district_map, "selectedCodes") == []
+assert qml_value(window, "selectedOfflineSchoolDetails") == {}
+selection_cluster_checkbox.click()
+assert not selection_cluster_checkbox.property("checked")
+QTest.qWait(500)
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "(function() {"
+        " const getSource = map.getSource;"
+        " map.getSource = function(id) {"
+        '   return id === "schools-live" ? null : getSource.call(this, id);'
+        " };"
+        " try {"
+        '   window.appendSchoolLocations([{schoolId: "style-transition-test",'
+        "     latitud: -12, longitud: -77}]);"
+        '   if (!schoolFeatureIds.has("style-transition-test"))'
+        '     bridge.reportMapError("Se perdieron colegios al cambiar el estilo");'
+        " } finally {"
+        "   map.getSource = getSource;"
+        "   schoolFeatures = schoolFeatures.filter("
+        '     feature => feature.id !== "style-transition-test");'
+        '   schoolFeatureIds.delete("style-transition-test");'
+        " }"
+        "})();",
+    ),
+)
+QTest.qWait(250)
+assert not district_map.property("loadingError"), district_map.property("loadingError")
+select_map_codes(district_webview, district_map, ["15"])
+assert district_map.property("travelEnabled")
+map_advance_button.click()
+wait_for_map_count(
+    district_map,
+    sum(
+        province["departmentCode"] == "15"
+        for province in qml_value(view_model, "mapProvinceMetadata").values()
+    ),
+)
+select_map_codes(district_webview, district_map, ["1501"])
+map_advance_button.click()
+wait_for_map_count(
+    district_map,
+    sum(code[:4] == "1501" for code in qml_value(view_model, "districtCodes")),
+)
+select_map_codes(district_webview, district_map, ["150101"])
+deadline = time.monotonic() + 5
+while not district_map.property("travelHasOrigin") and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert district_map.property("travelHasOrigin")
+assert district_map.property("travelOriginDistrict") == "LIMA · LIMA · LIMA"
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "if (!polygons(currentFeatures.find(f => featureCode(f) === '150101').geometry)"
+        ".some(p => insidePolygon([travelOriginMarker.getLngLat().lng,"
+        " travelOriginMarker.getLngLat().lat], p)))"
+        " bridge.reportMapError('El origen no está dentro del distrito');",
+    ),
+)
+QTest.qWait(250)
+assert not district_map.property("loadingError"), district_map.property("loadingError")
+district_map.findChild(QObject, "selectionTravelButton").click()
+application.processEvents()
+district_map.findChild(QObject, "pickTravelDistrictButton").click()
+assert district_map.property("waitingForTravelOrigin")
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "const point = map.project(interiorPoint("
+        "currentFeatures.find(f => featureCode(f) === '150101').geometry));"
+        "map.fire('click', {point: point, lngLat: map.unproject(point),"
+        " originalEvent: {target: map.getCanvas()}});",
+    ),
+)
+deadline = time.monotonic() + 10
+while district_map.property("waitingForTravelOrigin") and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert district_map.property("travelOriginDistrict") == "LIMA · LIMA · LIMA"
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(str, "bridge.setTravelOriginDistrictFromWeb('')"),
+)
+deadline = time.monotonic() + 5
+while district_map.property("travelOriginDistrict") and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert not district_map.property("travelOriginDistrict")
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "window.pickTravelOrigin('point');"
+        "const point = map.project(interiorPoint("
+        "currentFeatures.find(f => featureCode(f) === '150101').geometry));"
+        "map.fire('click', {point: point, lngLat: map.unproject(point),"
+        " originalEvent: {target: map.getCanvas()}});",
+    ),
+)
+deadline = time.monotonic() + 10
+while (
+    district_map.property("travelOriginDistrict") != "LIMA · LIMA · LIMA"
+    and time.monotonic() < deadline
+):
+    application.processEvents()
+    time.sleep(0.025)
+assert district_map.property("travelOriginDistrict") == "LIMA · LIMA · LIMA"
+map_back_button.click()
+wait_for_map_count(
+    district_map,
+    sum(
+        province["departmentCode"] == "15"
+        for province in qml_value(view_model, "mapProvinceMetadata").values()
+    ),
+)
+map_back_button.click()
+wait_for_map_count(district_map, 25)
+assert QMetaObject.invokeMethod(
+    district_webview, "runJavaScript", Q_ARG(str, "setTravelOrigin([-77.2, -12.1])")
+)
+QTest.qWait(250)
+district_map.findChild(QObject, "selectionTravelButton").click()
+application.processEvents()
+calculate_travel = district_map.findChild(QObject, "calculateTravelButton")
+assert calculate_travel.property("enabled")
+calculate_travel.click()
+controller = view_model._travel_times.offline_controller
+deadline = time.monotonic() + 5
+while (not controller.hasArea or controller.busy) and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert controller.hasArea, (
+    controller.status,
+    controller.busy,
+    district_map.property("travelHasOrigin"),
+    [warning.toString() for warning in qml_warnings],
+)
+if sys.version_info >= (3, 12):
+    road_graph = view_model._travel_times._graph
+    road_graph.path.parent.mkdir(parents=True, exist_ok=True)
+    road_graph.path.touch()
+    road_graph.stateChanged.emit()
+    method = district_map.findChild(QObject, "travelMethod")
+    diagnostics = district_map.findChild(QObject, "travelTimingDiagnostics")
+    original_road_area = travel_time_adapter.road_area
+
+    def fake_road_area(
+        _graph, origin, minutes, _transport, _cancelled, *, cache, timings
+    ):
+        timings(0.25, 1.5)
+        return travel_time_adapter.straight_line_area(origin, minutes * 60, 40)
+
+    travel_time_adapter.road_area = fake_road_area
+    try:
+        assert method.setProperty("currentIndex", 1)
+        application.processEvents()
+        assert calculate_travel.property("enabled")
+        calculate_travel.click()
+        deadline = time.monotonic() + 10
+        while (
+            not controller.hasArea or controller.busy
+        ) and time.monotonic() < deadline:
+            application.processEvents()
+            time.sleep(0.025)
+        assert controller.hasArea, controller.status
+        assert controller.timings["preparation"] == 0.25
+        assert controller.timings["calculation"] == 1.5
+        assert controller.timings.get("rendering", -1) >= 0, controller.timings
+        assert diagnostics.property("visible")
+        assert "preparación del motor 0.25 s" in diagnostics.property("text")
+        assert "cálculo del área 1.50 s" in diagnostics.property("text")
+        assert "dibujo Pendiente" not in diagnostics.property("text")
+    finally:
+        travel_time_adapter.road_area = original_road_area
+        assert method.setProperty("currentIndex", 0)
+    assert not diagnostics.property("visible")
+    calculate_travel.click()
+    deadline = time.monotonic() + 5
+    while (not controller.hasArea or controller.busy) and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.025)
+    assert controller.hasArea, controller.status
+
+original_area = travel_time_adapter.straight_line_area
+first_calculation_started = threading.Event()
+release_first_calculation = threading.Event()
+
+
+def delayed_area(*args):
+    if not first_calculation_started.is_set():
+        first_calculation_started.set()
+        if not release_first_calculation.wait(5):
+            raise TimeoutError("El cálculo de prueba no se liberó.")
+    return original_area(*args)
+
+
+travel_time_adapter.straight_line_area = delayed_area
+try:
+    request_before_drag = controller._request_id
+    assert QMetaObject.invokeMethod(
+        district_webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "travelOriginMarker.setLngLat([-73.2, -3.7]);"
+            " travelOriginMarker.fire('dragend');",
+        ),
+    )
+    deadline = time.monotonic() + 5
+    while not first_calculation_started.is_set() and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.025)
+    assert first_calculation_started.is_set()
+    assert controller.busy
+    travel_progress = district_map.findChild(QObject, "travelProgress")
+    assert travel_progress.property("visible")
+    assert travel_progress.property("indeterminate")
+    first_request = controller._request_id
+    assert first_request > request_before_drag
+    assert QMetaObject.invokeMethod(
+        district_webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "travelOriginMarker.setLngLat([-77.2, -12.1]);"
+            " travelOriginMarker.fire('dragend');",
+        ),
+    )
+    deadline = time.monotonic() + 5
+    while controller._request_id == first_request and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.025)
+    assert controller._request_id > first_request
+    release_first_calculation.set()
+    deadline = time.monotonic() + 5
+    while (not controller.hasArea or controller.busy) and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.025)
+    assert controller.hasArea, controller.status
+finally:
+    release_first_calculation.set()
+    travel_time_adapter.straight_line_area = original_area
+
+calculation_origins = []
+
+
+def count_area(origin, *args):
+    calculation_origins.append(origin)
+    return original_area(origin, *args)
+
+
+travel_time_adapter.straight_line_area = count_area
+try:
+    assert QMetaObject.invokeMethod(
+        district_webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "travelOriginMarker.setLngLat([-73.2, -3.7]);"
+            "travelOriginMarker.fire('dragend');"
+            "travelOriginMarker.setLngLat([-77.2, -12.1]);"
+            "travelOriginMarker.fire('dragend');",
+        ),
+    )
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        application.processEvents()
+        if calculation_origins and controller.hasArea and not controller.busy:
+            break
+        time.sleep(0.025)
+    assert controller.hasArea
+    assert calculation_origins == [(-12.1, -77.2)]
+
+    previous_request = controller._request_id
+    assert QMetaObject.invokeMethod(
+        district_webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "travelOriginMarker.setLngLat([-77.21, -12.11]);"
+            "travelOriginMarker.fire('dragend');",
+        ),
+    )
+    deadline = time.monotonic() + 5
+    while controller._request_id == previous_request and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.01)
+    assert controller._request_id > previous_request
+    minutes = district_map.findChild(QObject, "travelMinutes")
+    assert minutes.setProperty("value", 61)
+    QTest.qWait(500)
+    assert not controller.hasArea and not controller.busy
+    assert calculation_origins == [(-12.1, -77.2)]
+    assert minutes.setProperty("value", 60)
+    calculate_travel.click()
+    deadline = time.monotonic() + 5
+    while (not controller.hasArea or controller.busy) and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.025)
+    assert controller.hasArea, controller.status
+finally:
+    travel_time_adapter.straight_line_area = original_area
+
+drag_origin_and_wait(district_webview, district_map, controller, -73.2, -3.7)
+drag_origin_and_wait(district_webview, district_map, controller, -77.2, -12.1)
+assert_map_maximizes(
+    district_map,
+    district_webview,
+    "selectionMapMaximizeButton",
+    open_travel_panel_in_maximized_map,
+    use_escape=True,
+)
+window.resize(560, 600)
+application.processEvents()
+assert_map_maximizes(district_map, district_webview, "selectionMapMaximizeButton")
+window.resize(1280, 720)
+application.processEvents()
+assert controller.hasArea
+QTest.qWait(250)
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "if (!travelArea || travelArea.geometry.type !== 'Polygon'"
+        " || !map.getLayer('travel-area-fill')"
+        " || map.getPaintProperty('travel-area-fill', 'fill-color') !== '#D14333'"
+        " || map.getPaintProperty('travel-area-fill', 'fill-opacity') !== 0.18"
+        " || !insidePolygon([-77.2, -12.1], travelArea.geometry.coordinates)"
+        " || insidePolygon([-73.2, -3.7], travelArea.geometry.coordinates))"
+        " bridge.reportMapError('El área de alcance no es válida');"
+        "map.getSource('schools-live').getData().then(data => {"
+        " if (data.features.length !== 2)"
+        " bridge.reportMapError('Se ocultaron colegios fuera del área: ' + data.features.length);"
+        "});",
+    ),
+)
+QTest.qWait(250)
+assert not district_map.property("loadingError"), district_map.property("loadingError")
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "window.setMapStyle('topographic');"
+        "map.once('style.load', () => {"
+        " if (!travelArea || !map.getLayer('travel-area-fill'))"
+        " bridge.reportMapError('Se perdió el área al cambiar el estilo');"
+        " if (schoolClustering || map.getSource('schools-live').workerOptions.geojsonVtOptions.cluster)"
+        " bridge.reportMapError('Se perdió la opción de agrupación al cambiar el estilo');"
+        " map.getSource('schools-live').getData().then(data => {"
+        "  if (data.features.length !== 2)"
+        "   bridge.reportMapError('Se perdieron colegios al cambiar el estilo');"
+        " });"
+        "});",
+    ),
+)
+QTest.qWait(1000)
+assert not district_map.property("loadingError"), district_map.property("loadingError")
+selection_cluster_checkbox.click()
+assert selection_cluster_checkbox.property("checked")
+controller.invalidate()
+QTest.qWait(250)
+assert QMetaObject.invokeMethod(
+    district_webview,
+    "runJavaScript",
+    Q_ARG(
+        str,
+        "if (travelArea !== null)"
+        " bridge.reportMapError('No se borró el área invalidada');",
+    ),
+)
+QTest.qWait(250)
+assert not district_map.property("loadingError"), district_map.property("loadingError")
+assert QMetaObject.invokeMethod(
+    district_map.findChild(QObject, "mapBridge"),
+    "selectSchoolFromWeb",
+    Q_ARG("QVariant", school_id),
+)
+application.processEvents()
+assert child("offlineSchoolDetailsCard").property("visible")
+offline_map_checkbox.click()
+application.processEvents()
+assert not offline_map_checkbox.property("checked")
+assert not district_map.property("schoolOverlay")
+assert district_map.property("schoolPointCount") == 0
+assert qml_value(district_map, "selectedCodes") == ["15"]
+assert qml_value(window, "selectedOfflineSchoolDetails") == {}
+
+offline_map_checkbox.click()
+deadline = time.monotonic() + 10
+while district_map.property("schoolPointCount") != 2 and time.monotonic() < deadline:
+    application.processEvents()
+    time.sleep(0.025)
+assert district_map.property("schoolPointCount") == 2, view_model_errors
+assert district_map.property("schoolOverlay")
+assert qml_value(district_map, "selectedCodes") == ["15"]
+view_model.setDataSource("online")
+application.processEvents()
+assert district_map.property("schoolPointCount") == 0
+assert not district_map.property("schoolOverlay")
+assert not offline_map_checkbox.property("visible")
+assert not district_map.property("travelEnabled")
+assert live_schools_map.property("travelEnabled")
+
+assert district_map.setProperty("travelController", None)
+application.processEvents()
+assert not district_map.findChild(QObject, "downloadRoadGraphButton").property(
+    "enabled"
+)
+
 window.resize(560, 600)
 application.processEvents()
 subtitle = child("brandSubtitle")

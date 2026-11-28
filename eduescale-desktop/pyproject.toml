@@ -20,6 +20,7 @@ dependencies = [
     "sqlalchemy>=2.0.0",
     "dependency-injector>=4.49.1",
     "structlog>=24.1.0",
+    "pyvalhalla>=3.9.3; python_version >= '3.12'",
 ]
 
 [dependency-groups]

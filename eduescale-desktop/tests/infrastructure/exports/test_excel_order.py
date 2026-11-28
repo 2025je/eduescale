@@ -2,9 +2,25 @@ import json
 import sqlite3
 from contextlib import closing
 
+import pytest
 from openpyxl import load_workbook
 
-from eduescale.infrastructure.exports.excel import export_excel
+from eduescale.infrastructure.exports.excel import export_excel, google_maps_url
+
+
+@pytest.mark.parametrize(
+    ("latitude", "longitude"),
+    [
+        (None, -77),
+        (-12, None),
+        (91, -77),
+        (-12, -181),
+        (float("nan"), -77),
+        (True, -77),
+    ],
+)
+def test_google_maps_url_is_empty_without_valid_coordinates(latitude, longitude):
+    assert google_maps_url({"latitud": latitude, "longitud": longitude}) is None
 
 
 def test_excel_orders_levels_and_management_as_requested(tmp_path):

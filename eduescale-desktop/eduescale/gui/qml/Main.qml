@@ -62,6 +62,7 @@ ApplicationWindow {
     property int workflowStep: 0
     property string schoolWizardState: "starting"
     property var selectedSchoolDetails: ({})
+    property var selectedOfflineSchoolDetails: ({})
     property string schoolWizardErrorTitle: ""
     property string schoolWizardErrorDetails: ""
     readonly property real dashboardHeaderBottom:
@@ -345,6 +346,8 @@ ApplicationWindow {
         exportConfirmationDialog.continueLabel = "Generar archivo"
         exportConfirmationDialog.destinationName = fileNameFromUrl(pendingOutputUrl)
         exportConfirmationDialog.searchSummary = currentSearchSummary()
+        exportConfirmationDialog.showGoogleMapsOption = operation === "excel" || operation === "pdf"
+        exportConfirmationDialog.includeGoogleMaps = false
         exportConfirmationDialog.open()
     }
 
@@ -439,7 +442,6 @@ ApplicationWindow {
                 window.contentItem.height - dashboardHeader.height
                 - wizardStepHeader.height
                 - wizardStepHeader.Layout.bottomMargin - 20
-                    - (sourceBar.visible ? sourceBar.implicitHeight : 0)
                     - searchActionBar.implicitHeight - 8
             )
         )
@@ -614,9 +616,28 @@ ApplicationWindow {
                                         }
                                     }
 
+                                    StyledCheckBox {
+                                        id: offlineMapCheckBox
+                                        objectName: "offlineMapCheckBox"
+                                        Layout.fillWidth: true
+                                        visible: viewModel.dataSource === "offline"
+                                        checked: true
+                                        text: "Mostrar colegios de la base offline"
+                                        onCheckedChanged: {
+                                            if (districtMap.offlineOverlayInitialized)
+                                                viewModel.setOfflineMapVisible(checked)
+                                        }
+                                    }
+
                                     DistrictMap {
                                         id: districtMap
                                         objectName: "districtMap"
+                                        property bool offlineOverlayInitialized: false
+                                        schoolOverlay: viewModel.dataSource === "offline"
+                                            && offlineMapCheckBox.checked
+                                        travelEnabled: viewModel.dataSource === "offline"
+                                            && offlineMapCheckBox.checked
+                                        travelController: viewModel.travelTimes.offline
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
                                         Layout.minimumHeight: 250
@@ -638,6 +659,37 @@ ApplicationWindow {
                                         onSelectedCodesChanged: window.filterNotice = ""
                                         onMapSelectionChanged: function(level, codes) {
                                             window.updateMapSelection(level, codes)
+                                        }
+                                        onSchoolSelected: function(schoolId) {
+                                            var details = viewModel.offlineSchoolDetails(schoolId)
+                                            if (details.schoolId) {
+                                                window.selectedOfflineSchoolDetails = details
+                                                districtMap.calculateSelectedSchoolTravel(details)
+                                            }
+                                        }
+                                        Component.onCompleted: Qt.callLater(function() {
+                                            districtMap.offlineOverlayInitialized = true
+                                            viewModel.setOfflineMapVisible(offlineMapCheckBox.checked)
+                                        })
+                                    }
+
+                                    Loader {
+                                        id: offlineDetailsLoader
+                                        property var ownerWindow: window
+                                        parent: districtMap.mapSurfaceItem
+                                        anchors.fill: parent
+                                        z: 3
+                                        active: window.selectedOfflineSchoolDetails.schoolId !== undefined
+                                        sourceComponent: Item {
+                                            SchoolDetailsCard {
+                                                objectName: "offlineSchoolDetailsCard"
+                                                window: offlineDetailsLoader.ownerWindow
+                                                schoolDetails: offlineDetailsLoader.ownerWindow.selectedOfflineSchoolDetails
+                                                travelController: districtMap.travelController
+                                                travelEnabled: districtMap.travelEnabled
+                                                travelHasOrigin: districtMap.travelHasOrigin
+                                                onCloseRequested: offlineDetailsLoader.ownerWindow.selectedOfflineSchoolDetails = ({})
+                                            }
                                         }
                                     }
                                 }
@@ -946,10 +998,8 @@ ApplicationWindow {
     Rectangle {
         id: sourceBar
         objectName: "sourceBar"
-        Layout.preferredWidth: searchSidebar.width
-        Layout.maximumWidth: searchSidebar.width
-        Layout.alignment: Qt.AlignRight
-        Layout.rightMargin: 12
+        parent: searchSidebar
+        Layout.fillWidth: true
         visible: window.workflowStep === 0
         implicitHeight: sourceContent.implicitHeight + 8
         color: window.canvasColor
@@ -1389,9 +1439,9 @@ ApplicationWindow {
         objectName: "exportConfirmationDialog"
         onConfirmed: {
             if (window.pendingAction === "excel") {
-                viewModel.exportExcelFile(window.pendingOutputUrl)
+                viewModel.exportExcelFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps)
             } else if (window.pendingAction === "pdf") {
-                viewModel.exportPdfFile(window.pendingOutputUrl)
+                viewModel.exportPdfFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps)
             } else if (window.pendingAction === "eduescale") {
                 viewModel.exportEduEscaleFile(
                         window.pendingOutputUrl,
@@ -1503,13 +1553,17 @@ ApplicationWindow {
                     objectName: "liveSchoolsMap"
                     anchors.fill: parent
                     schoolMode: true
+                    travelEnabled: true
+                    travelController: window.viewModel.travelTimes.results
                     departmentMetadata: window.viewModel.mapDepartmentMetadata
                     provinceMetadata: window.viewModel.mapProvinceMetadata
                     districtCodes: window.viewModel.districtCodes
                     onSchoolSelected: function(schoolId) {
                         var details = window.viewModel.schoolDetails(schoolId)
-                        if (details.schoolId)
+                        if (details.schoolId) {
                             window.selectedSchoolDetails = details
+                            liveSchoolsMap.calculateSelectedSchoolTravel(details)
+                        }
                     }
                 }
 
@@ -1527,7 +1581,11 @@ ApplicationWindow {
 
                 SchoolDetailsCard {
                     id: schoolDetailsCard
+                    parent: liveSchoolsMap.mapSurfaceItem
                     window: window
+                    travelController: liveSchoolsMap.travelController
+                    travelEnabled: liveSchoolsMap.travelEnabled
+                    travelHasOrigin: liveSchoolsMap.travelHasOrigin
                     onCloseRequested: window.selectedSchoolDetails = ({})
                 }
             }
@@ -1648,6 +1706,21 @@ ApplicationWindow {
 
         function onSchoolLocationsReceived(locations) {
             liveSchoolsMap.appendSchoolLocations(locations)
+        }
+
+        function onOfflineMapLocationsReceived(locations) {
+            districtMap.appendSchoolLocations(locations)
+        }
+
+        function onOfflineMapLocationsCleared() {
+            window.selectedOfflineSchoolDetails = ({})
+            districtMap.clearSchoolLocations()
+        }
+
+        function onOfflineMapDetailsChanged(schoolIds) {
+            var schoolId = window.selectedOfflineSchoolDetails.schoolId
+            if (schoolId !== undefined && schoolIds.indexOf(schoolId) >= 0)
+                window.selectedOfflineSchoolDetails = viewModel.offlineSchoolDetails(schoolId)
         }
 
         function onSchoolSearchStarted() {

@@ -21,6 +21,14 @@ class OfflineDatabaseUseCases:
     def validate(self, database_path: Path) -> None:
         self._repository.validate(database_path)
 
+    def stream_schools(
+        self,
+        database_path: Path,
+        cancelled: Callable[[], bool],
+        school_batch: SearchSchoolBatch,
+    ) -> None:
+        self._repository.stream_schools(database_path, cancelled, school_batch)
+
     def read_metadata(self, database_path: Path) -> dict[str, str]:
         return self._repository.read_metadata(database_path)
 

@@ -14,6 +14,7 @@ class ExportData:
         output_path: Path,
         password: str | None = None,
         compressed: bool = False,
+        include_google_maps: bool = False,
     ) -> None:
         self._gateway.export(
             export_type,
@@ -21,4 +22,5 @@ class ExportData:
             output_path,
             password,
             compressed,
+            include_google_maps,
         )

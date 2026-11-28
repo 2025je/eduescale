@@ -20,12 +20,14 @@ from eduescale.application.export_policy import (
 )
 from eduescale.application.models import OfflineDatabaseLocationSummary
 from eduescale.application.ports import ExportType
+from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
     DataSource,
     DistrictMapCatalogPort,
     ExportRunnerPort,
     LocationServicePort,
     OfflineDatabaseUseCasesPort,
+    OfflineMapRunnerPort,
 )
 from eduescale.gui.models.school_map import SchoolMapAccumulator
 from eduescale.gui.services.export_formats import (
@@ -84,6 +86,9 @@ class SchoolFinderViewModel(QObject):
     savedSearchesLoaded = Signal(list)
     exportHistoryChanged = Signal()
     schoolLocationsReceived = Signal(list)
+    offlineMapLocationsReceived = Signal(list)
+    offlineMapLocationsCleared = Signal()
+    offlineMapDetailsChanged = Signal(list)
     schoolSearchStarted = Signal()
     schoolSearchCompleted = Signal()
     schoolSearchStopped = Signal(str)
@@ -98,6 +103,7 @@ class SchoolFinderViewModel(QObject):
         export_runner: ExportRunnerPort | None = None,
         *,
         offline_database_use_cases: OfflineDatabaseUseCasesPort,
+        offline_map_runner: OfflineMapRunnerPort,
         offline_database_update_service: OfflineDatabaseUpdateServicePort,
         export_history_store: ExportHistoryStorePort,
         district_map_catalog: DistrictMapCatalogPort,
@@ -106,11 +112,17 @@ class SchoolFinderViewModel(QObject):
         school_search_service: SchoolSearchRequestServicePort,
         export_request_service: ExportRequestServicePort,
         data_directory: Path,
+        travel_times: TravelTimes,
     ):
         super().__init__(parent)
         if export_runner is None:
             raise ValueError("El runner de exportación es obligatorio.")
         self._offline_database_use_cases = offline_database_use_cases
+        self._offline_map_runner = offline_map_runner
+        self._offline_map_initialized = False
+        self._offline_map_enabled = False
+        self._offline_school_details: dict[str, dict[str, object]] = {}
+        self._travel_times = travel_times
         self._offline_database_update_service = offline_database_update_service
         self._export_history_store = export_history_store
         self._district_map_catalog = district_map_catalog
@@ -197,6 +209,8 @@ class SchoolFinderViewModel(QObject):
             location_service,
             school_search_workflow,
             self._export_runner,
+            self._offline_map_runner,
+            self._travel_times,
         ):
             if isinstance(dependency, QObject) and dependency.parent() is None:
                 dependency.setParent(self)
@@ -214,12 +228,19 @@ class SchoolFinderViewModel(QObject):
         self._school_search_workflow.warning.connect(self._scrape_warning)
         self._export_runner.completed.connect(self._export_completed)
         self._export_runner.failed.connect(self._export_failed)
+        self._offline_map_runner.schoolsReceived.connect(self._receive_offline_map)
+        self._offline_map_runner.detailsReceived.connect(self._receive_offline_details)
+        self._offline_map_runner.failed.connect(self._offline_map_failed)
         LOGGER.info("Loaded local district boundary data.")
         self._request_locations("regions")
 
     @Property(QObject, constant=True)
     def logViewer(self) -> QObject:
         return self._log_viewer
+
+    @Property(QObject, constant=True)
+    def travelTimes(self) -> QObject:
+        return self._travel_times
 
     @Property(int, constant=True)
     def eduEscaleFormatVersion(self) -> int:
@@ -282,6 +303,16 @@ class SchoolFinderViewModel(QObject):
         details = self._school_details.get(school_id)
         if details is None:
             LOGGER.warning("Requested details for unknown school %s.", school_id)
+            return {}
+        return details.copy()
+
+    @Slot(str, result="QVariant")
+    def offlineSchoolDetails(self, school_id: str) -> dict[str, object]:
+        details = self._offline_school_details.get(school_id)
+        if details is None:
+            LOGGER.warning(
+                "Requested details for unknown offline school %s.", school_id
+            )
             return {}
         return details.copy()
 
@@ -561,6 +592,7 @@ class SchoolFinderViewModel(QObject):
         if self._selected_province_code:
             self._request_locations("districts", self._selected_province_code)
         self.stateChanged.emit()
+        self._refresh_offline_map()
 
     @Slot(str, result=bool)
     def selectOfflineDatabase(self, database_url: str) -> bool:
@@ -605,7 +637,52 @@ class SchoolFinderViewModel(QObject):
         if self._selected_province_code:
             self._request_locations("districts", self._selected_province_code)
         self.stateChanged.emit()
+        self._refresh_offline_map()
         return True
+
+    @Slot(bool)
+    def setOfflineMapVisible(self, enabled: bool) -> None:
+        if self._offline_map_initialized and self._offline_map_enabled == enabled:
+            return
+        self._offline_map_initialized = True
+        self._offline_map_enabled = enabled
+        self._refresh_offline_map()
+
+    def _refresh_offline_map(self) -> None:
+        if not self._offline_map_initialized:
+            return
+        self._offline_map_runner.cancel()
+        self._offline_school_details.clear()
+        self.offlineMapLocationsCleared.emit()
+        if (
+            self._data_source == "offline"
+            and self._offline_map_enabled
+            and self._offline_database_path is not None
+            and self._offline_database_path.is_file()
+        ):
+            self._offline_map_runner.start(self._offline_database_path)
+
+    @Slot(str)
+    def _offline_map_failed(self, details: str) -> None:
+        self._offline_school_details.clear()
+        self.offlineMapLocationsCleared.emit()
+        self.errorRaised.emit(
+            "No se pudieron mostrar colegios de la base offline", details
+        )
+
+    @Slot(list)
+    def _receive_offline_map(self, points: list[dict[str, object]]) -> None:
+        self.offlineMapLocationsReceived.emit(points)
+
+    @Slot(list)
+    def _receive_offline_details(self, details_batch: list[dict[str, object]]) -> None:
+        changed_ids = []
+        for details in details_batch:
+            school_id = str(details["schoolId"])
+            self._offline_school_details[school_id] = details
+            changed_ids.append(school_id)
+        if changed_ids:
+            self.offlineMapDetailsChanged.emit(changed_ids)
 
     @staticmethod
     def _database_stats_text(
@@ -951,6 +1028,7 @@ class SchoolFinderViewModel(QObject):
             new_points.append(
                 {
                     "schoolId": school_id,
+                    "nombre": details["nombre"],
                     "longitud": details["longitud"],
                     "latitud": details["latitud"],
                 }
@@ -1128,6 +1206,7 @@ class SchoolFinderViewModel(QObject):
         target_path = self._database_update_target
         if target_path is None:
             raise RuntimeError("No hay una actualización de base offline activa.")
+        self._offline_map_runner.shutdown()
         try:
             update_result = self._offline_database_update_service.publish(
                 staged_path,
@@ -1150,6 +1229,7 @@ class SchoolFinderViewModel(QObject):
                 "No se pudo actualizar la base offline",
                 str(error),
             )
+            self._refresh_offline_map()
             return
 
         metadata = update_result.metadata
@@ -1166,6 +1246,7 @@ class SchoolFinderViewModel(QObject):
             )
         self._database_update_target = None
         self._offline_database_path = target_path
+        self._refresh_offline_map()
         self._offline_database_stats = self._database_stats_text(
             target_path,
             metadata,
@@ -1195,8 +1276,9 @@ class SchoolFinderViewModel(QObject):
         self.errorRaised.emit(title, details)
 
     @Slot(str)
-    def exportExcelFile(self, output_url: str):
-        self._start_export("excel", output_url)
+    @Slot(str, bool)
+    def exportExcelFile(self, output_url: str, include_google_maps: bool = False):
+        self._start_export("excel", output_url, include_google_maps=include_google_maps)
 
     @Slot(str)
     @Slot(str, str)
@@ -1215,8 +1297,9 @@ class SchoolFinderViewModel(QObject):
         )
 
     @Slot(str)
-    def exportPdfFile(self, output_url: str):
-        self._start_export("pdf", output_url)
+    @Slot(str, bool)
+    def exportPdfFile(self, output_url: str, include_google_maps: bool = False):
+        self._start_export("pdf", output_url, include_google_maps=include_google_maps)
 
     @staticmethod
     def _timestamped_output_path(directory: Path) -> Path:
@@ -1234,6 +1317,7 @@ class SchoolFinderViewModel(QObject):
         output_url: str,
         password: str | None = None,
         compressed: bool = False,
+        include_google_maps: bool = False,
     ):
         if self._export_running:
             return
@@ -1274,7 +1358,16 @@ class SchoolFinderViewModel(QObject):
             "Starting export.",
             extra={"export_type": export_type, "compressed": compressed},
         )
-        if password is not None or compressed:
+        if include_google_maps:
+            self._export_runner.start(
+                export_type,
+                self._dataset_path,
+                output_path,
+                password=password,
+                compressed=compressed,
+                include_google_maps=True,
+            )
+        elif password is not None or compressed:
             self._export_runner.start(
                 export_type,
                 self._dataset_path,
@@ -1339,6 +1432,8 @@ class SchoolFinderViewModel(QObject):
 
     @Slot()
     def shutdown(self):
+        self._offline_map_runner.shutdown()
+        self._travel_times.shutdown()
         self._export_runner.shutdown()
         self._school_search_workflow.shutdown()
         self._location_service.shutdown()

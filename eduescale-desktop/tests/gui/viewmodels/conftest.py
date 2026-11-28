@@ -4,6 +4,8 @@ from PySide6.QtCore import QCoreApplication, QObject, QSettings, Signal
 from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
+from eduescale.gui.adapters.offline_map import OfflineMapRunner
+from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.services.district_map_catalog import DistrictMapCatalog
 from eduescale.gui.services.export_history import QSettingsExportHistoryStore
 from eduescale.gui.services.export_request_service import ExportRequestService
@@ -97,10 +99,13 @@ class FakeExportRunner(QObject):
         output_path,
         password=None,
         compressed=False,
+        include_google_maps=False,
     ):
         request = (export_type, database_path, output_path)
         if password is not None or compressed:
             request += (password, compressed)
+        if include_google_maps:
+            request += (include_google_maps,)
         self.started_requests.append(request)
 
     def shutdown(self):
@@ -163,7 +168,9 @@ def view_model_components(tmp_path):
         ),
         export_request_service=ExportRequestService(),
         offline_database_use_cases=offline_database_use_cases,
+        offline_map_runner=OfflineMapRunner(offline_database_use_cases),
         data_directory=tmp_path,
+        travel_times=TravelTimes(tmp_path),
     )
     errors = []
     view_model.errorRaised.connect(

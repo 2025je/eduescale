@@ -35,6 +35,7 @@ def test_main_qml_fits_supported_window_sizes(tmp_path):
     assert "Cannot read property 'exportsAvailable' of null" not in result.stderr
     assert "scrapeRunning' of null" not in result.stderr
     assert "exportHistory' of null" not in result.stderr
+    assert "roadGraph' of null" not in result.stderr
     assert "Cannot set " not in result.stderr
     assert "QML WebEngineProfile: Please use WebEngineProfilePrototype" not in (
         result.stderr

@@ -1,9 +1,11 @@
+import json
 import os
 import sqlite3
+import time
 from contextlib import closing
 from pathlib import Path
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import QCoreApplication, QUrl
 
 from eduescale.domain.schools import SchoolFilters
 from eduescale.gui.application import create_view_model
@@ -93,6 +95,73 @@ def test_offline_source_filters_the_selected_local_database(
         ProgressMetrics(received=2, total=5, unique=1, pages=0)
     )
     assert view_model.progressMessage == "Base offline · 2 de 5 registros · 1 coinciden"
+
+
+def test_offline_map_reloads_after_database_update(view_model_components, tmp_path):
+    view_model, scrape_runner, errors = view_model_components
+    application = QCoreApplication.instance()
+    assert application is not None
+    database_path = tmp_path / "offline.sqlite3"
+    staged_path = tmp_path / "staged.sqlite3"
+
+    def create_database(path, latitude):
+        with closing(sqlite3.connect(path)) as database:
+            database.execute(
+                "CREATE TABLE records (region TEXT, province TEXT, district TEXT, payload TEXT)"
+            )
+            database.execute(
+                "INSERT INTO records VALUES (?, ?, ?, ?)",
+                (
+                    "Lima",
+                    "Lima",
+                    "Lima",
+                    json.dumps(
+                        {
+                            "nombre": "Colegio",
+                            "codigo_local": "123",
+                            "latitud": latitude,
+                            "longitud": -77.2,
+                        }
+                    ),
+                ),
+            )
+            database.commit()
+
+    def wait_for_count(count):
+        deadline = time.monotonic() + 5
+        while len(points) < count and time.monotonic() < deadline:
+            application.processEvents()
+            time.sleep(0.01)
+        assert len(points) == count
+
+    create_database(database_path, -12.1)
+    points = []
+    resets = []
+    view_model.offlineMapLocationsReceived.connect(points.extend)
+    view_model.offlineMapLocationsCleared.connect(lambda: resets.append(True))
+    view_model.setOfflineMapVisible(True)
+    assert view_model.selectOfflineDatabase(
+        QUrl.fromLocalFile(str(database_path)).toString()
+    )
+    wait_for_count(1)
+    assert points[0]["latitud"] == -12.1
+    school_id = points[0]["schoolId"]
+    assert view_model.offlineSchoolDetails(school_id)["latitud"] == -12.1
+
+    create_database(staged_path, -3.7)
+    assert view_model.updateOfflineDatabase(
+        QUrl.fromLocalFile(str(database_path)).toString()
+    )
+    scrape_runner.completed.emit(str(staged_path), 1, 1, 1)
+    wait_for_count(2)
+    assert points[1]["latitud"] == -3.7
+    assert view_model.offlineSchoolDetails(school_id)["latitud"] == -3.7
+    assert len(resets) >= 3
+    assert not errors
+
+    view_model.setDataSource("online")
+    assert len(resets) >= 4
+    assert view_model.offlineSchoolDetails(school_id) == {}
 
 
 def test_updates_offline_database_and_records_download_statistics(

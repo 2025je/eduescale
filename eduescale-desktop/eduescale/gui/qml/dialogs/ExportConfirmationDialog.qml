@@ -12,6 +12,8 @@ StyledDialog {
     property string searchSummary: ""
     property string destinationName: ""
     property string continueLabel: "Continuar"
+    property bool showGoogleMapsOption: false
+    property alias includeGoogleMaps: googleMapsCheckBox.checked
 
     signal confirmed()
 
@@ -51,6 +53,14 @@ StyledDialog {
             text: "Archivo: " + root.destinationName
             color: EduStyle.Style.mutedTextColor
             wrapMode: Text.WordWrap
+        }
+
+        StyledCheckBox {
+            id: googleMapsCheckBox
+            objectName: "googleMapsCheckBox"
+            Layout.fillWidth: true
+            visible: root.showGoogleMapsOption
+            text: "Añadir ubicación en Google Maps"
         }
 
         RowLayout {

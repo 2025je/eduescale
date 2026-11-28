@@ -8,6 +8,10 @@ Frame {
     objectName: "schoolDetailsCard"
 
     required property var window
+    property var schoolDetails: window.selectedSchoolDetails
+    property var travelController: null
+    property bool travelEnabled: false
+    property bool travelHasOrigin: false
     signal closeRequested()
 
     anchors.top: parent.top
@@ -19,13 +23,24 @@ Frame {
         Math.max(260, schoolDetailsContent.implicitHeight
             + schoolDetailsHeader.implicitHeight + 54)
     )
-    visible: window.selectedSchoolDetails.schoolId !== undefined
+    visible: root.schoolDetails.schoolId !== undefined
     z: 3
     padding: 12
 
     function schoolCount(value) {
         return value === null || value === undefined
             ? "No informado" : Number(value).toLocaleString()
+    }
+
+    function travelDuration(seconds) {
+        var minutes = Math.ceil(Number(seconds) / 60)
+        if (minutes < 60)
+            return minutes + " min"
+        var hours = Math.floor(minutes / 60)
+        var remainingMinutes = minutes % 60
+        return remainingMinutes
+            ? hours + " h " + remainingMinutes + " min"
+            : hours + " h"
     }
 
     function schoolManagement(value) {
@@ -59,9 +74,9 @@ Frame {
     }
 
     function schoolSettlementText() {
-        var locality = String(window.selectedSchoolDetails.localidad || "").trim()
+        var locality = String(root.schoolDetails.localidad || "").trim()
         var populatedCenter = String(
-            window.selectedSchoolDetails.centroPoblado || ""
+            root.schoolDetails.centroPoblado || ""
         ).trim()
         if (!locality)
             return populatedCenter || "No informada"
@@ -137,7 +152,7 @@ Frame {
                     objectName: "schoolDetailsName"
                     Layout.fillWidth: true
                     text: root.normalizeSpanishText(
-                        window.selectedSchoolDetails.nombre
+                        root.schoolDetails.nombre
                         || "Colegio sin nombre"
                     )
                     color: window.textColor
@@ -185,15 +200,57 @@ Frame {
                         objectName: "schoolDetailsLocation"
                         Layout.fillWidth: true
                         text: [
-                            window.selectedSchoolDetails.distrito,
-                            window.selectedSchoolDetails.provincia,
-                            window.selectedSchoolDetails.departamento
+                            root.schoolDetails.distrito,
+                            root.schoolDetails.provincia,
+                            root.schoolDetails.departamento
                         ].map(root.normalizeSpanishText).filter(function(value) {
                             return Boolean(value)
                         }).join(" · ") || "Ubicación no informada"
                         color: window.mutedTextColor
                         font.pixelSize: window.bodyFontSize
                         wrapMode: Text.WordWrap
+                    }
+                }
+
+                ColumnLayout {
+                    objectName: "schoolTravelMetrics"
+                    Layout.fillWidth: true
+                    spacing: 2
+                    visible: root.travelEnabled
+                        && root.travelController !== null
+
+                    Label {
+                        text: "Distancia y tiempo desde el origen"
+                        color: window.textColor
+                        font.weight: Font.DemiBold
+                    }
+
+                    Label {
+                        objectName: "schoolTravelMetricsValue"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: {
+                            if (!root.travelEnabled || !root.travelController)
+                                return ""
+                            if (!root.travelHasOrigin)
+                                return "Elige un punto de partida en Tiempo de viaje."
+                            if (root.travelController.schoolMetricsSchoolId
+                                    !== String(root.schoolDetails.schoolId || ""))
+                                return "Calcula el área de alcance y selecciona este colegio para ver su distancia y tiempo."
+                            if (root.travelController.schoolMetricsBusy)
+                                return "Calculando distancia y tiempo..."
+                            if (root.travelController.schoolMetricsReady)
+                                return Number(
+                                    root.travelController.schoolMetricsDistanceKm
+                                ).toFixed(1) + " km · " + root.travelDuration(
+                                    root.travelController.schoolMetricsSeconds
+                                )
+                            if (root.travelController.schoolMetricsError)
+                                return root.travelController.schoolMetricsError
+                            return "Calculando distancia y tiempo..."
+                        }
+                        color: window.mutedTextColor
+                        font.pixelSize: window.bodyFontSize
                     }
                 }
 
@@ -220,7 +277,7 @@ Frame {
                             Label {
                                 id: managementChipText
                                 text: root.schoolManagement(
-                                    window.selectedSchoolDetails.gestion
+                                    root.schoolDetails.gestion
                                 )
                                 color: window.primaryEmphasisColor
                                 font.pixelSize: window.smallFontSize
@@ -250,7 +307,7 @@ Frame {
                                 id: levelChipText
                                 Layout.fillWidth: true
                                 text: (
-                                    window.selectedSchoolDetails.niveles || []
+                                    root.schoolDetails.niveles || []
                                 ).map(root.schoolLevel).join(" · ")
                                     || "Nivel no informado"
                                 color: window.textColor
@@ -281,7 +338,7 @@ Frame {
                                 objectName: "schoolDetailsAlumnos"
                                 Layout.fillWidth: true
                                 text: root.schoolCount(
-                                    window.selectedSchoolDetails.alumnos
+                                    root.schoolDetails.alumnos
                                 )
                                 color: window.textColor
                                 font.pixelSize: window.sectionTitleFontSize
@@ -321,7 +378,7 @@ Frame {
                                 objectName: "schoolDetailsSecciones"
                                 Layout.fillWidth: true
                                 text: root.schoolCount(
-                                    window.selectedSchoolDetails.secciones
+                                    root.schoolDetails.secciones
                                 )
                                 color: window.textColor
                                 font.pixelSize: window.sectionTitleFontSize
@@ -360,7 +417,7 @@ Frame {
                             Label {
                                 Layout.fillWidth: true
                                 text: (
-                                    window.selectedSchoolDetails.turnos || []
+                                    root.schoolDetails.turnos || []
                                 ).map(root.normalizeSpanishText).join(" · ")
                                     || "No informado"
                                 color: window.textColor
@@ -419,7 +476,7 @@ Frame {
                         objectName: "schoolDetailsAddress"
                         Layout.fillWidth: true
                         text: root.normalizeSpanishText(
-                            window.selectedSchoolDetails.direccion
+                            root.schoolDetails.direccion
                             || "No informada"
                         )
                         color: window.textColor
@@ -494,7 +551,7 @@ Frame {
                             objectName: "schoolDetailsOfferCount"
                             text: {
                                 var count = (
-                                    window.selectedSchoolDetails.ofertaEducativa || []
+                                    root.schoolDetails.ofertaEducativa || []
                                 ).length
                                 return count + (count === 1 ? " oferta" : " ofertas")
                             }
@@ -507,7 +564,7 @@ Frame {
                 Repeater {
                     objectName: "schoolOfferList"
                     model: (
-                        window.selectedSchoolDetails.ofertaEducativa || []
+                        root.schoolDetails.ofertaEducativa || []
                     )
 
                     delegate: Rectangle {
@@ -587,7 +644,7 @@ Frame {
                 RowLayout {
                     Layout.fillWidth: true
                     visible: (
-                        window.selectedSchoolDetails.ofertaEducativa || []
+                        root.schoolDetails.ofertaEducativa || []
                     ).length === 0
                     spacing: 4
 

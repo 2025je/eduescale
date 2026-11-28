@@ -1,7 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
 from pathlib import Path
+from importlib.util import find_spec
 
-from PyInstaller.utils.hooks import copy_metadata
+from PyInstaller.utils.hooks import collect_all, copy_metadata
 
 PROJECT_ROOT = Path(SPECPATH).parent
 
@@ -9,12 +10,17 @@ datas = [
     (str(PROJECT_ROOT / 'eduescale' / 'gui' / 'resources.rcc'), 'eduescale/gui'),
 ]
 datas += copy_metadata('eduescale')
+valhalla_binaries = []
+valhalla_imports = []
+if find_spec('valhalla') is not None:
+    valhalla_data, valhalla_binaries, valhalla_imports = collect_all('valhalla')
+    datas += valhalla_data
 
 
 a = Analysis(
     [str(PROJECT_ROOT / 'app.py')],
     pathex=[],
-    binaries=[],
+    binaries=valhalla_binaries,
     datas=datas,
     hiddenimports=[
         'dependency_injector.errors',
@@ -22,7 +28,7 @@ a = Analysis(
         'PySide6.QtWebChannel',
         'PySide6.QtWebEngineCore',
         'PySide6.QtWebEngineQuick',
-    ],
+    ] + valhalla_imports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
