@@ -29,6 +29,7 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import pe.eduescale.mobile.data.SchoolFile
 import pe.eduescale.mobile.data.SchoolRecord
+import pe.eduescale.mobile.routing.ReachabilityArea
 import pe.eduescale.mobile.routing.RoadRoute
 import pe.eduescale.mobile.ui.map.SchoolMapPort
 
@@ -57,6 +58,7 @@ internal class SchoolMapController(
     private val clusterCountOverlay = ClusterCountOverlay(context)
     private val camera = SchoolMapCamera(context, mapView, { map }, selectedSchool)
     private val routeOverlay = SchoolRouteOverlay()
+    private val reachabilityAreaOverlay = ReachabilityAreaOverlay()
 
     override fun onSchoolFileLoaded(file: SchoolFile?, schools: List<SchoolRecord>) {
         schoolFile = file
@@ -115,7 +117,9 @@ internal class SchoolMapController(
             style = loadedStyle
             updateMapData()
             routeOverlay.render(loadedStyle)
+            reachabilityAreaOverlay.render(loadedStyle)
             routeOverlay.route?.let(camera::focusRoute)
+            reachabilityAreaOverlay.focusArea(mapView, mapLibreMap)
             updateVisibleMapBounds(mapLibreMap)
             onStyleReady()
         }
@@ -188,6 +192,12 @@ internal class SchoolMapController(
         routeOverlay.setRoute(style, route)
         camera.setRouteVisible(route != null)
         if (style != null && route != null) camera.focusRoute(route)
+    }
+
+    fun setReachabilityArea(area: ReachabilityArea?) {
+        if (reachabilityAreaOverlay.area == area) return
+        reachabilityAreaOverlay.setArea(style, area)
+        if (area != null) reachabilityAreaOverlay.focusArea(mapView, map)
     }
 
     override fun focusSelectedSchoolFromList(school: SchoolRecord) {

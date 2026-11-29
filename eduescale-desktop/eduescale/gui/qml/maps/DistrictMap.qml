@@ -30,6 +30,10 @@ Rectangle {
     property bool waitingForTravelOrigin: false
     property string travelError: ""
     property var selectedSchoolForTravel: null
+    readonly property bool travelStraightEnabled: travelStraightCheckBox.checked
+    readonly property bool travelRoadEnabled: travelRoadCheckBox.checked
+    readonly property bool travelRoadGraphAvailable: !!travelController
+        && travelController.roadGraph.available
     readonly property alias mapSurfaceItem: mapSurface
     readonly property bool maximized: fullscreenPopup.visible
     property var pendingSchoolBatches: []
@@ -194,6 +198,12 @@ Rectangle {
                 + JSON.stringify(schoolClusterCheckBox.checked) + ")")
     }
 
+    function syncSchoolsVisible() {
+        if (mapReady)
+            webView.runJavaScript("window.setSchoolsVisible("
+                + JSON.stringify(!schoolMode || schoolVisibilityCheckBox.checked) + ")")
+    }
+
     function syncTravelEnabled() {
         if (mapReady)
             webView.runJavaScript("window.setTravelEnabled("
@@ -213,12 +223,33 @@ Rectangle {
 
     function calculateTravel() {
         travelRecalculateTimer.stop()
+        if (!travelStraightCheckBox.checked && !travelRoadCheckBox.checked) {
+            invalidateTravel()
+            return
+        }
+        var roadReady = travelController.roadGraph.supported
+            && travelController.roadGraph.available
+            && travelMinutes.value <= travelController.maxRoadAreaMinutes
         travelController.calculate(
             travelLatitude, travelLongitude, travelMinutes.value,
-            travelMethod.currentIndex === 0 ? "straight" : "road",
+            travelStraightCheckBox.checked
+                ? (travelRoadCheckBox.checked && roadReady ? "both" : "straight")
+                : "road",
             travelTransport.currentIndex === 0 ? "auto" : "pedestrian",
             travelSpeed.value
         )
+    }
+
+    function changeTravelAreas() {
+        scheduleTravel()
+        scheduleSelectedSchoolTravel()
+    }
+
+    function scheduleTravel() {
+        invalidateTravel()
+        if (travelController && travelEnabled && travelHasOrigin && visible
+                && (travelStraightCheckBox.checked || travelRoadCheckBox.checked))
+            travelRecalculateTimer.restart()
     }
 
     function invalidateTravel() {
@@ -227,18 +258,16 @@ Rectangle {
             travelController.invalidate()
     }
 
-    function calculateSelectedSchoolTravel(details) {
-        selectedSchoolForTravel = details
-        scheduleSelectedSchoolTravel()
-    }
-
     function scheduleSelectedSchoolTravel() {
         if (!travelController || !travelEnabled || !travelHasOrigin
-                || !selectedSchoolForTravel) {
+                || !selectedSchoolForTravel
+                || (!travelStraightCheckBox.checked && !travelRoadCheckBox.checked)) {
+            selectedSchoolTravelTimer.stop()
             if (travelController)
                 travelController.clearSchoolMetrics()
             return
         }
+        travelController.clearSchoolMetrics()
         selectedSchoolTravelTimer.restart()
     }
 
@@ -255,7 +284,8 @@ Rectangle {
             travelLongitude,
             Number(details.latitud),
             Number(details.longitud),
-            travelMethod.currentIndex === 0 ? "straight" : "road",
+            travelStraightCheckBox.checked && travelRoadCheckBox.checked ? "both"
+                : travelStraightCheckBox.checked ? "straight" : "road",
             travelTransport.currentIndex === 0 ? "auto" : "pedestrian",
             travelSpeed.value
         )
@@ -264,10 +294,20 @@ Rectangle {
     onMapLevelChanged: syncMapView()
     onParentCodesChanged: syncMapView()
     onSelectionCodesChanged: syncSelection()
-    onSchoolModeChanged: syncSchoolMode()
+    onSchoolModeChanged: {
+        syncSchoolMode()
+        syncSchoolsVisible()
+    }
     onSchoolOverlayChanged: syncSchoolOverlay()
+    onSelectedSchoolForTravelChanged: scheduleSelectedSchoolTravel()
     onTravelEnabledChanged: syncTravelEnabled()
     onTravelControllerChanged: travelRecalculateTimer.stop()
+    onTravelRoadGraphAvailableChanged: {
+        if (travelRoadCheckBox.checked) {
+            scheduleTravel()
+            scheduleSelectedSchoolTravel()
+        }
+    }
     onVisibleChanged: {
         if (!visible) {
             if (fullscreenPopup.visible)
@@ -275,12 +315,14 @@ Rectangle {
             invalidateTravel()
             if (travelController)
                 travelController.clearSchoolMetrics()
-        }
+        } else
+            scheduleTravel()
     }
     onMapReadyChanged: {
         syncMapView()
         syncSchoolMode()
         syncSchoolOverlay()
+        syncSchoolsVisible()
         syncSchoolClustering()
         syncTravelEnabled()
         flushSchoolLocations()
@@ -288,11 +330,20 @@ Rectangle {
 
     Connections {
         target: root.travelController
-        function onAreaReady(requestId, areaJson) {
-            webView.runJavaScript("window.setTravelArea(" + areaJson + "," + requestId + ")")
+        function onAreaReady(requestId, method, areaJson) {
+            var measureId = method === "road-circle"
+                || (method === "straight" && travelRoadCheckBox.checked
+                    && root.travelController.roadGraph.supported
+                    && root.travelController.roadGraph.available
+                    && travelMinutes.value <= root.travelController.maxRoadAreaMinutes)
+                ? "null" : requestId
+            webView.runJavaScript("window.setTravelArea(" + areaJson + "," + measureId
+                + "," + JSON.stringify(method) + ")")
         }
         function onAreaCleared() {
             webView.runJavaScript("window.setTravelArea(null)")
+            webView.runJavaScript("window.setTravelArea(null,null,'road')")
+            webView.runJavaScript("window.setTravelArea(null,null,'road-circle')")
         }
     }
 
@@ -368,20 +419,14 @@ Rectangle {
         }
 
         function setTravelOriginFromWeb(latitude, longitude, districtName) {
-            var recalculate = root.travelController
-                && (travelRecalculateTimer.running || root.travelController.hasArea
-                    || root.travelController.busy)
             root.travelLatitude = Number(latitude)
             root.travelLongitude = Number(longitude)
             root.travelOriginDistrict = String(districtName || "")
             root.travelHasOrigin = true
             root.travelError = ""
             if (root.travelController) {
-                root.invalidateTravel()
-                root.travelController.clearSchoolMetrics()
+                root.scheduleTravel()
                 root.scheduleSelectedSchoolTravel()
-                if (recalculate && root.travelEnabled)
-                    travelRecalculateTimer.restart()
             }
             if (root.waitingForTravelOrigin) {
                 root.waitingForTravelOrigin = false
@@ -542,23 +587,40 @@ Rectangle {
             anchors.left: parent.left
             anchors.leftMargin: 12
             anchors.bottomMargin: 8
-            width: schoolClusterCheckBox.implicitWidth + 16
-            height: schoolClusterCheckBox.implicitHeight + 8
+            width: Math.min(mapSurface.width - 24, schoolOptions.implicitWidth + 16)
+            height: schoolOptions.implicitHeight + 8
             radius: EduStyle.Style.controlRadius
             color: EduStyle.Style.surfaceColor
             border.color: EduStyle.Style.borderColor
             visible: root.schoolMode || root.schoolOverlay
             z: 4
 
-            StyledCheckBox {
-                id: schoolClusterCheckBox
-                objectName: root.schoolMode ? "liveSchoolClusterCheckBox" : "selectionSchoolClusterCheckBox"
+            Flow {
+                id: schoolOptions
                 anchors.centerIn: parent
-                checked: false
-                enabled: root.mapReady
-                text: "Agrupar colegios"
-                Accessible.name: text
-                onCheckedChanged: root.syncSchoolClustering()
+                width: parent.width - 16
+                spacing: 8
+
+                StyledCheckBox {
+                    id: schoolVisibilityCheckBox
+                    objectName: "liveSchoolVisibilityCheckBox"
+                    visible: root.schoolMode
+                    checked: true
+                    enabled: root.mapReady
+                    text: "Mostrar colegios"
+                    Accessible.name: text
+                    onCheckedChanged: root.syncSchoolsVisible()
+                }
+
+                StyledCheckBox {
+                    id: schoolClusterCheckBox
+                    objectName: root.schoolMode ? "liveSchoolClusterCheckBox" : "selectionSchoolClusterCheckBox"
+                    checked: false
+                    enabled: root.mapReady && (!root.schoolMode || schoolVisibilityCheckBox.checked)
+                    text: "Agrupar colegios"
+                    Accessible.name: text
+                    onCheckedChanged: root.syncSchoolClustering()
+                }
             }
         }
 
@@ -685,18 +747,22 @@ Rectangle {
                             to: 1440
                             value: 60
                             editable: true
-                            onValueChanged: root.invalidateTravel()
+                            onValueChanged: root.scheduleTravel()
                         }
-                        Label { text: "Método" }
-                        StyledComboBox {
-                            id: travelMethod
-                            objectName: "travelMethod"
-                            Layout.fillWidth: true
-                            model: ["Línea recta (estimación)", "Por carretera (offline)"]
-                            onCurrentIndexChanged: {
-                                root.invalidateTravel()
-                                root.scheduleSelectedSchoolTravel()
-                            }
+                        Label { text: "Áreas que se mostrarán" }
+                        StyledCheckBox {
+                            id: travelStraightCheckBox
+                            objectName: "travelStraightCheckBox"
+                            text: "Línea recta (rojo)"
+                            checked: true
+                            onClicked: root.changeTravelAreas()
+                        }
+                        StyledCheckBox {
+                            id: travelRoadCheckBox
+                            objectName: "travelRoadCheckBox"
+                            text: "Por carretera (azul)"
+                            checked: true
+                            onClicked: root.changeTravelAreas()
                         }
                         Label { text: "Medio de transporte" }
                         StyledComboBox {
@@ -706,45 +772,62 @@ Rectangle {
                             model: ["Automóvil", "A pie"]
                             onCurrentIndexChanged: {
                                 travelSpeed.value = currentIndex === 0 ? 40 : 5
-                                root.invalidateTravel()
+                                root.scheduleTravel()
                                 root.scheduleSelectedSchoolTravel()
                             }
                         }
                         Label {
-                            visible: travelMethod.currentIndex === 0
+                            visible: travelStraightCheckBox.checked
                             text: "Velocidad estimada (km/h)"
                         }
                         SpinBox {
                             id: travelSpeed
                             objectName: "travelSpeed"
-                            visible: travelMethod.currentIndex === 0
+                            visible: travelStraightCheckBox.checked
                             from: 1
                             to: 200
                             value: 40
                             editable: true
                             onValueChanged: {
-                                root.invalidateTravel()
+                                root.scheduleTravel()
                                 root.scheduleSelectedSchoolTravel()
                             }
                         }
                         Label {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            text: travelMethod.currentIndex === 0
-                                ? "La línea recta no sigue calles ni obstáculos."
-                                : "Área aproximada, hasta 120 minutos. Sin tráfico en tiempo real; los accesos hasta la red vial no se incluyen."
+                            text: "La línea recta no sigue calles ni obstáculos. El círculo morado marca la distancia al punto más lejano del área por carretera. El área por carretera es aproximada, hasta 120 minutos, sin tráfico en tiempo real ni accesos a la red vial."
                         }
                         Label {
                             Layout.fillWidth: true
                             wrapMode: Text.WordWrap
-                            visible: travelMethod.currentIndex === 1 && root.travelController
+                            visible: travelRoadCheckBox.checked && root.travelController
                                 && !root.travelController.roadGraph.supported
-                            text: "Las rutas por carretera requieren Python 3.12 o superior."
+                            text: "El área por carretera requiere Python 3.12 o superior."
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            visible: travelRoadCheckBox.checked && root.travelController
+                                && root.travelController.roadGraph.supported
+                                && !root.travelController.roadGraph.available
+                            text: "Descarga la red vial para mostrar el área por carretera."
+                        }
+                        Label {
+                            objectName: "travelRoadTimeWarning"
+                            Layout.fillWidth: true
+                            wrapMode: Text.WordWrap
+                            visible: travelRoadCheckBox.checked && root.travelController
+                                && travelMinutes.value > root.travelController.maxRoadAreaMinutes
+                            text: root.travelController
+                                ? "El área por carretera admite como máximo "
+                                    + root.travelController.maxRoadAreaMinutes + " minutos."
+                                : ""
                         }
                         StyledButton {
                             objectName: "downloadRoadGraphButton"
                             Layout.fillWidth: true
-                            visible: travelMethod.currentIndex === 1 && root.travelController
+                            visible: travelRoadCheckBox.checked && root.travelController
                                 && root.travelController.roadGraph.supported
                                 && !root.travelController.roadGraph.available
                             enabled: root.travelController != null
@@ -764,18 +847,6 @@ Rectangle {
                             visible: root.travelController && root.travelController.roadGraph.error.length > 0
                             text: root.travelController ? root.travelController.roadGraph.error : ""
                             color: EduStyle.Style.dangerColor
-                        }
-                        StyledButton {
-                            objectName: "calculateTravelButton"
-                            Layout.fillWidth: true
-                            text: "Calcular área de alcance"
-                            variant: "primary"
-                            enabled: root.travelController && root.travelHasOrigin
-                                && !root.travelController.busy
-                                && (travelMethod.currentIndex === 0
-                                    || (root.travelController.roadGraph.supported
-                                        && root.travelController.roadGraph.available))
-                            onClicked: root.calculateTravel()
                         }
                         Label {
                             Layout.fillWidth: true

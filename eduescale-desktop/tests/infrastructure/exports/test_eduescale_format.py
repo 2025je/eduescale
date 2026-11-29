@@ -4,6 +4,7 @@ import json
 import sqlite3
 import zipfile
 import zlib
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -28,7 +29,7 @@ CASES_PATH = (
 
 
 def _database(path: Path) -> None:
-    with sqlite3.connect(path) as database:
+    with closing(sqlite3.connect(path)) as database, database:
         database.execute(
             """
             CREATE TABLE records (
@@ -86,7 +87,7 @@ def test_exports_new_levels_and_management_in_version_two(tmp_path):
     database_path = tmp_path / "schools.sqlite3"
     output_path = tmp_path / "schools.eduescale"
     _database(database_path)
-    with sqlite3.connect(database_path) as database:
+    with closing(sqlite3.connect(database_path)) as database, database:
         database.execute(
             "UPDATE records SET payload = ?",
             (

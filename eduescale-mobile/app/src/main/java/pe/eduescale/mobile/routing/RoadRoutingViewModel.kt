@@ -37,6 +37,9 @@ data class RoadRoutingState(
     val route: RoadRoute? = null,
     val routeCalculating: Boolean = false,
     val routeError: String? = null,
+    val reachabilityArea: ReachabilityArea? = null,
+    val areaCalculating: Boolean = false,
+    val areaError: String? = null,
 )
 
 @HiltViewModel
@@ -53,6 +56,7 @@ class RoadRoutingViewModel @Inject constructor(
     val state = mutableState.asStateFlow()
     private var calculation: Job? = null
     private var routeCalculation: Job? = null
+    private var areaCalculation: Job? = null
     private var schools: List<SchoolRecord> = emptyList()
     private var origin: SchoolCoordinates? = null
     private var selectedSchool: SchoolRecord? = null
@@ -99,8 +103,17 @@ class RoadRoutingViewModel @Inject constructor(
         ) return
         calculation?.cancel()
         routeCalculation?.cancel()
+        areaCalculation?.cancel()
         mutableState.update {
-            it.copy(deleting = true, calculating = false, routeCalculating = false, error = null)
+            it.copy(
+                deleting = true,
+                calculating = false,
+                routeCalculating = false,
+                areaCalculating = false,
+                reachabilityArea = null,
+                areaError = null,
+                error = null,
+            )
         }
         viewModelScope.launch {
             var failure: String? = null
@@ -154,6 +167,123 @@ class RoadRoutingViewModel @Inject constructor(
         selectedSchool = school
         selectedOrigin = origin
         calculateSelectedRoute()
+    }
+
+    fun calculateReachabilityArea(
+        origin: SchoolCoordinates?,
+        maximumMinutes: Int,
+        mode: ReachabilityMode,
+    ) {
+        areaCalculation?.cancel()
+        if (origin == null) {
+            mutableState.update {
+                it.copy(
+                    reachabilityArea = null,
+                    areaCalculating = false,
+                    areaError = "Activa la ubicación para calcular el área de alcance.",
+                )
+            }
+            return
+        }
+        if (maximumMinutes !in MINIMUM_REACHABILITY_MINUTES..MAXIMUM_REACHABILITY_MINUTES) {
+            mutableState.update {
+                it.copy(
+                    reachabilityArea = null,
+                    areaCalculating = false,
+                    areaError = "El tiempo debe estar entre 5 y 120 minutos.",
+                )
+            }
+            return
+        }
+        if (mode == ReachabilityMode.STRAIGHT_LINE) {
+            val boundary = circularReachabilityBoundary(origin, maximumMinutes)
+            mutableState.update {
+                it.copy(
+                    reachabilityArea = ReachabilityArea(
+                        origin = origin,
+                        maximumMinutes = maximumMinutes,
+                        mode = mode,
+                        boundary = boundary,
+                    ),
+                    areaCalculating = false,
+                    areaError = null,
+                )
+            }
+            return
+        }
+        if (!mutableState.value.supportsRoadRouting) {
+            mutableState.update {
+                it.copy(
+                    reachabilityArea = null,
+                    areaCalculating = false,
+                    areaError = "El área por carretera solo está disponible en EduEscale Completa.",
+                )
+            }
+            return
+        }
+        if (!mutableState.value.available || mutableState.value.deleting) {
+            mutableState.update {
+                it.copy(
+                    reachabilityArea = null,
+                    areaCalculating = false,
+                    areaError = "Descarga las carreteras en Archivos para calcular el área.",
+                )
+            }
+            return
+        }
+
+        mutableState.update {
+            it.copy(
+                reachabilityArea = null,
+                areaCalculating = true,
+                areaError = null,
+            )
+        }
+        areaCalculation = viewModelScope.launch {
+            try {
+                val boundary = routing.roadReachabilityBoundary(origin, maximumMinutes)
+                currentCoroutineContext().ensureActive()
+                if (boundary.size < 4 || boundary.first() != boundary.last()) {
+                    throw IOException("El área por carretera no es válida.")
+                }
+                mutableState.update {
+                    it.copy(
+                        reachabilityArea = ReachabilityArea(
+                            origin = origin,
+                            maximumMinutes = maximumMinutes,
+                            mode = mode,
+                            boundary = boundary,
+                        ),
+                        areaCalculating = false,
+                        areaError = null,
+                    )
+                }
+            } catch (error: IOException) {
+                currentCoroutineContext().ensureActive()
+                mutableState.update {
+                    it.copy(
+                        areaCalculating = false,
+                        areaError = error.message ?: "No se pudo calcular el área por carretera.",
+                    )
+                }
+            } catch (error: JSONException) {
+                currentCoroutineContext().ensureActive()
+                mutableState.update {
+                    it.copy(
+                        areaCalculating = false,
+                        areaError = error.message ?: "La respuesta del área por carretera no es válida.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun clearReachabilityArea() {
+        areaCalculation?.cancel()
+        areaCalculation = null
+        mutableState.update {
+            it.copy(reachabilityArea = null, areaCalculating = false, areaError = null)
+        }
     }
 
     private fun calculateSelectedRoute() {

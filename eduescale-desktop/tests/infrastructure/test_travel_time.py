@@ -1,11 +1,20 @@
 import hashlib
+import math
 import sys
+from copy import deepcopy
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from eduescale.application.errors import SearchCancelled
-from eduescale.domain.travel_time import straight_line_area
+from eduescale.domain.travel_time import (
+    road_extent_circle,
+    straight_line_area,
+    straight_line_seconds,
+)
 from eduescale.infrastructure.routing import roads
 
 
@@ -15,6 +24,64 @@ def test_straight_line_area_has_the_requested_geodesic_radius():
     ring = area["geometry"]["coordinates"][0]
     assert ring[0] == ring[-1]
     assert len(ring) == 129
+
+
+def test_road_extent_circle_uses_the_farthest_vertex_of_every_polygon():
+    origin = (-12.0, -77.0)
+    farthest = [-76.7, -11.8]
+    area = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [
+                        [[-77, -12], [-76.99, -12], [-77, -11.99], [-77, -12]]
+                    ],
+                }
+            },
+            {
+                "geometry": {
+                    "type": "MultiPolygon",
+                    "coordinates": [
+                        [[[-77, -12], [-76.9, -12], [-77, -11.9], [-77, -12]]],
+                        [[[-77, -12], farthest, [-77, -11.9], [-77, -12]]],
+                    ],
+                }
+            },
+        ],
+    }
+    circle = road_extent_circle(origin, area)
+    ring = circle["geometry"]["coordinates"][0]
+    expected_seconds = straight_line_seconds(origin, (farthest[1], farthest[0]), 1)
+    assert ring[0] == pytest.approx(farthest, abs=1e-9)
+    assert ring[-1] == ring[0]
+    assert len(ring) == 129
+    for longitude, latitude in ring:
+        assert straight_line_seconds(origin, (latitude, longitude), 1) == pytest.approx(
+            expected_seconds, rel=1e-9
+        )
+
+
+@pytest.mark.parametrize(
+    "area",
+    [
+        {"type": "FeatureCollection", "features": []},
+        {
+            "type": "FeatureCollection",
+            "features": [{"geometry": {"type": "Point", "coordinates": [0, 0]}}],
+        },
+        {
+            "type": "FeatureCollection",
+            "features": [
+                {"geometry": {"type": "Polygon", "coordinates": [[[float("nan"), 0]]]}}
+            ],
+        },
+    ],
+)
+def test_road_extent_circle_rejects_invalid_polygons(area):
+    with pytest.raises(ValueError, match="área por carretera"):
+        road_extent_circle((0, 0), area)
 
 
 def test_download_verifies_checksum_and_preserves_existing_graph(tmp_path, mocker):
@@ -202,3 +269,279 @@ def test_actor_cache_reuses_and_invalidates_changed_graph(tmp_path, mocker):
     graph.write_bytes(b"replacement graph")
     cache.actor(graph, "pedestrian")
     assert create.call_count == 3
+
+
+@pytest.mark.parametrize(
+    ("checksum", "message"),
+    [("", "vacío"), ("not-a-sha256", "no es válido")],
+)
+def test_download_rejects_bad_checksum_without_touching_existing_graph(
+    tmp_path, mocker, checksum, message
+):
+    graph = tmp_path / "peru.tar"
+    graph.write_bytes(b"existing")
+    response = mocker.MagicMock()
+    response.__enter__.return_value = response
+    response.text = checksum
+    get = mocker.patch.object(roads.requests, "get", return_value=response)
+
+    with pytest.raises(ValueError, match=message):
+        roads.download_graph(graph, lambda: False, lambda *_: None)
+    assert get.call_count == 1
+    assert graph.read_bytes() == b"existing"
+    assert not list(tmp_path.glob("*.part"))
+
+
+@pytest.mark.parametrize(
+    "geometry",
+    [
+        {"type": "Point", "coordinates": [0, 0]},
+        {"type": "Polygon", "coordinates": []},
+        {"type": "Polygon", "coordinates": [[[0, 0]]]},
+        {"type": "MultiPolygon", "coordinates": []},
+        {"type": "MultiPolygon", "coordinates": [[[[0, 0]]]]},
+    ],
+)
+def test_road_area_rejects_invalid_geometry(tmp_path, mocker, geometry):
+    actor = mocker.Mock()
+    actor.isochrone.return_value = {"features": [{"geometry": geometry}]}
+    mocker.patch.object(roads, "_road_actor", return_value=actor)
+    with pytest.raises(ValueError, match="área de alcance"):
+        roads.road_area(tmp_path, (0, 0), 30, "auto", lambda: False)
+
+
+def test_road_area_cancels_after_native_calculation(tmp_path, mocker):
+    actor = mocker.Mock()
+    mocker.patch.object(roads, "_road_actor", return_value=actor)
+    cancelled = mocker.Mock(side_effect=[False, True])
+    with pytest.raises(SearchCancelled):
+        roads.road_area(tmp_path, (0, 0), 30, "auto", cancelled)
+    actor.isochrone.assert_called_once()
+
+
+@pytest.mark.parametrize("code", [154, 170, 171, 999])
+def test_road_metrics_translates_only_unreachable_route_errors(tmp_path, mocker, code):
+    class ValhallaError(Exception):
+        def __init__(self, code):
+            super().__init__("native error")
+            self.code = code
+
+    mocker.patch.dict(
+        sys.modules, {"valhalla": SimpleNamespace(ValhallaError=ValhallaError)}
+    )
+    cache = mocker.Mock()
+    cache.actor.return_value.matrix.side_effect = ValhallaError(code)
+    expected_error = ValueError if code in {154, 170, 171} else ValhallaError
+    with pytest.raises(expected_error) as error:
+        roads.road_metrics(tmp_path, (0, 0), (1, 1), "auto", lambda: False, cache=cache)
+    if expected_error is ValueError:
+        assert "No se encontró una ruta vial" in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        ({}, "incompleta"),
+        ({"sources_to_targets": [[]]}, "incompleta"),
+        (
+            {"sources_to_targets": [[{"from_index": 1, "to_index": 0}]]},
+            "matriz de rutas no válida",
+        ),
+        (
+            {
+                "sources_to_targets": [
+                    [{"from_index": 0, "to_index": 0, "distance": -1, "time": 10}]
+                ]
+            },
+            "distancia no válida",
+        ),
+        (
+            {
+                "sources_to_targets": [
+                    [{"from_index": 0, "to_index": 0, "distance": 1, "time": True}]
+                ]
+            },
+            "tiempo no válida",
+        ),
+    ],
+)
+def test_road_metrics_rejects_invalid_matrix_values(
+    tmp_path, mocker, response, message
+):
+    class ValhallaError(Exception):
+        pass
+
+    mocker.patch.dict(
+        sys.modules, {"valhalla": SimpleNamespace(ValhallaError=ValhallaError)}
+    )
+    cache = mocker.Mock()
+    cache.actor.return_value.matrix.return_value = response
+    with pytest.raises(ValueError, match=message):
+        roads.road_metrics(tmp_path, (0, 0), (1, 1), "auto", lambda: False, cache=cache)
+
+
+def test_road_actor_validates_input_and_configures_graph(tmp_path, mocker):
+    graph = tmp_path / "peru.tar"
+    mocker.patch.object(roads, "sys", SimpleNamespace(version_info=(3, 14)))
+    with pytest.raises(ValueError, match="medio de transporte"):
+        roads._road_actor(graph, "bike")
+    with pytest.raises(FileNotFoundError, match="Descarga primero"):
+        roads._road_actor(graph, "auto")
+
+    graph.touch()
+    configuration = {
+        "mjolnir": {},
+        "loki": {"service_defaults": {}},
+        "service_limits": {"auto": {}},
+    }
+    actor = mocker.Mock()
+    get_config = mocker.Mock(return_value=configuration)
+    mocker.patch.dict(
+        sys.modules, {"valhalla": SimpleNamespace(Actor=actor, get_config=get_config)}
+    )
+    mocker.patch.object(roads, "_native_path", return_value="native-path")
+    roads._road_actor(graph, "auto")
+
+    get_config.assert_called_once_with(tile_extract=graph, tile_dir="")
+    actor.assert_called_once_with(configuration)
+    assert configuration["mjolnir"]["tile_extract"] == "native-path"
+    assert configuration["mjolnir"]["traffic_extract"] == ""
+    assert configuration["loki"]["service_defaults"]["search_cutoff"] == 35_000
+    assert configuration["service_limits"]["auto"]["max_matrix_distance"] == 5_000_000
+
+
+peru_coordinates = st.tuples(
+    st.floats(min_value=-18, max_value=0, allow_nan=False, allow_infinity=False),
+    st.floats(min_value=-81, max_value=-68, allow_nan=False, allow_infinity=False),
+)
+
+
+def _great_circle_km(origin, destination):
+    def unit_vector(point):
+        latitude, longitude = map(math.radians, point)
+        return (
+            math.cos(latitude) * math.cos(longitude),
+            math.cos(latitude) * math.sin(longitude),
+            math.sin(latitude),
+        )
+
+    a, b = unit_vector(origin), unit_vector(destination)
+    cross = (
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    )
+    return 6371.0088 * math.atan2(math.hypot(*cross), sum(x * y for x, y in zip(a, b)))
+
+
+@given(
+    origin=peru_coordinates,
+    destination=peru_coordinates,
+    speed=st.floats(min_value=1, max_value=120, allow_nan=False, allow_infinity=False),
+)
+def test_straight_line_time_is_symmetric_and_scales_with_speed(
+    origin, destination, speed
+):
+    seconds = straight_line_seconds(origin, destination, speed)
+    assert seconds == pytest.approx(
+        _great_circle_km(origin, destination) / speed * 3600, abs=1e-7
+    )
+    assert seconds == pytest.approx(
+        straight_line_seconds(destination, origin, speed), abs=1e-8
+    )
+    assert seconds == pytest.approx(
+        2 * straight_line_seconds(origin, destination, speed * 2), abs=1e-8
+    )
+
+
+@given(
+    origin=peru_coordinates,
+    minutes=st.integers(min_value=5, max_value=120),
+    speed=st.integers(min_value=5, max_value=120),
+)
+def test_straight_line_area_has_the_requested_radius_for_all_bearings(
+    origin, minutes, speed
+):
+    ring = straight_line_area(origin, minutes * 60, speed)["geometry"]["coordinates"][0]
+    assert len(ring) == 129
+    assert ring[0] == ring[-1]
+    for longitude, latitude in ring[:-1]:
+        assert _great_circle_km(origin, (latitude, longitude)) == pytest.approx(
+            speed * minutes / 60, abs=1e-7
+        )
+
+
+@given(
+    longitude=st.integers(min_value=-8000, max_value=-6900),
+    latitude=st.integers(min_value=-1700, max_value=-100),
+    width=st.integers(min_value=4, max_value=100),
+    height=st.integers(min_value=4, max_value=100),
+    multipolygon=st.booleans(),
+)
+def test_road_area_removes_holes_without_changing_exteriors(
+    longitude, latitude, width, height, multipolygon
+):
+    x, y = longitude / 100, latitude / 100
+    w, h = width / 100, height / 100
+    exterior = [[x, y], [x + w, y], [x + w, y + h], [x, y + h], [x, y]]
+    hole = [
+        [x + w / 4, y + h / 4],
+        [x + w / 2, y + h / 4],
+        [x + w / 2, y + h / 2],
+        [x + w / 4, y + h / 2],
+        [x + w / 4, y + h / 4],
+    ]
+    polygon = [exterior, hole]
+    geometry = {
+        "type": "MultiPolygon" if multipolygon else "Polygon",
+        "coordinates": [polygon, polygon] if multipolygon else polygon,
+    }
+    original = {"features": [{"geometry": geometry, "properties": {"name": "area"}}]}
+    original_copy = deepcopy(original)
+    actor = SimpleNamespace(isochrone=lambda _request: original)
+    cache = SimpleNamespace(actor=lambda _path, _transport: actor)
+
+    result = roads.road_area(
+        Path("unused"), (-12, -77), 30, "auto", lambda: False, cache=cache
+    )
+
+    expected_coordinates = [[exterior], [exterior]] if multipolygon else [exterior]
+    assert result["features"][0]["geometry"]["coordinates"] == expected_coordinates
+    assert result["features"][0]["properties"] == {"name": "area"}
+    assert original == original_copy
+
+
+@given(
+    west=st.integers(min_value=1, max_value=200),
+    east=st.integers(min_value=1, max_value=200),
+    north=st.integers(min_value=1, max_value=200),
+    south=st.integers(min_value=1, max_value=200),
+)
+def test_road_extent_circle_reaches_the_farthest_generated_vertex(
+    west, east, north, south
+):
+    origin = (-12.0, -77.0)
+    vertices = [
+        [-77 - west / 100, -12 - south / 100],
+        [-77 + east / 100, -12 - south / 100],
+        [-77 + east / 100, -12 + north / 100],
+        [-77 - west / 100, -12 + north / 100],
+    ]
+    area = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [vertices + [vertices[0]]],
+                }
+            }
+        ],
+    }
+    radius = max(_great_circle_km(origin, (lat, lon)) for lon, lat in vertices)
+    ring = road_extent_circle(origin, area)["geometry"]["coordinates"][0]
+    assert ring[0] == ring[-1]
+    for longitude, latitude in ring[:-1]:
+        assert _great_circle_km(origin, (latitude, longitude)) == pytest.approx(
+            radius, abs=1e-7
+        )

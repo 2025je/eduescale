@@ -408,3 +408,110 @@ def test_runner_rejects_missing_dataset_without_replacing_exports(
     finally:
         runner.shutdown()
     assert application is not None
+
+
+@pytest.mark.parametrize("gateway_error", [None, "checkpoint locked"])
+def test_database_update_requires_working_checkpoint_gateway(
+    tmp_path, mocker, application, gateway_error
+):
+    gateway = None
+    if gateway_error:
+        gateway = mocker.Mock()
+        gateway.prepare.side_effect = OSError(gateway_error)
+    runner = ScrapeRunner(gateway)
+    process = _replace_process(runner)
+    failures = []
+    runner.failed.connect(lambda *args: failures.append(args))
+    try:
+        runner.start(
+            tmp_path / "offline.sqlite3", [SchoolFilters()], purpose="database_update"
+        )
+        assert failures[0][0] == "No se pudo preparar la descarga de la base"
+        assert (gateway_error or "servicio de reanudación") in failures[0][1]
+        assert process.program is None
+        assert runner._staging_directory is None
+        assert not list(tmp_path.glob(".eduescale-*"))
+    finally:
+        runner.shutdown()
+
+
+def test_runner_rejects_duplicate_start_and_reports_process_failure(
+    tmp_path, application
+):
+    runner = ScrapeRunner()
+    process = _replace_process(runner)
+    failures = []
+    runner.failed.connect(lambda *args: failures.append(args))
+    try:
+        runner.start(tmp_path / "one.xlsx", [SchoolFilters()], purpose="online_search")
+        staging = runner._staging_directory
+        runner.start(tmp_path / "two.xlsx", [SchoolFilters()], purpose="online_search")
+        assert failures[0][0] == "Extracción en curso"
+        assert runner._staging_directory == staging
+
+        process.stderr_chunk = b"ERROR request failed\n"
+        process._state = QProcess.ProcessState.NotRunning
+        runner._scrape_finished(1, QProcess.ExitStatus.NormalExit)
+        assert failures[1][0] == "Error de extracción"
+        assert "request failed" in failures[1][1]
+        assert staging is not None and not staging.exists()
+    finally:
+        runner.shutdown()
+
+
+def test_runner_reports_failed_process_start(tmp_path, mocker, application):
+    runner = ScrapeRunner()
+    process = _replace_process(runner)
+    mocker.patch.object(
+        process, "errorString", return_value="no executable", create=True
+    )
+    failures = []
+    runner.failed.connect(lambda *args: failures.append(args))
+    try:
+        runner.start(
+            tmp_path / "schools.xlsx", [SchoolFilters()], purpose="online_search"
+        )
+        staging = runner._staging_directory
+        process._state = QProcess.ProcessState.NotRunning
+        runner._process_error(QProcess.ProcessError.FailedToStart)
+        assert failures[0][0] == "No se pudo iniciar Scrapy"
+        assert "no executable" in failures[0][1]
+        assert staging is not None and not staging.exists()
+    finally:
+        runner.shutdown()
+
+
+def test_runner_flushes_unterminated_progress_and_times_out(tmp_path, application):
+    runner = ScrapeRunner()
+    process = _replace_process(runner)
+    progress, failures = [], []
+    runner.progressChanged.connect(progress.append)
+    runner.failed.connect(lambda *args: failures.append(args))
+    try:
+        runner.start(
+            tmp_path / "schools.xlsx", [SchoolFilters()], purpose="online_search"
+        )
+        process.stdout_chunk = b"SCRAPE_TOTAL=23"
+        runner._stop_timed_out_scrape()
+        assert process.terminate_requested
+        process._state = QProcess.ProcessState.NotRunning
+        runner._scrape_finished(-1, QProcess.ExitStatus.CrashExit)
+        assert progress[-1].total == 23
+        assert failures[0][0] == "Extracción detenida"
+        assert "15 minutos" in failures[0][1]
+    finally:
+        runner.shutdown()
+
+
+def test_runner_preserves_checkpoint_on_completion_error(tmp_path, mocker, application):
+    gateway = mocker.Mock()
+    gateway.complete.side_effect = ["locked", None]
+    runner = ScrapeRunner(gateway)
+    runner._checkpoint_directory = tmp_path / "checkpoint"
+    try:
+        assert runner.complete_database_download() == "locked"
+        assert runner._checkpoint_directory == tmp_path / "checkpoint"
+        assert runner.complete_database_download() is None
+        assert runner._checkpoint_directory is None
+    finally:
+        runner.shutdown()

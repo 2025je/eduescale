@@ -42,6 +42,8 @@ test = [
     "pytest",
     "pytest-cov>=7.1.0",
     "pytest-mock>=3.17.0",
+    "pytest-timeout>=2.4.0",
+    "pytest-xdist>=3.8.0",
     "rfc3339-validator>=0.1.4",
 ]
 mapdata = [
@@ -102,14 +104,24 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 "eduescale/gui/assets/districts_map.json" = "eduescale/gui/assets/districts_map.json"
 "eduescale/gui/assets/districts_map_hierarchy.json" = "eduescale/gui/assets/districts_map_hierarchy.json"
 "eduescale/gui/assets/maplibre/map.html" = "eduescale/gui/assets/maplibre/map.html"
-"eduescale/gui/assets/maplibre/maplibre-gl.js" = "eduescale/gui/assets/maplibre/maplibre-gl.js"
-"eduescale/gui/assets/maplibre/maplibre-gl.css" = "eduescale/gui/assets/maplibre/maplibre-gl.css"
-"eduescale/gui/assets/maplibre/LICENSE.txt" = "eduescale/gui/assets/maplibre/LICENSE.txt"
+"eduescale/gui/assets/maplibre/map-state.js" = "eduescale/gui/assets/maplibre/map-state.js"
+"eduescale/gui/assets/maplibre/map-styles.js" = "eduescale/gui/assets/maplibre/map-styles.js"
+"eduescale/gui/assets/maplibre/map-boundaries.js" = "eduescale/gui/assets/maplibre/map-boundaries.js"
+"eduescale/gui/assets/maplibre/map-layers.js" = "eduescale/gui/assets/maplibre/map-layers.js"
+"eduescale/gui/assets/maplibre/map-schools.js" = "eduescale/gui/assets/maplibre/map-schools.js"
+"eduescale/gui/assets/maplibre/map-travel.js" = "eduescale/gui/assets/maplibre/map-travel.js"
+"eduescale/gui/assets/maplibre/map.js" = "eduescale/gui/assets/maplibre/map.js"
+"eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.js" = "eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.js"
+"eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.css" = "eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.css"
+"eduescale/gui/assets/maplibre/3rdparty/LICENSE.txt" = "eduescale/gui/assets/maplibre/3rdparty/LICENSE.txt"
 "eduescale/gui/fonts/Roboto-Variable.ttf" = "eduescale/gui/fonts/Roboto-Variable.ttf"
 "eduescale/gui/fonts/OFL.txt" = "eduescale/gui/fonts/OFL.txt"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.coverage.run]
+patch = ["subprocess"]
 
 [tool.ruff]
 target-version = "py310"

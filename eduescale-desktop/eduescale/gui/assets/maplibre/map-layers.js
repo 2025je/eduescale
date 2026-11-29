@@ -1,0 +1,269 @@
+function addBoundaryLayers() {
+    for (const layer of map.getStyle().layers) {
+        if (layer.type === "symbol")
+            map.setLayoutProperty(layer.id, "visibility", "none");
+    }
+    map.addSource("boundaries", {
+        type: "geojson",
+        data: {
+            type: "FeatureCollection",
+            features: normalizeFeatures(
+                hierarchy.departments.features,
+                "department"
+            )
+        },
+        promoteId: "mapId"
+    });
+    map.addLayer({
+        id: "boundary-fill",
+        type: "fill",
+        source: "boundaries",
+        paint: {
+            "fill-color": [
+                "case",
+                ["boolean", ["feature-state", "selected"], false],
+                "#176B50",
+                ["==", ["get", "boundary_quality"], "official"],
+                "#E8EFEB",
+                "#F3E7C8"
+            ],
+            "fill-opacity": [
+                "case",
+                ["boolean", ["feature-state", "selected"], false],
+                0.5,
+                0
+            ]
+        }
+    });
+    map.addLayer({
+        id: "boundary-outline",
+        type: "line",
+        source: "boundaries",
+        paint: {
+            "line-color": [
+                "case",
+                ["boolean", ["feature-state", "selected"], false],
+                "#104B39",
+                ["==", ["get", "boundary_quality"], "official"],
+                "#7E9188",
+                "#B67A15"
+            ],
+            "line-width": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                2,
+                [
+                    "case",
+                    ["boolean", ["feature-state", "selected"], false],
+                    1.6,
+                    0.35
+                ],
+                7,
+                [
+                    "case",
+                    ["boolean", ["feature-state", "selected"], false],
+                    1.6,
+                    1
+                ]
+            ]
+        }
+    });
+    map.addLayer({
+        id: "boundary-labels",
+        type: "symbol",
+        source: "boundaries",
+        layout: {
+            "symbol-placement": "point",
+            "text-field": ["get", "mapLabel"],
+            "text-font": ["Noto Sans Regular"],
+            "text-size": [
+                "match",
+                ["get", "mapLevel"],
+                "department",
+                12,
+                "province",
+                11,
+                9
+            ],
+            "text-anchor": "center",
+            "text-max-width": 9,
+            "text-allow-overlap": true,
+            "text-ignore-placement": true
+        },
+        paint: {
+            "text-color": "#123B2E",
+            "text-halo-color": "#FFFFFF",
+            "text-halo-width": 2,
+            "text-halo-blur": 0.2
+        }
+    });
+    map.addSource("travel-area", {
+        type: "geojson",
+        data: travelArea || {type: "FeatureCollection", features: []}
+    });
+    map.addLayer({
+        id: "travel-area-fill",
+        type: "fill",
+        source: "travel-area",
+        paint: {"fill-color": "#D14333", "fill-opacity": 0.18}
+    });
+    map.addLayer({
+        id: "travel-area-outline",
+        type: "line",
+        source: "travel-area",
+        paint: {"line-color": "#D14333", "line-width": 2}
+    });
+    map.addSource("travel-road-area", {
+        type: "geojson",
+        data: travelRoadArea || {type: "FeatureCollection", features: []}
+    });
+    map.addLayer({
+        id: "travel-road-area-fill",
+        type: "fill",
+        source: "travel-road-area",
+        paint: {"fill-color": "#1766D1", "fill-opacity": 0.18}
+    });
+    map.addLayer({
+        id: "travel-road-area-outline",
+        type: "line",
+        source: "travel-road-area",
+        paint: {"line-color": "#1766D1", "line-width": 2}
+    });
+    map.addSource("travel-road-circle", {
+        type: "geojson",
+        data: travelRoadCircle || {type: "FeatureCollection", features: []}
+    });
+    map.addLayer({
+        id: "travel-road-circle-outline",
+        type: "line",
+        source: "travel-road-circle",
+        paint: {"line-color": "#7B3FB2", "line-width": 2, "line-dasharray": [3, 2]}
+    });
+    map.addSource("schools-live", {
+        type: "geojson",
+        data: {
+            type: "FeatureCollection",
+            features: []
+        },
+        promoteId: "schoolId",
+        cluster: schoolClustering,
+        clusterRadius: 48,
+        clusterMaxZoom: 15
+    });
+    map.addLayer({
+        id: "school-clusters",
+        type: "circle",
+        source: "schools-live",
+        filter: ["has", "point_count"],
+        layout: {
+            visibility: (schoolMode || schoolOverlay) && schoolsVisible ? "visible" : "none"
+        },
+        paint: {
+            "circle-color": [
+                "step",
+                ["get", "point_count"],
+                "#358B67",
+                25,
+                "#D28B25",
+                100,
+                "#B5473B"
+            ],
+            "circle-radius": [
+                "step",
+                ["get", "point_count"],
+                16,
+                10,
+                19,
+                100,
+                24,
+                1000,
+                30
+            ],
+            "circle-stroke-color": "#FFFFFF",
+            "circle-stroke-width": 2
+        }
+    });
+    map.addLayer({
+        id: "school-cluster-count",
+        type: "symbol",
+        source: "schools-live",
+        filter: ["has", "point_count"],
+        layout: {
+            visibility: (schoolMode || schoolOverlay) && schoolsVisible ? "visible" : "none",
+            "text-field": ["get", "point_count_abbreviated"],
+            "text-font": ["Noto Sans Regular"],
+            "text-size": 12,
+            "text-allow-overlap": true
+        },
+        paint: {
+            "text-color": "#FFFFFF",
+            "text-halo-color": "#176B50",
+            "text-halo-width": 1
+        }
+    });
+    map.addLayer({
+        id: "school-points",
+        type: "circle",
+        source: "schools-live",
+        filter: ["!", ["has", "point_count"]],
+        layout: {
+            visibility: (schoolMode || schoolOverlay) && schoolsVisible ? "visible" : "none"
+        },
+        paint: {
+            "circle-color": [
+                "match",
+                ["get", "gestionTipo"],
+                "publica",
+                "#176B50",
+                "parroquial",
+                "#6B4E9B",
+                "mixta",
+                "#167A8B",
+                "privada",
+                "#D97706",
+                "#7B8794"
+            ],
+            "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                3,
+                3,
+                10,
+                7,
+                19,
+                10
+            ],
+            "circle-stroke-color": "#FFFFFF",
+            "circle-stroke-width": 1.5
+        }
+    });
+    map.addLayer({
+        id: "school-level-icons",
+        type: "symbol",
+        source: "schools-live",
+        filter: [
+            "all",
+            ["!", ["has", "point_count"]],
+            ["!=", ["get", "nivelGlifos"], ""]
+        ],
+        layout: {
+            visibility: (schoolMode || schoolOverlay) && schoolsVisible ? "visible" : "none",
+            "text-field": ["get", "nivelGlifos"],
+            "text-font": ["Noto Sans Regular"],
+            "text-size": 8,
+            "text-anchor": "center",
+            "text-max-width": 8,
+            "text-allow-overlap": true,
+            "text-ignore-placement": true
+        },
+        paint: {
+            "text-color": "#FFFFFF",
+            "text-halo-color": "#123B2E",
+            "text-halo-width": 0.6
+        }
+    });
+    schoolLayerReady = true;
+}
+

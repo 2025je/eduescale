@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +65,7 @@ import pe.eduescale.mobile.ui.components.LegendRow
 import pe.eduescale.mobile.ui.files.formatMapBytes
 import pe.eduescale.mobile.ui.schools.SchoolDetailsSheet
 import pe.eduescale.mobile.routing.RoadRoutingState
+import pe.eduescale.mobile.routing.ReachabilityMode
 import pe.eduescale.mobile.ui.theme.EduGray
 import pe.eduescale.mobile.ui.theme.EduGreen
 import pe.eduescale.mobile.ui.theme.EduOrange
@@ -79,6 +81,8 @@ internal fun MapScreen(
     onMapDownloadControlBoundsChanged: (Float, Float, Float, Float) -> Unit,
     onGoToFiles: () -> Unit,
     onLocate: () -> Unit,
+    onCalculateReachabilityArea: (Int, ReachabilityMode) -> Unit,
+    onClearReachabilityArea: () -> Unit,
     onDirections: (SchoolRecord) -> Unit,
     onShare: (SchoolRecord) -> Unit,
     onClearSelection: () -> Unit,
@@ -100,6 +104,11 @@ internal fun MapScreen(
 ) {
     var legendExpanded by rememberSaveable { mutableStateOf(false) }
     var showOfflineMapDialog by rememberSaveable { mutableStateOf(false) }
+    var showReachabilityDialog by rememberSaveable { mutableStateOf(false) }
+    var reachabilityModeName by rememberSaveable {
+        mutableStateOf(ReachabilityMode.STRAIGHT_LINE.name)
+    }
+    var reachabilityMinutes by rememberSaveable { mutableStateOf(30f) }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -182,6 +191,28 @@ internal fun MapScreen(
                         )
                     }
                 }
+            }
+            Card(
+                modifier = Modifier
+                    .align(Alignment.Start)
+                    .clickable(
+                        role = Role.Button,
+                        onClick = { showReachabilityDialog = true },
+                    ),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+            ) {
+                val area = roadState.reachabilityArea
+                Text(
+                    area?.let {
+                        val mode = if (it.mode == ReachabilityMode.ROAD) "carretera" else "línea recta"
+                        "Área de alcance · ${it.maximumMinutes} min · $mode"
+                    } ?: "Calcular área de alcance",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
         }
 
@@ -316,6 +347,32 @@ internal fun MapScreen(
         }
     }
 
+    if (showReachabilityDialog) {
+        ReachabilityAreaDialog(
+            roadState = roadState,
+            hasLocation = state.userLocation != null,
+            modeName = reachabilityModeName,
+            onModeChanged = { reachabilityModeName = it },
+            minutes = reachabilityMinutes,
+            onMinutesChanged = { reachabilityMinutes = it },
+            onDismiss = { showReachabilityDialog = false },
+            onLocate = onLocate,
+            onGoToFiles = {
+                showReachabilityDialog = false
+                onGoToFiles()
+            },
+            onCalculate = {
+                val mode = if (reachabilityModeName == ReachabilityMode.ROAD.name) {
+                    ReachabilityMode.ROAD
+                } else {
+                    ReachabilityMode.STRAIGHT_LINE
+                }
+                onCalculateReachabilityArea(reachabilityMinutes.roundToInt(), mode)
+            },
+            onClear = onClearReachabilityArea,
+        )
+    }
+
     SchoolDetailsSheet(
         school = state.selectedSchool,
         userLocation = state.userLocation,
@@ -366,6 +423,104 @@ internal fun MapScreen(
         onMarkAsVisited = onMarkAsVisited,
         onScheduleVisit = onScheduleVisit,
         onReportPermissionDenied = onReportPermissionDenied,
+    )
+}
+
+@Composable
+private fun ReachabilityAreaDialog(
+    roadState: RoadRoutingState,
+    hasLocation: Boolean,
+    modeName: String,
+    onModeChanged: (String) -> Unit,
+    minutes: Float,
+    onMinutesChanged: (Float) -> Unit,
+    onDismiss: () -> Unit,
+    onLocate: () -> Unit,
+    onGoToFiles: () -> Unit,
+    onCalculate: () -> Unit,
+    onClear: () -> Unit,
+) {
+    val selectedRoadMode = modeName == ReachabilityMode.ROAD.name
+    val canCalculate = hasLocation &&
+        !roadState.areaCalculating &&
+        (!selectedRoadMode || (roadState.supportsRoadRouting && roadState.available && !roadState.deleting))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Área de alcance") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Calculada desde tu ubicación actual.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { onModeChanged(ReachabilityMode.STRAIGHT_LINE.name) }) {
+                        Text(
+                            if (selectedRoadMode) "Línea recta" else "✓ Línea recta",
+                            fontWeight = if (selectedRoadMode) FontWeight.Normal else FontWeight.SemiBold,
+                        )
+                    }
+                    TextButton(onClick = { onModeChanged(ReachabilityMode.ROAD.name) }) {
+                        Text(
+                            if (selectedRoadMode) "✓ Carretera" else "Carretera",
+                            fontWeight = if (selectedRoadMode) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+                Text("${minutes.roundToInt()} minutos")
+                Slider(
+                    value = minutes,
+                    onValueChange = onMinutesChanged,
+                    valueRange = 5f..120f,
+                    steps = 22,
+                )
+                Text(
+                    if (selectedRoadMode) {
+                        "El contorno por carretera es una aproximación por muestreo de tiempos de ruta, no una isócrona exacta."
+                    } else {
+                        "El círculo estima el alcance en línea recta a 40 km/h."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!hasLocation) {
+                    Text(
+                        "La ubicación no está disponible. Actívala para calcular el área.",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    TextButton(onClick = onLocate) { Text("Activar ubicación") }
+                }
+                if (selectedRoadMode && !roadState.supportsRoadRouting) {
+                    Text(
+                        "El área por carretera solo está disponible en EduEscale Completa.",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else if (selectedRoadMode && !roadState.available) {
+                    Text(
+                        "Descarga primero los datos de carreteras desde Archivos.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(onClick = onGoToFiles) { Text("Ir a Archivos") }
+                }
+                if (roadState.areaCalculating) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text("Calculando el contorno…")
+                }
+                roadState.areaError?.let { error ->
+                    Text(error, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onCalculate, enabled = canCalculate) {
+                Text(if (roadState.reachabilityArea == null) "Calcular" else "Actualizar")
+            }
+        },
+        dismissButton = {
+            Row {
+                if (roadState.reachabilityArea != null) {
+                    TextButton(onClick = onClear) { Text("Quitar área") }
+                }
+                TextButton(onClick = onDismiss) { Text("Cerrar") }
+            }
+        },
     )
 }
 

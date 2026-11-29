@@ -1,6 +1,7 @@
 import gc
 from functools import partial
 from threading import Event
+from xml.etree import ElementTree
 
 import pytest
 from PySide6.QtCore import QCoreApplication, QEventLoop, QTimer
@@ -133,3 +134,33 @@ def test_escale_provider_translates_transport_errors(mocker):
 
     with pytest.raises(LocationFetchError, match="servicio no disponible"):
         location_provider.ESCALELocationProvider().fetch("regions", "")
+
+
+@pytest.mark.parametrize(
+    ("kind", "function", "parent", "arguments"),
+    [
+        ("regions", "fetch_regions", "", ()),
+        ("provinces", "fetch_provinces", "15", ("15",)),
+        ("districts", "fetch_districts", "1501", ("1501",)),
+    ],
+)
+def test_escale_provider_dispatches_location_requests(
+    mocker, kind, function, parent, arguments
+):
+    fetch = mocker.patch.object(
+        location_provider, function, return_value=[("01", "Lima")]
+    )
+    assert location_provider.ESCALELocationProvider().fetch(kind, parent) == [
+        ("01", "Lima")
+    ]
+    fetch.assert_called_once_with(*arguments)
+
+
+def test_escale_provider_reports_invalid_xml_and_unknown_kind(mocker):
+    mocker.patch.object(
+        location_provider, "fetch_districts", side_effect=ElementTree.ParseError("XML")
+    )
+    with pytest.raises(LocationFetchError, match="XML"):
+        location_provider.ESCALELocationProvider().fetch("districts", "1501")
+    with pytest.raises(ValueError, match="Tipo de ubicación desconocido"):
+        location_provider.ESCALELocationProvider().fetch("unknown", "")

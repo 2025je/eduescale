@@ -9,6 +9,10 @@ interface RoadRoutingPort {
     suspend fun download(progress: (Long, Long) -> Unit)
     suspend fun delete()
     suspend fun distances(origin: SchoolCoordinates, targets: List<SchoolCoordinates>): List<Double?>
+    suspend fun roadReachabilityBoundary(
+        origin: SchoolCoordinates,
+        maximumMinutes: Int,
+    ): List<SchoolCoordinates>
     suspend fun route(origin: SchoolCoordinates, destination: SchoolCoordinates): RoadRoute
 }
 

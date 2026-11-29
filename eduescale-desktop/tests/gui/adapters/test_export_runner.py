@@ -2,6 +2,7 @@ import json
 import os
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -156,7 +157,7 @@ def test_export_runner_generates_each_requested_format(tmp_path):
 def test_export_runner_includes_clickable_maps_links_in_excel_and_pdf(tmp_path):
     database_path = tmp_path / "schools.sqlite3"
     _create_database(database_path, record_count=2)
-    with sqlite3.connect(database_path) as database:
+    with closing(sqlite3.connect(database_path)) as database, database:
         payload = json.loads(
             database.execute("SELECT payload FROM records LIMIT 1").fetchone()[0]
         )

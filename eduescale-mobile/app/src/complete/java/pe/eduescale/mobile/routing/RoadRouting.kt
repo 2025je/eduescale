@@ -102,9 +102,9 @@ class RoadRouting @Inject constructor(
                 if (!isAvailable()) throw IOException("Descarga los datos de carreteras en Archivos.")
                 try {
                     Valhalla(context, routingConfig()).use { engine ->
-                        targets.chunked(30).flatMap { batch ->
+                        targets.chunked(MATRIX_TARGET_LIMIT).flatMap { batch ->
                             currentCoroutineContext().ensureActive()
-                            matrixDistances(engine, origin, batch)
+                            matrixMetrics(engine, origin, batch).map { it?.distanceMeters }
                         }
                     }
                 } catch (error: ValhallaException) {
@@ -112,6 +112,25 @@ class RoadRouting @Inject constructor(
                 }
             }
         }
+
+    override suspend fun roadReachabilityBoundary(
+        origin: SchoolCoordinates,
+        maximumMinutes: Int,
+    ): List<SchoolCoordinates> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (!isAvailable()) throw IOException("Descarga los datos de carreteras en Archivos.")
+            try {
+                Valhalla(context, routingConfig()).use { engine ->
+                    sampledRoadReachabilityBoundary(origin, maximumMinutes) { targets ->
+                        currentCoroutineContext().ensureActive()
+                        matrixMetrics(engine, origin, targets).map { it?.durationSeconds }
+                    }
+                }
+            } catch (error: ValhallaException) {
+                throw IOException(error.message ?: "No se pudo calcular el área por carretera.", error)
+            }
+        }
+    }
 
     override suspend fun route(origin: SchoolCoordinates, destination: SchoolCoordinates): RoadRoute =
         withContext(Dispatchers.IO) {
@@ -164,11 +183,11 @@ class RoadRouting @Inject constructor(
         return RoadRoute(origin, destination, points, distance, duration)
     }
 
-    private suspend fun matrixDistances(
+    private suspend fun matrixMetrics(
         engine: Valhalla,
         origin: SchoolCoordinates,
         targets: List<SchoolCoordinates>,
-    ): List<Double?> {
+    ): List<MatrixMetrics?> {
         currentCoroutineContext().ensureActive()
         try {
             return queryMatrix(engine, origin, targets)
@@ -183,8 +202,8 @@ class RoadRouting @Inject constructor(
                 return listOf(null)
             }
             val middle = targets.size / 2
-            return matrixDistances(engine, origin, targets.take(middle)) +
-                matrixDistances(engine, origin, targets.drop(middle))
+            return matrixMetrics(engine, origin, targets.take(middle)) +
+                matrixMetrics(engine, origin, targets.drop(middle))
         }
     }
 
@@ -192,7 +211,7 @@ class RoadRouting @Inject constructor(
         engine: Valhalla,
         origin: SchoolCoordinates,
         targets: List<SchoolCoordinates>,
-    ): List<Double?> {
+    ): List<MatrixMetrics?> {
         val request = JSONObject()
             .put("sources", JSONArray().put(origin.toJson()))
             .put("targets", JSONArray().apply { targets.forEach { put(it.toJson()) } })
@@ -204,16 +223,29 @@ class RoadRouting @Inject constructor(
         if (row.length() != targets.size) throw IOException("El resultado de rutas está incompleto.")
         return (0 until row.length()).map { index ->
             val entry = row.getJSONObject(index)
-            if (entry.getInt("from_index") != 0 || entry.getInt("to_index") != index || !entry.has("distance")) {
+            if (entry.getInt("from_index") != 0 || entry.getInt("to_index") != index ||
+                !entry.has("distance") || !entry.has("time")
+            ) {
                 throw IOException("El resultado de rutas no es válido.")
             }
-            if (entry.isNull("distance")) null else {
+            if (entry.isNull("distance") || entry.isNull("time")) null else {
                 val distance = entry.getDouble("distance")
-                if (!distance.isFinite() || distance < 0) throw IOException("La distancia de ruta no es válida.")
-                distance * 1000.0
+                val duration = entry.getDouble("time")
+                if (!distance.isFinite() || distance < 0) {
+                    throw IOException("La distancia de ruta no es válida.")
+                }
+                if (!duration.isFinite() || duration < 0) {
+                    throw IOException("El tiempo de ruta no es válido.")
+                }
+                MatrixMetrics(distance * 1000.0, duration)
             }
         }
     }
+
+    private data class MatrixMetrics(
+        val distanceMeters: Double,
+        val durationSeconds: Double,
+    )
 
     private fun request(url: String): okhttp3.Response {
         val response = http.newCall(Request.Builder().url(url).header("Cache-Control", "no-store").build()).execute()
@@ -230,5 +262,6 @@ class RoadRouting @Inject constructor(
 
     private companion object {
         const val BASE_URL = "https://github.com/2025je/eduescale/releases/download/vial-peru"
+        const val MATRIX_TARGET_LIMIT = 30
     }
 }

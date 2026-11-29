@@ -14,6 +14,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import pe.eduescale.mobile.data.SchoolCoordinates
 import pe.eduescale.mobile.data.SchoolRecord
@@ -237,6 +238,78 @@ class RoadRoutingViewModelTest {
     }
 
     @Test
+    fun calculatesStraightLineAreaWithoutRequestingRoadMatrix() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val routing = FakeRouting(
+                areaResult = { _, _ -> error("Straight-line area must not use road routing") },
+                result = { emptyList() },
+            )
+            val model = RoadRoutingViewModel(routing)
+            model.calculateReachabilityArea(origin, 30, ReachabilityMode.STRAIGHT_LINE)
+
+            val area = model.state.value.reachabilityArea
+            assertEquals(ReachabilityMode.STRAIGHT_LINE, area?.mode)
+            assertEquals(30, area?.maximumMinutes)
+            assertEquals(area?.boundary?.first(), area?.boundary?.last())
+            assertEquals(25, area?.boundary?.size)
+            assertFalse(model.state.value.areaCalculating)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun calculatesRoadAreaAndCanClearIt() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val boundary = listOf(
+                origin,
+                SchoolCoordinates(-12.1, -77.1),
+                SchoolCoordinates(-12.2, -77.2),
+                origin,
+            )
+            val routing = FakeRouting(
+                areaResult = { _, minutes ->
+                    assertEquals(45, minutes)
+                    boundary
+                },
+                result = { emptyList() },
+            )
+            val model = RoadRoutingViewModel(routing)
+            model.calculateReachabilityArea(origin, 45, ReachabilityMode.ROAD)
+            advanceUntilIdle()
+
+            assertEquals(boundary, model.state.value.reachabilityArea?.boundary)
+            assertEquals(ReachabilityMode.ROAD, model.state.value.reachabilityArea?.mode)
+            model.clearReachabilityArea()
+            assertEquals(null, model.state.value.reachabilityArea)
+            assertFalse(model.state.value.areaCalculating)
+            assertTrue(model.state.value.areaError == null)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun areaRequiresLocationAndAvailableRoadData() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val model = RoadRoutingViewModel(
+                FakeRouting(initiallyAvailable = false) { emptyList() },
+            )
+            model.calculateReachabilityArea(null, 30, ReachabilityMode.STRAIGHT_LINE)
+            assertEquals("Activa la ubicación para calcular el área de alcance.", model.state.value.areaError)
+
+            model.calculateReachabilityArea(origin, 30, ReachabilityMode.ROAD)
+            assertEquals("Descarga las carreteras en Archivos para calcular el área.", model.state.value.areaError)
+            assertEquals(null, model.state.value.reachabilityArea)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun deletingRoadDataCancelsCalculationsAndClearsTheDisplayedRoute() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -286,6 +359,8 @@ class RoadRoutingViewModelTest {
         private val deleteResult: suspend () -> Unit = {},
         private val roadRoutingSupported: Boolean = true,
         initiallyAvailable: Boolean = true,
+        private val areaResult: suspend (SchoolCoordinates, Int) -> List<SchoolCoordinates> =
+            { origin, _ -> listOf(origin, origin, origin, origin) },
         private val result: suspend (List<SchoolCoordinates>) -> List<Double?>,
     ) : RoadRoutingPort {
         override val supportsRoadRouting = roadRoutingSupported
@@ -300,6 +375,10 @@ class RoadRoutingViewModelTest {
             throw IOException("Descarga fallida")
         }
         override suspend fun distances(origin: SchoolCoordinates, targets: List<SchoolCoordinates>) = result(targets)
+        override suspend fun roadReachabilityBoundary(
+            origin: SchoolCoordinates,
+            maximumMinutes: Int,
+        ) = areaResult(origin, maximumMinutes)
         override suspend fun route(origin: SchoolCoordinates, destination: SchoolCoordinates): RoadRoute =
             routeResult(origin, destination)
     }

@@ -36,6 +36,7 @@ import pe.eduescale.mobile.map.OfflineMapBounds
 import pe.eduescale.mobile.reminders.ReminderPrompt
 import pe.eduescale.mobile.reminders.ReminderViewModel
 import pe.eduescale.mobile.routing.RoadRoutingViewModel
+import pe.eduescale.mobile.routing.ReachabilityMode
 import pe.eduescale.mobile.ui.files.FilesScreen
 import pe.eduescale.mobile.ui.files.SchoolFileImportViewModel
 import pe.eduescale.mobile.ui.files.StorageSpaceViewModel
@@ -181,6 +182,14 @@ fun EduEscaleApp(
                             }
                         },
                         onLocate = onLocate,
+                        onCalculateReachabilityArea = { minutes, mode ->
+                            roadRoutingViewModel.calculateReachabilityArea(
+                                state.userLocation,
+                                minutes,
+                                mode,
+                            )
+                        },
+                        onClearReachabilityArea = roadRoutingViewModel::clearReachabilityArea,
                         onDirections = onDirections,
                         onShare = onShare,
                         onClearSelection = onClearSelection,

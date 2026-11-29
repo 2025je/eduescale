@@ -45,7 +45,7 @@ RUN --mount=type=cache,target=/root/.gradle \
     fi \
     && gradle_build() { \
         ./gradlew --no-daemon --console=plain --max-workers=2 \
-            "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8" "$@"; \
+            "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8" "$@"; \
     } \
     && gradle_build \
         :app:testCompleteDebugUnitTest \

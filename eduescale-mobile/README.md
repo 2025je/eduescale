@@ -37,6 +37,11 @@ La interfaz usa la familia `sans-serif` de Android, basada en Roboto.
   no caminos comprobados ni parte de la distancia o tiempo de la ruta. Se usa
   la ubicación obtenida al seleccionarlo; no es navegación en tiempo real. La
   ruta permanece al cerrar la ficha hasta seleccionar otro colegio.
+- En **Mapa**, calcula un área de alcance de 5 a 120 minutos desde la ubicación
+  actual como polígono cerrado. El modo en línea recta estima 40 km/h; el modo
+  por carretera usa muestreo de tiempos de ruta y está disponible en Completa
+  después de descargar los datos viales. Este último es aproximado, no una
+  isócrona exacta, y no debe confundirse con descargar teselas del área visible.
 - En **Archivos**, descarga por separado la red vial de Perú (aproximadamente
   425 MiB) para calcular rutas sin conexión. No es el mismo archivo que los
   mapas visuales: se necesita ubicación y espacio libre para la descarga; al
@@ -215,7 +220,7 @@ de Valhalla ni la descarga de carreteras; las distancias se calculan y etiquetan
 en línea recta. La imagen instala JDK 21, Android SDK Platform 36 y Build Tools
 36.0.0, ejecuta las pruebas unitarias de ambas variantes y compila las pruebas
 instrumentadas. Para controlar el uso de memoria, Docker ejecuta las tareas
-debug y cada release por separado, con hasta dos workers y 4 GiB de heap para
+debug y cada release por separado, con hasta dos workers y 2 GiB de heap para
 Gradle; además se necesita memoria para Kotlin y otros procesos. Se requiere
 Docker BuildKit y conexión a Internet durante la primera compilación.
 

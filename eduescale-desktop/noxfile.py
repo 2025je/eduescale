@@ -34,7 +34,21 @@ def _find_inno_compiler() -> str | None:
 
 @session(uv_groups=["test"])
 def tests(session: Session) -> None:
-    session.run("pytest")
+    session.chdir(PROJECT_ROOT)
+    session.run(
+        "pytest", "--cov=eduescale", "--cov-report=term-missing", *session.posargs
+    )
+
+
+@session(venv_backend="none", default=False)
+def js_tests(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    test_files = sorted(
+        str(path) for path in (PROJECT_ROOT / "tests" / "js").glob("*.test.cjs")
+    )
+    if not test_files:
+        session.error("No JavaScript test files found.")
+    session.run("node", "--test", *session.posargs, *test_files, external=True)
 
 
 @session(uv_groups=["lint"])

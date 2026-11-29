@@ -277,6 +277,14 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
+                roadRoutingViewModel.state
+                    .map { it.reachabilityArea }
+                    .distinctUntilChanged()
+                    .collect(mapController::setReachabilityArea)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
                 activityViewModel.messages.collect(::showReminderMessage)
             }
         }

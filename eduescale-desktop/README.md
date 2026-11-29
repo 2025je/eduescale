@@ -79,7 +79,13 @@ El comando `eduescale-gui` es el entry point instalado para iniciar esa
 interfaz. Los tokens visuales compartidos por las vistas se definen en el
 singleton QML `eduescale/gui/qml/styles/Style.qml`; todos los desplegables usan
 el componente `eduescale/gui/qml/components/StyledComboBox.qml` para mantener
-el mismo estilo en su lista emergente. La interfaz, el mapa, sus datos, las
+el mismo estilo en su lista emergente. El mapa separa su estructura en
+`eduescale/gui/assets/maplibre/map.html` y su lógica en archivos JavaScript
+para estado compartido, estilos, límites, capas, colegios y alcance; `map.js`
+inicializa el mapa. Los scripts comparten estado y se cargan en orden desde el HTML.
+Los archivos de MapLibre GL JS, CSS y su licencia se encuentran en
+`eduescale/gui/assets/maplibre/3rdparty/`.
+La interfaz, el mapa, sus datos, las
 imágenes y la fuente se compilan en `eduescale/gui/resources.rcc` a partir del manifiesto
 `eduescale/gui/resources.qrc`. Para regenerarlo desde `eduescale-desktop`,
 ejecuta:
@@ -145,6 +151,10 @@ puedes seguir seleccionando los límites geográficos. Los
 puntos corresponden a toda la base, antes de aplicar los filtros de búsqueda.
 En ambos mapas, **Agrupar colegios** permite activar o desactivar los grupos;
 está desmarcada por defecto y muestra los puntos individuales.
+En el mapa de resultados, **Mostrar colegios** permite ocultar y volver a
+mostrar los puntos sin eliminar los datos ni las áreas de alcance. En el mapa
+de selección, la casilla de la base offline también puede ocultarlos sin quitar
+el área de alcance.
 
 Con **Tiempo de viaje** puedes mostrar un área de alcance para un tiempo máximo
 en el mapa de selección y en el mapa de resultados. Elige un distrito o un punto
@@ -152,13 +162,22 @@ en el mapa y arrastra el marcador para ajustar el origen. En el mapa de selecci�
 al seleccionar un distrito se usa inicialmente un punto interior representativo.
 Al elegir un punto con un clic o mover el marcador, también se identifica el
 distrito y se muestra junto con la provincia y el departamento.
-El área se dibuja en rojo transparente y no oculta ni filtra los colegios del mapa.
+Las casillas **Línea recta** y **Por carretera** están activadas por defecto y
+permiten mostrar ambas áreas a la vez: línea recta en rojo y carretera en azul.
+Si aún no se ha descargado la red vial, se informa que el área por carretera no
+está disponible y se muestra la línea recta si está habilitada. Las áreas no
+ocultan ni filtran los colegios del mapa.
 En el cálculo por carretera, se rellenan los huecos interiores del contorno.
+Un círculo morado discontinuo, centrado en el origen, llega hasta el vértice más
+lejano del área por carretera y se muestra junto a ella.
 Al seleccionar un colegio con un origen elegido, su ficha muestra la distancia y
-el tiempo estimado desde ese origen, sin calcularlos para los demás colegios.
-Después de calcular, al soltar el marcador en otra ubicación se recalcula el área
-con las opciones elegidas. Usa **Maximizar mapa** para ocupar la ventana y
-**Restaurar mapa** o Escape para volver a la vista anterior.
+el tiempo estimado de cada método habilitado en las casillas de área, sin
+calcularlos para los demás colegios. Si la red vial no está disponible, se informa
+en la ficha sin impedir el resultado en línea recta.
+Las áreas se calculan automáticamente al elegir o mover el origen y al cambiar
+el tiempo, las casillas, el transporte o la velocidad. Usa **Maximizar mapa**
+para ocupar la ventana y **Restaurar mapa** o Escape para volver a la vista
+anterior.
 
 La opción **Línea recta** es una estimación con velocidad configurable (40 km/h
 en automóvil o 5 km/h a pie por defecto); el área es un círculo aproximado y
@@ -169,15 +188,10 @@ temporal durante la descarga). Requiere Python 3.12 o superior. Los tiempos
 son estimaciones sin tráfico en tiempo real; los accesos desde el origen y los
 colegios a la red vial son aproximados y no se incluyen en el tiempo. El área
 por carretera es una isócrona aproximada de hasta 120 minutos; cerca de sus
-bordes puede diferir de los tiempos individuales de la lista.
-El área se muestra antes de que termine el cálculo de la lista; si este falla,
-el panel informa del error y conserva el área. La barra permanece animada mientras
-se calcula el área y después indica el avance sobre los colegios que se están
-procesando. Para evitar cálculos innecesarios,
-se reutiliza el motor y, con la versión compatible de Valhalla, se excluyen de
-la matriz los colegios demasiado lejanos incluso considerando velocidades y
-ajustes a la red muy conservadores. Al mover repetidamente el marcador se espera
-una breve pausa antes de recalcular.
+bordes puede diferir de los tiempos individuales. Si falla el cálculo por
+carretera, el panel informa del error y conserva el área en línea recta si ya se
+calculó. La barra permanece animada mientras se calculan las áreas. Al mover
+repetidamente el marcador se espera una breve pausa antes de recalcular.
 El panel muestra un diagnóstico con el tiempo en cola, la preparación del motor,
 el cálculo de la isócrona, la serialización JSON y el procesamiento y primer
 fotograma del mapa tras cargar el área. La red se puede leer de forma diferida durante el cálculo;
@@ -315,7 +329,7 @@ ocultan las etiquetas del mapa base; los fondos raster conservan las etiquetas
 integradas por su proveedor. Los nombres de los elementos GeoJSON se muestran
 centrados sobre sus límites. La atribución de los datos del mapa permanece
 visible. MapLibre se distribuye bajo BSD-3-Clause; su licencia está en
-`eduescale/gui/assets/maplibre/LICENSE.txt`.
+`eduescale/gui/assets/maplibre/3rdparty/LICENSE.txt`.
 
 El mapa permite acercarse hasta el nivel 19. En la vista de colegios, los
 puedes agrupar los puntos cercanos con un contador para mantener legible el mapa
@@ -391,20 +405,55 @@ ViewModel convierte en mensajes localizados para la interfaz.
 ## Pruebas
 
 ```powershell
-uv run --group nox nox
+uv run --group nox nox -s tests
 ```
 
 Nox crea el entorno de pruebas con `uv`, instala el grupo `test` desde el
-`uv.lock` y ejecuta `pytest`. La suite incluye una prueba QML que verifica la
-navegación jerárquica del mapa y el diseño en 1280 × 720, 1366 × 768, 1600 × 900
-y 1920 × 1080. Ejecuta [qml_smoke.py](tests/gui/qml/qml_smoke.py) en un
-subproceso para aislar Qt WebEngine. Los dobles y parches de prueba usan la
-fixture `mocker` de `pytest-mock`. El grupo `test` también incluye Hypothesis
-para pruebas basadas en propiedades y `pytest-cov` para medir la cobertura:
+`uv.lock` y ejecuta `pytest` con `pytest-cov`. Al finalizar muestra la cobertura
+de `eduescale` y las líneas sin cubrir, incluyendo los subprocesos Python.
+La suite QML incluye un recorrido completo breve y
+escenarios independientes de registros, diseño y filtros, búsqueda y exportación,
+controles offline y mapa offline. Cada escenario se ejecuta en su propio
+subproceso y directorio temporal para aislar Qt WebEngine y el estado. El diseño
+se verifica en 560 × 600, 1280 × 720, 1366 × 768, 1600 × 900 y 1920 × 1080.
+Para ejecutarlos por separado usa, por ejemplo:
 
 ```powershell
-uv run --locked --group test pytest --cov=eduescale --cov-report=term-missing
+uv run --project eduescale-desktop --no-sync pytest eduescale-desktop\tests\gui\qml\test_qml_layout.py -k offline_map
 ```
+
+Los dobles y parches de prueba usan la fixture `mocker` de `pytest-mock`; el
+grupo `test` también incluye Hypothesis para pruebas basadas en propiedades.
+Estas pruebas generan casos de normalización de búsquedas, distancias y geometría
+de las áreas de alcance, además de los ejemplos concretos de la suite.
+Para medir un subconjunto de pruebas con Nox se pueden pasar argumentos a pytest:
+
+```powershell
+uv run --group nox nox -s tests -- tests\application
+```
+
+`pytest-timeout` y `pytest-xdist` permiten establecer un límite por prueba y
+ejecutar pruebas en paralelo de forma opcional:
+
+```powershell
+uv run --group nox nox -s tests -- -n 2 --timeout=120
+```
+
+El límite está expresado en segundos. Ajusta el número de procesos y el límite
+según los recursos del equipo; las pruebas QML usan Qt WebEngine.
+El CI de Desktop ejecuta las pruebas con dos procesos y un límite de 150 segundos
+por prueba, antes de ejecutar el lint y la compilación.
+
+Las pruebas unitarias de JavaScript requieren Node.js 24 y usan `node:test`,
+sin paquetes npm adicionales. Desde `eduescale-desktop` ejecútalas con:
+
+```powershell
+uv run --group nox nox -s js_tests
+```
+
+Estas pruebas aíslan los scripts del mapa y complementan los escenarios QML con
+Qt WebEngine. El CI también las ejecuta; la cobertura de `pytest-cov` solo
+corresponde a Python.
 
 ## Ejecutable para Windows
 

@@ -636,8 +636,9 @@ ApplicationWindow {
                                         schoolOverlay: viewModel.dataSource === "offline"
                                             && offlineMapCheckBox.checked
                                         travelEnabled: viewModel.dataSource === "offline"
-                                            && offlineMapCheckBox.checked
                                         travelController: viewModel.travelTimes.offline
+                                        selectedSchoolForTravel: window.selectedOfflineSchoolDetails.schoolId !== undefined
+                                            ? window.selectedOfflineSchoolDetails : null
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
                                         Layout.minimumHeight: 250
@@ -662,10 +663,8 @@ ApplicationWindow {
                                         }
                                         onSchoolSelected: function(schoolId) {
                                             var details = viewModel.offlineSchoolDetails(schoolId)
-                                            if (details.schoolId) {
+                                            if (details.schoolId)
                                                 window.selectedOfflineSchoolDetails = details
-                                                districtMap.calculateSelectedSchoolTravel(details)
-                                            }
                                         }
                                         Component.onCompleted: Qt.callLater(function() {
                                             districtMap.offlineOverlayInitialized = true
@@ -688,6 +687,8 @@ ApplicationWindow {
                                                 travelController: districtMap.travelController
                                                 travelEnabled: districtMap.travelEnabled
                                                 travelHasOrigin: districtMap.travelHasOrigin
+                                                travelStraightEnabled: districtMap.travelStraightEnabled
+                                                travelRoadEnabled: districtMap.travelRoadEnabled
                                                 onCloseRequested: offlineDetailsLoader.ownerWindow.selectedOfflineSchoolDetails = ({})
                                             }
                                         }
@@ -1555,15 +1556,15 @@ ApplicationWindow {
                     schoolMode: true
                     travelEnabled: true
                     travelController: window.viewModel.travelTimes.results
+                    selectedSchoolForTravel: window.selectedSchoolDetails.schoolId !== undefined
+                        ? window.selectedSchoolDetails : null
                     departmentMetadata: window.viewModel.mapDepartmentMetadata
                     provinceMetadata: window.viewModel.mapProvinceMetadata
                     districtCodes: window.viewModel.districtCodes
                     onSchoolSelected: function(schoolId) {
                         var details = window.viewModel.schoolDetails(schoolId)
-                        if (details.schoolId) {
+                        if (details.schoolId)
                             window.selectedSchoolDetails = details
-                            liveSchoolsMap.calculateSelectedSchoolTravel(details)
-                        }
                     }
                 }
 
@@ -1586,6 +1587,8 @@ ApplicationWindow {
                     travelController: liveSchoolsMap.travelController
                     travelEnabled: liveSchoolsMap.travelEnabled
                     travelHasOrigin: liveSchoolsMap.travelHasOrigin
+                    travelStraightEnabled: liveSchoolsMap.travelStraightEnabled
+                    travelRoadEnabled: liveSchoolsMap.travelRoadEnabled
                     onCloseRequested: window.selectedSchoolDetails = ({})
                 }
             }

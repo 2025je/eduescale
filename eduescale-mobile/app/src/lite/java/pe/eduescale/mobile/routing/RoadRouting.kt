@@ -22,6 +22,12 @@ class RoadRouting @Inject constructor() : RoadRoutingPort {
         targets: List<SchoolCoordinates>,
     ): List<Double?> = throw IOException("Las rutas por carretera solo están disponibles en EduEscale Completa.")
 
+    override suspend fun roadReachabilityBoundary(
+        origin: SchoolCoordinates,
+        maximumMinutes: Int,
+    ): List<SchoolCoordinates> =
+        throw IOException("El área por carretera solo está disponible en EduEscale Completa.")
+
     override suspend fun route(
         origin: SchoolCoordinates,
         destination: SchoolCoordinates,

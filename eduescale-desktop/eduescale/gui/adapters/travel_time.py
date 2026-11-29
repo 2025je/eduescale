@@ -9,7 +9,11 @@ from time import perf_counter
 from PySide6.QtCore import Property, QObject, QRunnable, QThreadPool, Signal, Slot
 
 from eduescale.application.errors import SearchCancelled
-from eduescale.domain.travel_time import straight_line_area, straight_line_seconds
+from eduescale.domain.travel_time import (
+    road_extent_circle,
+    straight_line_area,
+    straight_line_seconds,
+)
 from eduescale.infrastructure.routing.roads import (
     MAX_ROAD_AREA_MINUTES,
     RoadActorCache,
@@ -138,7 +142,7 @@ class RoadGraphManager(QObject):
 
 
 class _TravelSignals(QObject):
-    areaReady = Signal(int, str, object)
+    areaReady = Signal(int, str, str, object)
     completed = Signal(int)
     failed = Signal(int, str)
     finished = Signal(int)
@@ -173,10 +177,10 @@ class _TravelJob(QRunnable):
         try:
             if self.cancelled.is_set():
                 raise SearchCancelled
-            if self.method == "straight":
+            if self.method in {"straight", "both"}:
                 area = straight_line_area(self.origin, self.seconds, self.speed)
-                self._publish_area(area)
-            else:
+                self._publish_area("straight", area)
+            if self.method in {"road", "both"}:
                 measurements: dict[str, float] = {
                     "queue": perf_counter() - self.queued_at
                 }
@@ -194,7 +198,9 @@ class _TravelJob(QRunnable):
                     cache=self.cache,
                     timings=record_road_timings,
                 )
-                self._publish_area(area, measurements)
+                circle = road_extent_circle(self.origin, area)
+                self._publish_area("road-circle", circle)
+                self._publish_area("road", area, measurements)
             if self.cancelled.is_set():
                 raise SearchCancelled
             self.signals.completed.emit(self.request_id)
@@ -207,7 +213,10 @@ class _TravelJob(QRunnable):
             self.signals.finished.emit(self.request_id)
 
     def _publish_area(
-        self, area: dict[str, object], measurements: dict[str, float] | None = None
+        self,
+        method: str,
+        area: dict[str, object],
+        measurements: dict[str, float] | None = None,
     ) -> None:
         if self.cancelled.is_set():
             raise SearchCancelled
@@ -215,12 +224,14 @@ class _TravelJob(QRunnable):
         area_json = json.dumps(area, allow_nan=False, separators=(",", ":"))
         if measurements is not None:
             measurements["serialization"] = perf_counter() - started
-        self.signals.areaReady.emit(self.request_id, area_json, measurements or {})
+        self.signals.areaReady.emit(
+            self.request_id, method, area_json, measurements or {}
+        )
 
 
 class _SchoolMetricsSignals(QObject):
-    completed = Signal(int, str, float, float)
-    failed = Signal(int, str, str)
+    completed = Signal(int, str, str, float, float)
+    failed = Signal(int, str, str, str)
     finished = Signal(int)
 
 
@@ -231,7 +242,7 @@ class _SchoolMetricsJob(QRunnable):
         school_id: str,
         origin: tuple[float, float],
         destination: tuple[float, float],
-        method: str,
+        methods: tuple[str, ...],
         transport: str,
         speed: float,
         graph: Path,
@@ -242,7 +253,7 @@ class _SchoolMetricsJob(QRunnable):
         self.school_id = school_id
         self.origin = origin
         self.destination = destination
-        self.method = method
+        self.methods = methods
         self.transport = transport
         self.speed = speed
         self.graph = graph
@@ -252,41 +263,48 @@ class _SchoolMetricsJob(QRunnable):
 
     def run(self):
         try:
-            if self.cancelled.is_set():
-                raise SearchCancelled
-            if self.method == "straight":
-                seconds = straight_line_seconds(
-                    self.origin, self.destination, self.speed
-                )
-                distance_km = seconds * self.speed / 3600
-            else:
-                distance_km, seconds = road_metrics(
-                    self.graph,
-                    self.origin,
-                    self.destination,
-                    self.transport,
-                    self.cancelled.is_set,
-                    cache=self.cache,
-                )
-            if self.cancelled.is_set():
-                raise SearchCancelled
-            self.signals.completed.emit(
-                self.request_id, self.school_id, distance_km, seconds
-            )
+            for method in self.methods:
+                try:
+                    if self.cancelled.is_set():
+                        raise SearchCancelled
+                    if method == "straight":
+                        seconds = straight_line_seconds(
+                            self.origin, self.destination, self.speed
+                        )
+                        distance_km = seconds * self.speed / 3600
+                    else:
+                        distance_km, seconds = road_metrics(
+                            self.graph,
+                            self.origin,
+                            self.destination,
+                            self.transport,
+                            self.cancelled.is_set,
+                            cache=self.cache,
+                        )
+                    if self.cancelled.is_set():
+                        raise SearchCancelled
+                    self.signals.completed.emit(
+                        self.request_id, self.school_id, method, distance_km, seconds
+                    )
+                except SearchCancelled:
+                    raise
+                except Exception as error:
+                    LOGGER.exception(
+                        "Could not calculate the selected school's %s travel metrics.",
+                        method,
+                    )
+                    self.signals.failed.emit(
+                        self.request_id, self.school_id, method, str(error)
+                    )
         except SearchCancelled:
             pass
-        except Exception as error:
-            LOGGER.exception(
-                "Could not calculate the selected school's travel metrics."
-            )
-            self.signals.failed.emit(self.request_id, self.school_id, str(error))
         finally:
             self.signals.finished.emit(self.request_id)
 
 
 class TravelTimeController(QObject):
     stateChanged = Signal()
-    areaReady = Signal(int, str)
+    areaReady = Signal(int, str, str)
     areaCleared = Signal()
 
     def __init__(self, graph: RoadGraphManager, parent: QObject | None = None):
@@ -309,14 +327,16 @@ class TravelTimeController(QObject):
         self._school_metrics_jobs: dict[int, _SchoolMetricsJob] = {}
         self._school_metrics_request_id = 0
         self._school_metrics_school_id = ""
-        self._school_metrics_state = ""
-        self._school_metrics_distance_km = 0.0
-        self._school_metrics_seconds = 0.0
+        self._school_metrics: dict[str, dict[str, float | str]] = {}
         self._school_metrics_error = ""
 
     @Property(QObject, constant=True)
     def roadGraph(self) -> QObject:
         return self._graph
+
+    @Property(int, constant=True)
+    def maxRoadAreaMinutes(self) -> int:
+        return MAX_ROAD_AREA_MINUTES
 
     @Property(bool, notify=stateChanged)
     def busy(self) -> bool:
@@ -338,21 +358,9 @@ class TravelTimeController(QObject):
     def schoolMetricsSchoolId(self) -> str:
         return self._school_metrics_school_id
 
-    @Property(bool, notify=stateChanged)
-    def schoolMetricsBusy(self) -> bool:
-        return self._school_metrics_state == "loading"
-
-    @Property(bool, notify=stateChanged)
-    def schoolMetricsReady(self) -> bool:
-        return self._school_metrics_state == "ready"
-
-    @Property(float, notify=stateChanged)
-    def schoolMetricsDistanceKm(self) -> float:
-        return self._school_metrics_distance_km
-
-    @Property(float, notify=stateChanged)
-    def schoolMetricsSeconds(self) -> float:
-        return self._school_metrics_seconds
+    @Property(dict, notify=stateChanged)
+    def schoolMetrics(self) -> dict[str, dict[str, float | str]]:
+        return self._school_metrics
 
     @Property(str, notify=stateChanged)
     def schoolMetricsError(self) -> str:
@@ -385,15 +393,15 @@ class TravelTimeController(QObject):
         self.invalidate()
         if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
             self._status = "Selecciona un punto de partida válido."
-        elif minutes <= 0 or speed <= 0 or method not in {"straight", "road"}:
+        elif minutes <= 0 or speed <= 0 or method not in {"straight", "road", "both"}:
             self._status = "Revisa el tiempo y la velocidad."
         elif transport not in {"auto", "pedestrian"}:
             self._status = "Selecciona un medio de transporte válido."
-        elif method == "road" and not self._graph.supported:
+        elif method in {"road", "both"} and not self._graph.supported:
             self._status = "Las rutas por carretera requieren Python 3.12 o superior."
-        elif method == "road" and not self._graph.available:
+        elif method in {"road", "both"} and not self._graph.available:
             self._status = "Descarga primero la red vial de Perú."
-        elif method == "road" and minutes > MAX_ROAD_AREA_MINUTES:
+        elif method in {"road", "both"} and minutes > MAX_ROAD_AREA_MINUTES:
             self._status = "El área por carretera admite como máximo 120 minutos."
         else:
             job = _TravelJob(
@@ -416,15 +424,19 @@ class TravelTimeController(QObject):
             self._pool.start(job)
         self.stateChanged.emit()
 
-    @Slot(int, str, object)
+    @Slot(int, str, str, object)
     def _area_ready(
-        self, request_id: int, area_json: str, measurements: dict[str, float]
+        self,
+        request_id: int,
+        method: str,
+        area_json: str,
+        measurements: dict[str, float],
     ) -> None:
         if request_id == self._request_id:
             self._has_area = True
             self._timings = dict(measurements)
             self._status = "Área de alcance calculada."
-            self.areaReady.emit(request_id, area_json)
+            self.areaReady.emit(request_id, method, area_json)
             self.stateChanged.emit()
 
     @Slot(int, float, str)
@@ -492,30 +504,38 @@ class TravelTimeController(QObject):
             self._set_school_metrics_error(
                 "El origen o el colegio no tiene coordenadas válidas."
             )
-        elif method not in {"straight", "road"} or speed <= 0:
+        elif method not in {"straight", "road", "both"} or speed <= 0:
             self._set_school_metrics_error("Revisa el método y la velocidad.")
         elif transport not in {"auto", "pedestrian"}:
             self._set_school_metrics_error("Selecciona un medio de transporte válido.")
-        elif method == "road" and not self._graph.supported:
-            self._set_school_metrics_error(
-                "Las rutas por carretera requieren Python 3.12 o superior."
-            )
-        elif method == "road" and not self._graph.available:
-            self._set_school_metrics_error("Descarga primero la red vial de Perú.")
         else:
             self._school_metrics_request_id += 1
             request_id = self._school_metrics_request_id
-            self._school_metrics_school_id = school_id
-            self._school_metrics_state = "loading"
-            self._school_metrics_distance_km = 0
-            self._school_metrics_seconds = 0
-            self._school_metrics_error = ""
+            methods = ("straight", "road") if method == "both" else (method,)
+            runnable_methods = []
+            for selected_method in methods:
+                if selected_method == "road" and not self._graph.supported:
+                    self._school_metrics[selected_method] = {
+                        "state": "error",
+                        "error": "Las rutas por carretera requieren Python 3.12 o superior.",
+                    }
+                elif selected_method == "road" and not self._graph.available:
+                    self._school_metrics[selected_method] = {
+                        "state": "error",
+                        "error": "Descarga primero la red vial de Perú.",
+                    }
+                else:
+                    self._school_metrics[selected_method] = {"state": "loading"}
+                    runnable_methods.append(selected_method)
+            if not runnable_methods:
+                self.stateChanged.emit()
+                return
             job = _SchoolMetricsJob(
                 request_id,
                 school_id,
                 (origin_latitude, origin_longitude),
                 (school_latitude, school_longitude),
-                method,
+                tuple(runnable_methods),
                 transport,
                 speed,
                 self._graph.path,
@@ -534,40 +554,42 @@ class TravelTimeController(QObject):
         for job in self._school_metrics_jobs.values():
             job.cancelled.set()
         self._school_metrics_school_id = ""
-        self._school_metrics_state = ""
-        self._school_metrics_distance_km = 0
-        self._school_metrics_seconds = 0
+        self._school_metrics = {}
         self._school_metrics_error = ""
         self.stateChanged.emit()
 
     def _set_school_metrics_error(self, error: str) -> None:
-        self._school_metrics_state = "error"
         self._school_metrics_error = error
 
-    @Slot(int, str, float, float)
+    @Slot(int, str, str, float, float)
     def _school_metrics_completed(
-        self, request_id: int, school_id: str, distance_km: float, seconds: float
+        self,
+        request_id: int,
+        school_id: str,
+        method: str,
+        distance_km: float,
+        seconds: float,
     ) -> None:
         if (
             request_id == self._school_metrics_request_id
             and school_id == self._school_metrics_school_id
         ):
-            self._school_metrics_state = "ready"
-            self._school_metrics_distance_km = distance_km
-            self._school_metrics_seconds = seconds
-            self._school_metrics_error = ""
+            self._school_metrics[method] = {
+                "state": "ready",
+                "distanceKm": distance_km,
+                "seconds": seconds,
+            }
             self.stateChanged.emit()
 
-    @Slot(int, str, str)
+    @Slot(int, str, str, str)
     def _school_metrics_failed(
-        self, request_id: int, school_id: str, error: str
+        self, request_id: int, school_id: str, method: str, error: str
     ) -> None:
         if (
             request_id == self._school_metrics_request_id
             and school_id == self._school_metrics_school_id
         ):
-            self._school_metrics_state = "error"
-            self._school_metrics_error = error
+            self._school_metrics[method] = {"state": "error", "error": error}
             self.stateChanged.emit()
 
     @Slot(int)

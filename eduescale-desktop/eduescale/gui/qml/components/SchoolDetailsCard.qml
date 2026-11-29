@@ -12,6 +12,8 @@ Frame {
     property var travelController: null
     property bool travelEnabled: false
     property bool travelHasOrigin: false
+    property bool travelStraightEnabled: false
+    property bool travelRoadEnabled: false
     signal closeRequested()
 
     anchors.top: parent.top
@@ -41,6 +43,15 @@ Frame {
         return remainingMinutes
             ? hours + " h " + remainingMinutes + " min"
             : hours + " h"
+    }
+
+    function travelMetricText(label, metric) {
+        if (!metric || metric.state === "loading")
+            return label + ": calculando..."
+        if (metric.state === "error")
+            return label + ": " + metric.error
+        return label + ": " + Number(metric.distanceKm).toFixed(1) + " km · "
+            + travelDuration(metric.seconds)
     }
 
     function schoolManagement(value) {
@@ -234,20 +245,20 @@ Frame {
                                 return ""
                             if (!root.travelHasOrigin)
                                 return "Elige un punto de partida en Tiempo de viaje."
+                            if (!root.travelStraightEnabled && !root.travelRoadEnabled)
+                                return "Selecciona al menos un área en Tiempo de viaje."
                             if (root.travelController.schoolMetricsSchoolId
                                     !== String(root.schoolDetails.schoolId || ""))
-                                return "Calcula el área de alcance y selecciona este colegio para ver su distancia y tiempo."
-                            if (root.travelController.schoolMetricsBusy)
                                 return "Calculando distancia y tiempo..."
-                            if (root.travelController.schoolMetricsReady)
-                                return Number(
-                                    root.travelController.schoolMetricsDistanceKm
-                                ).toFixed(1) + " km · " + root.travelDuration(
-                                    root.travelController.schoolMetricsSeconds
-                                )
                             if (root.travelController.schoolMetricsError)
                                 return root.travelController.schoolMetricsError
-                            return "Calculando distancia y tiempo..."
+                            var metrics = root.travelController.schoolMetrics
+                            var lines = []
+                            if (root.travelStraightEnabled)
+                                lines.push(root.travelMetricText("Línea recta", metrics.straight))
+                            if (root.travelRoadEnabled)
+                                lines.push(root.travelMetricText("Por carretera", metrics.road))
+                            return lines.join("\n")
                         }
                         color: window.mutedTextColor
                         font.pixelSize: window.bodyFontSize

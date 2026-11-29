@@ -29,10 +29,19 @@ jobs:
           python-version: "3.14"
           enable-cache: true
           cache-dependency-glob: "eduescale-desktop/uv.lock"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
-      - name: Run tests, lint, and Windows builds
-        run: uv run --locked --group nox nox -s tests lint build
+      - name: Run tests with coverage and timeout
+        run: uv run --locked --group nox nox -s tests -- -n 2 --timeout=150
+        working-directory: eduescale-desktop
+      - name: Run JavaScript tests
+        run: uv run --locked --group nox nox -s js_tests
+        working-directory: eduescale-desktop
+      - name: Run lint and Windows builds
+        run: uv run --locked --group nox nox -s lint build
         working-directory: eduescale-desktop
       - name: Verify Windows installer
         shell: pwsh
@@ -70,9 +79,17 @@ jobs:
           if not QResource.registerResource(str(resource_path.resolve())):
               raise SystemExit(f"Could not load {resource_path}")
           resources = (
-              ":/eduescale/gui/assets/maplibre/maplibre-gl.js",
-              ":/eduescale/gui/assets/maplibre/maplibre-gl.css",
+              ":/eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.js",
+              ":/eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.css",
+              ":/eduescale/gui/assets/maplibre/3rdparty/LICENSE.txt",
               ":/eduescale/gui/assets/maplibre/map.html",
+              ":/eduescale/gui/assets/maplibre/map-state.js",
+              ":/eduescale/gui/assets/maplibre/map-styles.js",
+              ":/eduescale/gui/assets/maplibre/map-boundaries.js",
+              ":/eduescale/gui/assets/maplibre/map-layers.js",
+              ":/eduescale/gui/assets/maplibre/map-schools.js",
+              ":/eduescale/gui/assets/maplibre/map-travel.js",
+              ":/eduescale/gui/assets/maplibre/map.js",
               ":/eduescale/gui/assets/districts_map.json",
               ":/eduescale/gui/assets/districts_map_hierarchy.json",
               ":/eduescale/gui/qml/EduEscale/Gui/Maps/DistrictMap.qml",
