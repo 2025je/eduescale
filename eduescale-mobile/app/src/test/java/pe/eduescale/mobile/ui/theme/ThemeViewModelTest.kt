@@ -15,8 +15,13 @@ class ThemeViewModelTest {
         assertEquals(ThemeMode.LIGHT, ThemeViewModel(store).mode.value)
     }
 
-    private class FakeStore(var mode: ThemeMode) : ThemeSettingsStore {
+    private class FakeStore(
+        var mode: ThemeMode,
+    ) : ThemeSettingsStore {
         override fun read() = mode
-        override fun save(mode: ThemeMode) { this.mode = mode }
+
+        override fun save(mode: ThemeMode) {
+            this.mode = mode
+        }
     }
 }

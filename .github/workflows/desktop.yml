@@ -37,7 +37,7 @@ jobs:
       - name: Run tests with coverage and timeout
         run: uv run --locked --group nox nox -s tests -- -n 2 --timeout=150
         working-directory: eduescale-desktop
-      - name: Run JavaScript tests
+      - name: Run JavaScript tests with coverage
         run: uv run --locked --group nox nox -s js_tests
         working-directory: eduescale-desktop
       - name: Run lint and Windows builds
@@ -83,7 +83,6 @@ jobs:
               ":/eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.css",
               ":/eduescale/gui/assets/maplibre/3rdparty/LICENSE.txt",
               ":/eduescale/gui/assets/maplibre/map.html",
-              ":/eduescale/gui/assets/maplibre/map-state.js",
               ":/eduescale/gui/assets/maplibre/map-styles.js",
               ":/eduescale/gui/assets/maplibre/map-boundaries.js",
               ":/eduescale/gui/assets/maplibre/map-layers.js",
@@ -93,6 +92,8 @@ jobs:
               ":/eduescale/gui/assets/districts_map.json",
               ":/eduescale/gui/assets/districts_map_hierarchy.json",
               ":/eduescale/gui/qml/EduEscale/Gui/Maps/DistrictMap.qml",
+              ":/eduescale/gui/qml/EduEscale/Gui/Maps/MapSelectionState.qml",
+              ":/eduescale/gui/qml/EduEscale/Gui/Pages/SchoolSearchResultsPage.qml",
               ":/eduescale/gui/qml/Main.qml",
           )
           missing = [resource for resource in resources if not QFile(resource).exists()]

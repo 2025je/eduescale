@@ -165,5 +165,28 @@ def test_scrape_completed_makes_results_available_without_exporting_files(
     assert not (tmp_path / "schools.xlsx").exists()
     assert not (tmp_path / "schools.eduescale").exists()
     assert not (tmp_path / "schools.pdf").exists()
-    assert view_model._dataset_path == database_path
+    assert view_model._exports.dataset_path == database_path
     assert view_model.exportsAvailable
+
+
+def test_search_lifecycle_signals_and_failure_are_forwarded(view_model_components):
+    view_model, scrape_runner, errors = view_model_components
+    events = []
+    view_model.schoolSearchStarted.connect(lambda: events.append("started"))
+    view_model.schoolSearchStopped.connect(events.append)
+    view_model.startScrape(
+        "file:///tmp/schools.xlsx",
+        [{"management": "publica", "level": "primaria"}],
+    )
+    scrape_runner.started.emit()
+    assert events == ["started"]
+    assert view_model.scrapeRunning
+
+    scrape_runner.failed.emit("Error de búsqueda", "Sin conexión")
+
+    assert events == ["started", "failed"]
+    assert not view_model.scrapeRunning
+    assert not view_model.exportsAvailable
+    assert not view_model.progressVisible
+    assert view_model.statusText == "Error de búsqueda"
+    assert errors[-1] == ("Error de búsqueda", "Sin conexión")

@@ -11,12 +11,13 @@ class AppEventCoordinatorTest {
     @Test
     fun routesRestorationImportAndResumeInOrder() {
         val calls = mutableListOf<String>()
-        val coordinator = AppEventCoordinator(
-            restoreReminders = { calls.add("restore:$it") },
-            refreshActivity = { calls.add("refresh") },
-            fileLoaded = { calls.add("file:${it.result.name}:${it.fromUser}") },
-            showMessage = { calls.add("message:$it") },
-        )
+        val coordinator =
+            AppEventCoordinator(
+                restoreReminders = { calls.add("restore:$it") },
+                refreshActivity = { calls.add("refresh") },
+                fileLoaded = { calls.add("file:${it.result.name}:${it.fromUser}") },
+                showMessage = { calls.add("message:$it") },
+            )
         val file = SchoolFile(0, 0, emptyList(), formatVersion = 1)
         coordinator.onFileImportEvent(SchoolFileImportEvent.Loaded(ImportedSchoolFile(file, "test"), true))
         coordinator.onBackupEvent(ActivityBackupEvent.Restored)

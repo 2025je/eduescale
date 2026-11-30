@@ -11,7 +11,10 @@ internal object SchoolMarkerStyle {
     const val CETPRO_RADIUS = 12.0
     const val UNKNOWN_RADIUS = 7.0
 
-    fun color(gestion: String?, dependencies: Set<String>): String {
+    fun color(
+        gestion: String?,
+        dependencies: Set<String>,
+    ): String {
         if (gestion == "privada") return PRIVATE_COLOR
         if (gestion != "publica") return UNKNOWN_COLOR
 
@@ -39,15 +42,16 @@ internal object SchoolMarkerStyle {
         }
 
     private val DIRECT_MANAGEMENT_CODES = setOf("A1", "A2", "A3")
-    private val LEVEL_GLYPHS = linkedMapOf(
-        "inicial" to "I",
-        "primaria" to "P",
-        "secundaria" to "S",
-        "basica_alternativa" to "BA",
-        "educacion_especial" to "EE",
-        "superior_pedagogica" to "SP",
-        "superior_artistica" to "SA",
-        "superior_tecnologica" to "ST",
-        "cetpro" to "C",
-    )
+    private val LEVEL_GLYPHS =
+        linkedMapOf(
+            "inicial" to "I",
+            "primaria" to "P",
+            "secundaria" to "S",
+            "basica_alternativa" to "BA",
+            "educacion_especial" to "EE",
+            "superior_pedagogica" to "SP",
+            "superior_artistica" to "SA",
+            "superior_tecnologica" to "ST",
+            "cetpro" to "C",
+        )
 }

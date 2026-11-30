@@ -4,6 +4,7 @@ import logging
 import scrapy
 from scrapy.http import Response, TextResponse
 
+from eduescale.infrastructure.persistence.download_checkpoints import DownloadCheckpoint
 from eduescale.infrastructure.scrapy.spiders.schools import (
     RECORD_FIELDS,
     SchoolsSpider,
@@ -65,7 +66,7 @@ class TestSchoolsSpiderPage:
         finally:
             spider.closed("finished")
 
-    def test_replays_checkpoint_pages_before_requesting_missing_pages(self, tmp_path):
+    def test_redownloads_cached_pages_when_total_is_unchanged(self, tmp_path):
         checkpoint_dir = tmp_path / "download-checkpoint"
         count_url = "https://escale.minedu.gob.pe/padron/rest/instituciones/cuenta"
         page_body = b"""<instituciones><items>
@@ -78,11 +79,9 @@ class TestSchoolsSpiderPage:
             <nivelModalidad><idCodigo>B0</idCodigo><valor>Primaria</valor></nivelModalidad>
         </items></instituciones>"""
 
-        first_spider = SchoolsSpider(
-            output=str(tmp_path / "offline.sqlite3"),
-            checkpoint_dir=str(checkpoint_dir),
-            checkpoint_fingerprint="full-database",
-        )
+        checkpoint = DownloadCheckpoint(checkpoint_dir, "full-database")
+        checkpoint.set_filter_totals([1])
+        checkpoint.save_page(0, 0, page_body)
         count_request = scrapy.Request(count_url, meta={"filter_index": 0})
         count_response = TextResponse(
             count_url,
@@ -90,12 +89,6 @@ class TestSchoolsSpiderPage:
             body=b"1",
             encoding="utf-8",
         )
-        page_request = next(iter(first_spider.parse_count(count_response)))
-        first_page = Response(page_request.url, request=page_request, body=page_body)
-
-        assert len(list(first_spider.parse_page(first_page))) == 1
-        first_spider.closed("finished")
-
         resumed_spider = SchoolsSpider(
             output=str(tmp_path / "offline.sqlite3"),
             checkpoint_dir=str(checkpoint_dir),
@@ -104,9 +97,17 @@ class TestSchoolsSpiderPage:
         resumed_output = list(resumed_spider.parse_count(count_response))
 
         assert len(resumed_output) == 1
-        assert isinstance(resumed_output[0], dict)
-        assert resumed_output[0]["nombre"] == "Colegio reanudado"
-        assert resumed_spider.resumed_pages == 1
+        assert isinstance(resumed_output[0], scrapy.Request)
+        assert checkpoint.cached_page_count == 0
+        updated_page = Response(
+            resumed_output[0].url,
+            request=resumed_output[0],
+            body=page_body.replace(b"Colegio reanudado", b"Colegio actualizado"),
+        )
+        records = list(resumed_spider.parse_page(updated_page))
+        assert records[0]["nombre"] == "Colegio actualizado"
+        assert checkpoint.cached_page_count == 0
+        assert resumed_spider.resumed_pages == 0
         assert resumed_spider.pages_received == 1
         assert resumed_spider.items_received == 1
         resumed_spider.closed("finished")

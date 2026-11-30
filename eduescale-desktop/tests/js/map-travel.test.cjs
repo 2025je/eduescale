@@ -1,6 +1,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
+const vm = require("node:vm");
 const { bind, createMapContext } = require("./map-helpers.cjs");
 
 function setup() {
@@ -36,7 +37,8 @@ function setup() {
         },
     });
     return {
-        context, data, events, reports, sources, timers, canvas,
+        context, travel: vm.runInContext("travelLayer", context),
+        data, events, reports, sources, timers, canvas,
         repaintCount: () => repaints,
     };
 }
@@ -101,8 +103,8 @@ test("changing a travel source during rendering reports an error", () => {
 });
 
 test("district lookup requires province data and resolves the matching district", async () => {
-    const { context } = setup();
-    await assert.rejects(context.findDistrictAtPoint([2, 2]), /provincias/);
+    const { context, travel } = setup();
+    await assert.rejects(travel.findDistrictAtPoint([2, 2]), /provincias/);
     const ring = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]];
     const feature = {
         properties: { code: "0101" },
@@ -118,39 +120,52 @@ test("district lookup requires province data and resolves the matching district"
         requests.push([level, Array.from(codes)]);
         return [district];
     };
-    assert.equal(await context.findDistrictAtPoint([2, 2]), district);
+    assert.equal(await travel.findDistrictAtPoint([2, 2]), district);
     assert.deepEqual(requests, [["district", ["0101"]]]);
-    assert.equal(await context.findDistrictAtPoint([20, 20]), null);
+    assert.equal(await travel.findDistrictAtPoint([20, 20]), null);
     assert.equal(requests.length, 1);
 });
 
 test("only the latest origin lookup can update the district", async () => {
-    const { context, canvas } = setup();
+    const { context, travel, canvas } = setup();
     const lookups = [];
     const origins = [];
     const districts = [];
     const errors = [];
+    const bridge = context.fixture.bridge;
     let removed = false;
+    let marker;
     context.maplibregl = {
         Marker: class {
+            constructor() { marker = this; }
             setLngLat(coordinates) { this.coordinates = coordinates; return this; }
             addTo() { return this; }
-            on() { return this; }
+            on(_event, callback) { this.dragEnd = callback; return this; }
+            getLngLat() { return {lng: this.coordinates[0], lat: this.coordinates[1]}; }
             remove() { removed = true; }
         },
     };
-    context.findDistrictAtPoint = () => new Promise((resolve, reject) => {
+    const ring = [[-100, -30], [-60, -30], [-60, 0], [-100, 0], [-100, -30]];
+    bind(context, { hierarchy: { provinces: { features: [{
+        properties: { code: "0101" },
+        geometry: { type: "Polygon", coordinates: [ring] },
+    }] } } });
+    context.getVisibleFeatures = () => new Promise((resolve, reject) => {
         lookups.push({ resolve, reject });
     });
-    context.fixture.bridge.setTravelOriginFromWeb = (...args) => origins.push(args);
-    context.fixture.bridge.setTravelOriginDistrictFromWeb = name => districts.push(name);
-    context.fixture.bridge.reportTravelError = error => errors.push(error);
+    bridge.setTravelOriginFromWeb = (...args) => origins.push(args);
+    bridge.setTravelOriginDistrictFromWeb = name => districts.push(name);
+    bridge.reportTravelError = error => errors.push(error);
 
     context.pickTravelOrigin("point");
     assert.equal(canvas.style.cursor, "crosshair");
-    context.setTravelOrigin([-77, -12]);
-    context.setTravelOrigin([-78, -13]);
-    lookups[1].resolve({ properties: { district: "B", province: "P", department: "D" } });
+    travel.setOrigin([-77, -12]);
+    marker.setLngLat([-78, -13]);
+    marker.dragEnd();
+    lookups[1].resolve([{
+        properties: { district: "B", province: "P", department: "D" },
+        geometry: { type: "Polygon", coordinates: [ring] },
+    }]);
     await new Promise(resolve => setImmediate(resolve));
     lookups[0].reject(new Error("obsolete"));
     await new Promise(resolve => setImmediate(resolve));
@@ -158,9 +173,9 @@ test("only the latest origin lookup can update the district", async () => {
     assert.deepEqual(districts, ["B · P · D"]);
     assert.deepEqual(errors, []);
 
-    context.setTravelOrigin([-79, -14]);
+    travel.setOrigin([-79, -14]);
     context.setTravelEnabled(false);
-    lookups[2].resolve(null);
+    lookups[2].resolve([]);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(districts, ["B · P · D"]);
     assert.equal(removed, true);
@@ -168,8 +183,9 @@ test("only the latest origin lookup can update the district", async () => {
 });
 
 test("origin lookup errors are reported to the bridge", async () => {
-    const { context } = setup();
+    const { context, travel } = setup();
     const errors = [];
+    const bridge = context.fixture.bridge;
     context.maplibregl = {
         Marker: class {
             setLngLat() { return this; }
@@ -177,10 +193,22 @@ test("origin lookup errors are reported to the bridge", async () => {
             on() { return this; }
         },
     };
-    context.findDistrictAtPoint = () => Promise.reject(new Error("sin datos"));
-    context.fixture.bridge.setTravelOriginFromWeb = () => {};
-    context.fixture.bridge.reportTravelError = error => errors.push(error);
-    context.setTravelOrigin([-77, -12]);
+    bind(context, { hierarchy: { provinces: { features: [{
+        properties: { code: "0101" },
+        geometry: { type: "Polygon", coordinates: [[
+            [-100, -30], [-60, -30], [-60, 0], [-100, 0], [-100, -30],
+        ]] },
+    }] } } });
+    context.getVisibleFeatures = () => Promise.reject(new Error("sin datos"));
+    bridge.setTravelOriginFromWeb = () => {};
+    bridge.reportTravelError = error => errors.push(error);
+    travel.setOrigin([-77, -12]);
     await new Promise(resolve => setImmediate(resolve));
     assert.match(errors[0], /sin datos/);
+});
+
+test("travel state is private", () => {
+    const { context, travel } = setup();
+    assert.equal(vm.runInContext("typeof travelState", context), "undefined");
+    assert.equal(Object.isFrozen(travel), true);
 });

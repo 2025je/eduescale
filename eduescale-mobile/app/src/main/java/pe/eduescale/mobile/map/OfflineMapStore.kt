@@ -26,10 +26,29 @@ data class OfflineMapStatus(
 )
 
 interface OfflineMapStore {
-    fun listen(onStatus: (Long, OfflineMapStatus) -> Unit, onError: (String) -> Unit)
+    fun listen(
+        onStatus: (Long, OfflineMapStatus) -> Unit,
+        onError: (String) -> Unit,
+    )
+
     fun list(callback: (Result<List<OfflineMapRegion>>) -> Unit)
-    fun create(bounds: OfflineMapBounds, region: OfflineMapRegion, callback: (Result<OfflineMapRegion>) -> Unit)
-    fun setActive(id: Long, active: Boolean, callback: (Result<Unit>) -> Unit)
-    fun delete(id: Long, callback: (Result<Unit>) -> Unit)
+
+    fun create(
+        bounds: OfflineMapBounds,
+        region: OfflineMapRegion,
+        callback: (Result<OfflineMapRegion>) -> Unit,
+    )
+
+    fun setActive(
+        id: Long,
+        active: Boolean,
+        callback: (Result<Unit>) -> Unit,
+    )
+
+    fun delete(
+        id: Long,
+        callback: (Result<Unit>) -> Unit,
+    )
+
     fun close()
 }

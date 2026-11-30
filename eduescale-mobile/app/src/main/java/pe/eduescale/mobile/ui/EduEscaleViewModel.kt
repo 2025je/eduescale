@@ -61,7 +61,10 @@ class EduEscaleViewModel(
     val state: StateFlow<EduEscaleUiState> = mutableState.asStateFlow()
     private var filterJob: Job? = null
 
-    fun setSchoolFile(file: SchoolFile, fileName: String) {
+    fun setSchoolFile(
+        file: SchoolFile,
+        fileName: String,
+    ) {
         filterJob?.cancel()
         val schools = file.schools + file.schoolsWithoutCoordinates
         mutableState.update {
@@ -95,11 +98,18 @@ class EduEscaleViewModel(
             }
             return
         }
-        if (filters.gestiones.any { it == "publica_directa" || it == "publica_convenio" } &&
+        if (
+            filters.gestiones.any {
+                it == "publica_directa" || it == "publica_convenio"
+            } &&
             schools.any { it.gestionDependenciaDesconocida }
         ) {
             mutableState.update {
-                it.copy(filterError = "El archivo no contiene el tipo de gestión de todos los colegios públicos. Exporta un archivo actualizado desde Desktop.")
+                it.copy(
+                    filterError =
+                        "El archivo no contiene el tipo de gestión de todos los colegios públicos. " +
+                            "Exporta un archivo actualizado desde Desktop.",
+                )
             }
             return
         }
@@ -123,13 +133,14 @@ class EduEscaleViewModel(
         val snapshot = mutableState.value
         val file = snapshot.schoolFile ?: return
         val previous = snapshot.filterDraft ?: return
-        val options = if (
-            previous.departamento != filters.departamento || previous.provincia != filters.provincia
-        ) {
-            filterOptions(file.schools + file.schoolsWithoutCoordinates, filters)
-        } else {
-            snapshot.filterOptions
-        }
+        val options =
+            if (
+                previous.departamento != filters.departamento || previous.provincia != filters.provincia
+            ) {
+                filterOptions(file.schools + file.schoolsWithoutCoordinates, filters)
+            } else {
+                snapshot.filterOptions
+            }
         mutableState.update { it.copy(filterDraft = filters, filterOptions = options) }
     }
 
@@ -137,7 +148,10 @@ class EduEscaleViewModel(
         mutableState.update { it.copy(filterDraft = null) }
     }
 
-    fun setUserLocation(latitude: Double, longitude: Double) {
+    fun setUserLocation(
+        latitude: Double,
+        longitude: Double,
+    ) {
         mutableState.update {
             it.copy(userLocation = SchoolCoordinates(latitude, longitude))
         }
@@ -165,52 +179,62 @@ class EduEscaleViewModel(
         val query = snapshot.query
         val filters = snapshot.filters
         filterJob?.cancel()
-        filterJob = viewModelScope.launch {
-            delay(FILTER_DEBOUNCE_MS)
-            val matches = withContext(filteringDispatcher) {
-                filterSchools(schools, query, filters)
-            }
-            mutableState.update { current ->
-                if (
-                    current.schoolFile === file &&
-                    current.query == query &&
-                    current.filters == filters
-                ) {
-                    val selectedSchool = current.selectedSchool?.takeIf { selected ->
-                        matches.any { it.id == selected.id }
+        filterJob =
+            viewModelScope.launch {
+                delay(FILTER_DEBOUNCE_MS)
+                val matches =
+                    withContext(filteringDispatcher) {
+                        filterSchools(schools, query, filters)
                     }
-                    current.copy(
-                        visibleSchools = matches,
-                        selectedSchool = selectedSchool,
-                    )
-                } else {
-                    current
+                mutableState.update { current ->
+                    if (
+                        current.schoolFile === file &&
+                        current.query == query &&
+                        current.filters == filters
+                    ) {
+                        val selectedSchool =
+                            current.selectedSchool?.takeIf { selected ->
+                                matches.any { it.id == selected.id }
+                            }
+                        current.copy(
+                            visibleSchools = matches,
+                            selectedSchool = selectedSchool,
+                        )
+                    } else {
+                        current
+                    }
                 }
             }
-        }
     }
 
-    private fun filterOptions(schools: List<SchoolRecord>, draft: SchoolFilters): SchoolFilterOptions {
-        val departmentSchools = schools.filter {
-            draft.departamento == null || it.departamento == draft.departamento
-        }
-        val provinceSchools = departmentSchools.filter {
-            draft.provincia == null || it.provincia == draft.provincia
-        }
+    private fun filterOptions(
+        schools: List<SchoolRecord>,
+        draft: SchoolFilters,
+    ): SchoolFilterOptions {
+        val departmentSchools =
+            schools.filter {
+                draft.departamento == null || it.departamento == draft.departamento
+            }
+        val provinceSchools =
+            departmentSchools.filter {
+                draft.provincia == null || it.provincia == draft.provincia
+            }
         return SchoolFilterOptions(
             departments = schools.mapNotNull(SchoolRecord::departamento).distinct().sorted(),
             provinces = departmentSchools.mapNotNull(SchoolRecord::provincia).distinct().sorted(),
             districts = provinceSchools.mapNotNull(SchoolRecord::distrito).distinct().sorted(),
-            management = buildList {
-                if (schools.any { it.gestion == "publica" }) {
-                    if (schools.any { it.gestionDependenciaDesconocida }) add("publica")
-                    else {
-                        add("publica_directa")
-                        add("publica_convenio")
+            management =
+                buildList {
+                    if (schools.any { it.gestion == "publica" }) {
+                        if (schools.any { it.gestionDependenciaDesconocida }) {
+                            add("publica")
+                        } else {
+                            add("publica_directa")
+                            add("publica_convenio")
+                        }
                     }
-                }
-                if (schools.any { it.gestion == "privada" }) add("privada")
-            },
+                    if (schools.any { it.gestion == "privada" }) add("privada")
+                },
             levels = schoolLevelOptions(schools),
         )
     }

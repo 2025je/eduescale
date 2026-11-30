@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const vm = require("node:vm");
 const { bind, createMapContext } = require("./map-helpers.cjs");
 
 function setup() {
@@ -18,8 +19,8 @@ function setup() {
             getCanvas() { return canvas; },
             setLayoutProperty(...args) { layouts.push(args); },
         },
-        schoolLayerReady: true,
     });
+    context.schoolLayer.markReady();
     return { context, updates, layouts, clusterOptions, canvas };
 }
 
@@ -44,6 +45,15 @@ test("school locations reject invalid coordinates and duplicates", () => {
     assert.equal(updates[1].removeAll, true);
     context.appendSchoolLocations([valid]);
     assert.equal(updates[2].add.length, 1);
+});
+
+test("school state is private and its feature list cannot be changed externally", () => {
+    const { context } = setup();
+    context.appendSchoolLocations([{ schoolId: "001", longitud: -77, latitud: -12 }]);
+    assert.equal(vm.runInContext("typeof schoolState", context), "undefined");
+    vm.runInContext("schoolLayer.features.pop()", context);
+    assert.equal(vm.runInContext("schoolLayer.features.length", context), 1);
+    assert.equal(vm.runInContext("Object.isFrozen(schoolLayer)", context), true);
 });
 
 test("overlay and visibility settings update all school layers", () => {

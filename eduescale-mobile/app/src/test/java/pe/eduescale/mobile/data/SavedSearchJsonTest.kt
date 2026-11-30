@@ -8,10 +8,15 @@ import org.junit.Test
 class SavedSearchJsonTest {
     @Test
     fun versionsNewFiltersWithoutChangingLegacyDocuments() {
-        val search = SavedSearch(
-            name = "Convenio", department = null, province = null, district = null,
-            management = listOf("publica_convenio"), levels = listOf("inicial"),
-        )
+        val search =
+            SavedSearch(
+                name = "Convenio",
+                department = null,
+                province = null,
+                district = null,
+                management = listOf("publica_convenio"),
+                levels = listOf("inicial"),
+            )
         val encoded = SavedSearchJson.encode(listOf(search))
         assertEquals(true, encoded.contains("\"version\":2"))
         assertEquals(listOf(search), SavedSearchJson.decode(encoded))
@@ -20,26 +25,30 @@ class SavedSearchJsonTest {
 
     @Test
     fun legacyEmptyLevelsDoNotExpandToNewLevels() {
-        val legacy = document(searches = "[${search().replace(
-            "\"levels\":[\"primaria\"]",
-            "\"levels\":[]",
-        )}]")
+        val legacy =
+            document(
+                searches = "[${search().replace(
+                    "\"levels\":[\"primaria\"]",
+                    "\"levels\":[]",
+                )}]",
+            )
         val decoded = SavedSearchJson.decode(legacy).single()
         assertEquals(listOf("primaria", "secundaria", "cetpro"), decoded.levels)
     }
 
     @Test
     fun encodesAndDecodesPortableSearchesWithNullCodes() {
-        val searches = listOf(
-            SavedSearch(
-                name = "Lima centro",
-                department = "Lima",
-                province = "Lima",
-                district = "Cercado de Lima",
-                management = listOf("publica"),
-                levels = listOf("primaria", "cetpro"),
-            ),
-        )
+        val searches =
+            listOf(
+                SavedSearch(
+                    name = "Lima centro",
+                    department = "Lima",
+                    province = "Lima",
+                    district = "Cercado de Lima",
+                    management = listOf("publica"),
+                    levels = listOf("primaria", "cetpro"),
+                ),
+            )
 
         val json = SavedSearchJson.encode(searches)
 
@@ -50,16 +59,17 @@ class SavedSearchJsonTest {
 
     @Test
     fun encodesAndDecodesAvailableCodesAndAppliesFilters() {
-        val search = SavedSearch(
-            name = "Secundaria privada",
-            department = "Cusco",
-            province = null,
-            district = null,
-            departmentCode = "08",
-            provinceCode = "0801",
-            management = listOf("privada"),
-            levels = listOf("secundaria"),
-        )
+        val search =
+            SavedSearch(
+                name = "Secundaria privada",
+                department = "Cusco",
+                province = null,
+                district = null,
+                departmentCode = "08",
+                provinceCode = "0801",
+                management = listOf("privada"),
+                levels = listOf("secundaria"),
+            )
 
         val decoded = SavedSearchJson.decode(SavedSearchJson.encode(listOf(search))).single()
 
@@ -105,5 +115,6 @@ class SavedSearchJsonTest {
         name: String = "Preset",
         management: String = """["publica"]""",
         extra: String = "",
-    ) = """{"name":"$name","department":null,"province":null,"district":null,"department_code":null,"province_code":null,"district_code":null,"management":$management,"levels":["primaria"]$extra}"""
+    ) =
+        """{"name":"$name","department":null,"province":null,"district":null,"department_code":null,"province_code":null,"district_code":null,"management":$management,"levels":["primaria"]$extra}"""
 }

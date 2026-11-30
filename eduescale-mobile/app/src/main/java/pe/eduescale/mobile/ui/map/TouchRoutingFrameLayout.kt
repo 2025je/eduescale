@@ -1,11 +1,13 @@
 package pe.eduescale.mobile.ui.map
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import org.maplibre.android.maps.MapView
 
+@SuppressLint("ViewConstructor")
 internal class TouchRoutingFrameLayout(
     context: Context,
     private val mapView: MapView,
@@ -40,13 +42,15 @@ internal class TouchRoutingFrameLayout(
         val xDp = event.x / density
         val widthDp = width / density
         val heightDp = height / density
-        val startsInMap = event.y >= mapTopOverlayBottomPx &&
-            yDp <= heightDp - MAP_TOUCH_BOTTOM_EXCLUSION_DP
+        val startsInMap =
+            event.y >= mapTopOverlayBottomPx &&
+                yDp <= heightDp - MAP_TOUCH_BOTTOM_EXCLUSION_DP
         val bottomInsetDp = bottomSystemInsetPx() / density
-        val locationButtonBottom = heightDp -
-            MAP_NAVIGATION_BAR_HEIGHT_DP -
-            bottomInsetDp -
-            MAP_LOCATION_BUTTON_BOTTOM_MARGIN_DP
+        val locationButtonBottom =
+            heightDp -
+                MAP_NAVIGATION_BAR_HEIGHT_DP -
+                bottomInsetDp -
+                MAP_LOCATION_BUTTON_BOTTOM_MARGIN_DP
         val locationButtonTop = locationButtonBottom - MAP_LOCATION_BUTTON_SIZE_DP
         val touchesLocationButtonVertically =
             yDp >= locationButtonTop - MAP_CONTROL_TOUCH_SLOP_DP &&
@@ -56,13 +60,14 @@ internal class TouchRoutingFrameLayout(
                 MAP_LOCATION_BUTTON_SIZE_DP - MAP_CONTROL_TOUCH_SLOP_DP &&
                 touchesLocationButtonVertically
         val downloadControlTouchSlop = MAP_CONTROL_TOUCH_SLOP_DP * density
-        val startsOnDownloadControl = mapDownloadControlBounds.let { bounds ->
-            !bounds.isEmpty &&
-                event.x >= bounds.left - downloadControlTouchSlop &&
-                event.x <= bounds.right + downloadControlTouchSlop &&
-                event.y >= bounds.top - downloadControlTouchSlop &&
-                event.y <= bounds.bottom + downloadControlTouchSlop
-        }
+        val startsOnDownloadControl =
+            mapDownloadControlBounds.let { bounds ->
+                !bounds.isEmpty &&
+                    event.x >= bounds.left - downloadControlTouchSlop &&
+                    event.x <= bounds.right + downloadControlTouchSlop &&
+                    event.y >= bounds.top - downloadControlTouchSlop &&
+                    event.y <= bounds.bottom + downloadControlTouchSlop
+            }
         return mapTouchEnabled &&
             startsInMap &&
             !startsOnLocationButton &&

@@ -1,5 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
+const { EventEmitter } = require("node:events");
 const { bind, createMapContext } = require("./map-helpers.cjs");
 
 const square = (min, max) => [
@@ -78,4 +79,97 @@ test("district loading is shared and a failed fetch can be retried", async () =>
     assert.equal(calls, 2);
     assert.equal(first.length, 1);
     assert.equal(second[0].properties.mapId, "010101");
+});
+
+test("navigation controllers isolate hierarchy, selections, requests and style restoration", async () => {
+    const context = createMapContext("map-boundaries.js");
+    let resolveDistricts;
+    context.fetch = () => new Promise(resolve => { resolveDistricts = resolve; });
+    context.maplibregl = {
+        LngLatBounds: class {
+            extend() {}
+            isEmpty() { return false; }
+        },
+    };
+    const feature = code => ({
+        properties: { code, name: code },
+        geometry: { type: "Polygon", coordinates: [square(0, 1)] },
+    });
+    function fixture(code) {
+        const events = new EventEmitter();
+        const data = [];
+        const states = [];
+        const selections = [];
+        const ready = [];
+        const source = { setData(value) { data.push(value); } };
+        const map = {
+            on: events.on.bind(events),
+            off: events.off.bind(events),
+            once: events.once.bind(events),
+            getSource: () => source,
+            setFeatureState: (id, state) => states.push([id.id, state.selected]),
+            resize() {},
+            cameraForBounds: () => ({ zoom: 3 }),
+            easeTo: () => events.emit("moveend"),
+            getZoom: () => 3,
+            getMinZoom: () => 1,
+            getBounds: () => ({ toArray: () => [[0, 0], [1, 1]] }),
+        };
+        const bridge = {
+            reportMapReady: (...args) => ready.push(args),
+            setSelectionFromWeb: (level, codes) => selections.push([level, JSON.parse(codes)]),
+        };
+        const controller = context.createBoundaryController(
+            () => map, () => bridge, () => ({ enabled: false }),
+            error => { throw error; },
+        );
+        controller.setHierarchy({
+            departments: { features: [feature(code)] },
+            provinces: { features: [] },
+        });
+        return { controller, events, data, states, selections, ready };
+    }
+    const first = fixture("01");
+    const second = fixture("02");
+    const flush = () => new Promise(resolve => setImmediate(resolve));
+    const loaded = target => target.events.emit("sourcedata", {
+        sourceId: "boundaries", isSourceLoaded: true,
+    });
+
+    first.controller.setMapView("district", ["0101"], [], 1);
+    first.controller.setMapView("department", [], ["01"], 2);
+    second.controller.setMapView("department", [], ["02"], 1);
+    await flush();
+    loaded(first);
+    loaded(second);
+    resolveDistricts({
+        ok: true,
+        json: async () => ({
+            type: "FeatureCollection",
+            features: Array.from({ length: 1892 }, () => ({
+                properties: { ubigeo: "010101", district: "Distrito" },
+            })),
+        }),
+    });
+    await flush();
+
+    assert.deepEqual(first.data.map(value => value.features[0].properties.mapId), ["01"]);
+    assert.deepEqual(second.data.map(value => value.features[0].properties.mapId), ["02"]);
+    assert.equal(first.ready[0][2], 2);
+    assert.equal(second.ready[0][2], 1);
+    first.controller.selectBoundary("01");
+    assert.deepEqual(first.selections, [["department", []]]);
+    assert.deepEqual(second.selections, []);
+    assert.deepEqual(second.states, [["02", true]]);
+
+    first.controller.setSelectedCodes(["01"]);
+    second.controller.setSelectedCodes([]);
+    first.controller.restoreAfterStyle(() => true);
+    second.controller.restoreAfterStyle(() => true);
+    loaded(first);
+    loaded(second);
+    assert.deepEqual(first.states.at(-1), ["01", true]);
+    assert.deepEqual(second.states.at(-1), ["02", false]);
+    assert.equal(first.data.at(-1).features[0].properties.mapId, "01");
+    assert.equal(second.data.at(-1).features[0].properties.mapId, "02");
 });

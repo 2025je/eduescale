@@ -232,3 +232,86 @@ def test_restores_legacy_theme_and_persists_theme_mode(
         assert application is not None
     finally:
         view_model.shutdown()
+
+
+def test_location_facade_ignores_stale_responses_and_reloads_for_offline(
+    view_model_components, mocker
+):
+    view_model, _, _ = view_model_components
+    service = view_model._location_service
+    load = mocker.patch.object(service, "load")
+    changes = []
+    view_model.provincesChanged.connect(
+        lambda: changes.append(list(view_model.provinces))
+    )
+
+    view_model.selectRegion("15")
+    view_model.selectRegion("13")
+    service.loaded.emit("provinces", "15", [("1501", "Lima")])
+    assert view_model.provinces == [{"label": "Cargando provincias...", "code": ""}]
+    service.loaded.emit("provinces", "13", [("1301", "Trujillo")])
+    assert view_model.provinces[-1] == {"label": "Trujillo", "code": "1301"}
+    assert changes[-1] == view_model.provinces
+    assert view_model.statusText == "Ubicaciones cargadas desde ESCALE."
+
+    view_model.selectProvince("1301")
+    view_model.setDataSource("offline")
+    assert view_model.provinces[-1]["code"].startswith("13")
+    assert any(item["code"] == "130101" for item in view_model.districts)
+    local_districts = list(view_model.districts)
+    service.loaded.emit("districts", "1301", [("130199", "Obsoleto")])
+    assert view_model.districts == local_districts
+    view_model.setDataSource("online")
+    assert load.call_args_list[-3:] == [
+        mocker.call("regions", ""),
+        mocker.call("provinces", "13"),
+        mocker.call("districts", "1301"),
+    ]
+    service.failed.emit("districts", "1501", "respuesta antigua")
+    assert view_model.districts == local_districts
+    service.failed.emit("districts", "1301", "sin conexión")
+    assert view_model.districts == [{"label": "No se pudo cargar", "code": ""}]
+    assert view_model.statusText.endswith("sin conexión")
+
+
+def test_appearance_facade_forwards_errors_and_changes(view_model_components, mocker):
+    view_model, _, errors = view_model_components
+    theme_changes = []
+    view_model.themeModeChanged.connect(
+        lambda: theme_changes.append(view_model.themeMode)
+    )
+    mocker.patch.object(view_model._preferences, "save_theme_mode", return_value=False)
+
+    view_model.setThemeMode("invalid")
+    assert errors[-1][0] == "Tema no válido"
+    assert theme_changes == []
+
+    view_model.setThemeMode("dark")
+    assert view_model.themeMode == "dark"
+    assert view_model.darkTheme is True
+    assert theme_changes == ["dark"]
+    assert errors[-1][0] == "No se pudo guardar el tema"
+
+
+def test_system_appearance_changes_only_apply_in_system_mode(
+    view_model_components, mocker
+):
+    view_model, _, _ = view_model_components
+    appearance = view_model._appearance
+    system_dark = mocker.patch.object(
+        appearance, "_system_prefers_dark_theme", return_value=True
+    )
+    changes = []
+    view_model.darkThemeChanged.connect(lambda: changes.append(view_model.darkTheme))
+    view_model.setThemeMode("light")
+    changes.clear()
+    appearance._system_color_scheme_changed()
+    assert view_model.darkTheme is False
+    assert changes == []
+
+    view_model.setThemeMode("system")
+    assert view_model.darkTheme is True
+    system_dark.return_value = False
+    appearance._system_color_scheme_changed()
+    assert view_model.darkTheme is False
+    assert changes == [True, False]

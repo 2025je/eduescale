@@ -16,8 +16,8 @@ import org.junit.Test
 import pe.eduescale.mobile.data.SchoolFile
 import pe.eduescale.mobile.data.SchoolFilters
 import pe.eduescale.mobile.data.SchoolRecord
-import pe.eduescale.mobile.ui.EduEscaleViewModel
 import pe.eduescale.mobile.routing.RoadRoutingState
+import pe.eduescale.mobile.ui.EduEscaleViewModel
 
 @OptIn(ExperimentalTestApi::class)
 class FiltersRestorationTest {
@@ -27,12 +27,25 @@ class FiltersRestorationTest {
     @Test
     fun draftAndDialogSurviveRecreationUntilApplied() {
         val model = EduEscaleViewModel()
-        val school = SchoolRecord(
-            id = 1, departamento = "Cusco", provincia = "Cusco", distrito = "Wanchaq",
-            nombre = "Colegio", direccion = null, localidad = null, cp = null, turno = null,
-            alumnos = null, secciones = null, gestion = "publica", codigoLocal = "1",
-            niveles = listOf("primaria"), longitud = -72.0, latitud = -13.0,
-        )
+        val school =
+            SchoolRecord(
+                id = 1,
+                departamento = "Cusco",
+                provincia = "Cusco",
+                distrito = "Wanchaq",
+                nombre = "Colegio",
+                direccion = null,
+                localidad = null,
+                cp = null,
+                turno = null,
+                alumnos = null,
+                secciones = null,
+                gestion = "publica",
+                codigoLocal = "1",
+                niveles = listOf("primaria"),
+                longitud = -72.0,
+                latitud = -13.0,
+            )
         model.setSchoolFile(SchoolFile(1, 0, listOf(school), formatVersion = 1), "test")
         val restoration = StateRestorationTester(compose)
         restoration.setContent {

@@ -21,7 +21,10 @@ internal class SchoolRouteOverlay {
     var route: RoadRoute? = null
         private set
 
-    fun setRoute(style: Style?, route: RoadRoute?) {
+    fun setRoute(
+        style: Style?,
+        route: RoadRoute?,
+    ) {
         if (this.route == route) return
         this.route = route
         if (style != null) render(style)
@@ -33,17 +36,24 @@ internal class SchoolRouteOverlay {
         }
         style.getSource(SOURCE)?.let(style::removeSource)
         val current = route ?: return
+
         fun SchoolCoordinates.point(): Point = Point.fromLngLat(longitude, latitude)
-        fun feature(points: List<SchoolCoordinates>, kind: String): Feature =
+
+        fun feature(
+            points: List<SchoolCoordinates>,
+            kind: String,
+        ): Feature =
             Feature.fromGeometry(LineString.fromLngLats(points.map { it.point() })).apply {
                 addStringProperty("kind", kind)
             }
-        val features = listOf(
-            feature(current.points, "route"),
-            feature(listOf(current.origin, current.points.first()), "access"),
-            feature(listOf(current.points.last(), current.destination), "access"),
-        )
+        val features =
+            listOf(
+                feature(current.points, "route"),
+                feature(listOf(current.origin, current.points.first()), "access"),
+                feature(listOf(current.points.last(), current.destination), "access"),
+            )
         style.addSource(GeoJsonSource(SOURCE, FeatureCollection.fromFeatures(features)))
+
         fun addLayer(layer: LineLayer) {
             if (style.getLayer(SchoolMapController.CLUSTER_LAYER) != null) {
                 style.addLayerBelow(layer, SchoolMapController.CLUSTER_LAYER)
@@ -51,15 +61,21 @@ internal class SchoolRouteOverlay {
                 style.addLayer(layer)
             }
         }
-        addLayer(LineLayer(ROUTE_OUTLINE_LAYER, SOURCE)
-            .withFilter(Expression.eq(Expression.get("kind"), Expression.literal("route")))
-            .withProperties(lineColor("#FFFFFF"), lineWidth(8f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
-        addLayer(LineLayer(ROUTE_LAYER, SOURCE)
-            .withFilter(Expression.eq(Expression.get("kind"), Expression.literal("route")))
-            .withProperties(lineColor("#1766D1"), lineWidth(5f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)))
-        addLayer(LineLayer(ACCESS_LAYER, SOURCE)
-            .withFilter(Expression.eq(Expression.get("kind"), Expression.literal("access")))
-            .withProperties(lineColor("#1766D1"), lineWidth(4f), lineDasharray(arrayOf(1f, 2f))))
+        addLayer(
+            LineLayer(ROUTE_OUTLINE_LAYER, SOURCE)
+                .withFilter(Expression.eq(Expression.get("kind"), Expression.literal("route")))
+                .withProperties(lineColor("#FFFFFF"), lineWidth(8f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)),
+        )
+        addLayer(
+            LineLayer(ROUTE_LAYER, SOURCE)
+                .withFilter(Expression.eq(Expression.get("kind"), Expression.literal("route")))
+                .withProperties(lineColor("#1766D1"), lineWidth(5f), lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND)),
+        )
+        addLayer(
+            LineLayer(ACCESS_LAYER, SOURCE)
+                .withFilter(Expression.eq(Expression.get("kind"), Expression.literal("access")))
+                .withProperties(lineColor("#1766D1"), lineWidth(4f), lineDasharray(arrayOf(1f, 2f))),
+        )
     }
 
     private companion object {

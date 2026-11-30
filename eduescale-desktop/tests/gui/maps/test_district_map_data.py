@@ -88,7 +88,6 @@ def test_hierarchy_map_covers_all_departments_and_provinces():
 def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():
     map_page = (MAPLIBRE_ASSETS_PATH / "map.html").read_text(encoding="utf-8")
     scripts = (
-        "map-state.js",
         "map-styles.js",
         "map-boundaries.js",
         "map-layers.js",
@@ -139,7 +138,7 @@ def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():
     assert '"parroquial"' in map_script
     assert '"text-halo-color": "#FFFFFF"' in map_script
     assert 'properties.mapLabel = level === "district"' in map_script
-    assert "window.setMapView" in map_script
+    assert "setMapView: boundaryController.setMapView" in map_script
     for asset in ("maplibre-gl.js", "maplibre-gl.css", "LICENSE.txt"):
         relative_path = f"3rdparty/{asset}"
         assert (

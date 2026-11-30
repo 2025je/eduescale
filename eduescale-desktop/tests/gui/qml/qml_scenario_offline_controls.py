@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import (
+    QMetaObject,
     QPointF,
     QUrl,
 )
@@ -67,6 +68,19 @@ def run():
     assert offline_database_controls.property("visible")
     assert child("selectOfflineDatabaseButton").property("visible")
     assert child("updateOfflineDatabaseButton").property("visible")
+    child("selectOfflineDatabaseButton").click()
+    application.processEvents()
+    open_dialog = child("offlineDatabaseOpenDialog")
+    assert open_dialog.property("visible")
+    assert QMetaObject.invokeMethod(open_dialog, "close")
+    application.processEvents()
+    assert not view_model.offlineDatabaseAvailable
+    child("updateOfflineDatabaseButton").click()
+    application.processEvents()
+    save_dialog = child("offlineDatabaseSaveDialog")
+    assert save_dialog.property("visible")
+    assert QMetaObject.invokeMethod(save_dialog, "close")
+    application.processEvents()
     for width, height in ((560, 600), (1280, 720), (1920, 1080)):
         window.resize(width, height)
         application.processEvents()

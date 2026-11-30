@@ -207,6 +207,16 @@ def run():
     select_map_codes(district_webview, district_map, ("15", "13"))
     assert qml_value(window, "selectedDepartmentCodes") == ["15", "13"]
     assert qml_value(district_map, "selectedCodes") == ["15", "13"]
+    assert QMetaObject.invokeMethod(
+        window,
+        "updateMapSelection",
+        Q_ARG("QVariant", "province"),
+        Q_ARG("QVariant", ["1501"]),
+    )
+    assert qml_value(window, "selectedDepartmentCodes") == ["15", "13"]
+    assert window.property("filterNotice") == (
+        "La selección del mapa no coincide con el nivel actual."
+    )
     assert map_advance_button.property("enabled")
     map_advance_button.click()
     application.processEvents()

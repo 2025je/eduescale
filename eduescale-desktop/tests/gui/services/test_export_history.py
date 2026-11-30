@@ -3,7 +3,10 @@ import json
 import pytest
 from PySide6.QtCore import QCoreApplication, QSettings
 
-from eduescale.gui.services.export_history import QSettingsExportHistoryStore
+from eduescale.gui.services.export_history import (
+    ExportHistory,
+    QSettingsExportHistoryStore,
+)
 
 
 @pytest.fixture
@@ -32,6 +35,19 @@ def test_export_history_store_round_trips_entries(settings):
     assert store.load() == ([], None)
     assert store.save(entries)
     assert store.load() == (entries, None)
+
+
+def test_export_history_retains_entry_and_warns_when_save_fails(mocker):
+    store = mocker.Mock()
+    store.load.return_value = ([], "invalid_json")
+    store.save.return_value = False
+    history = ExportHistory(store)
+
+    assert history.warning == "El historial guardado está dañado."
+    assert not history.record("excel", "schools.xlsx", "Fallida", "Lima")
+    assert history.warning == "No se pudo guardar el historial."
+    assert history.entries[0]["filters"] == "Lima"
+    store.save.assert_called_once_with(history.entries)
 
 
 @pytest.mark.parametrize(

@@ -8,18 +8,18 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.charset.StandardCharsets
 import java.security.GeneralSecurityException
+import java.util.zip.InflaterInputStream
 import javax.crypto.Cipher
 import javax.crypto.CipherInputStream
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
-import java.util.zip.InflaterInputStream
 
-class EduEscalePasswordRequiredException :
-    IllegalArgumentException("Este archivo está protegido y requiere una contraseña.")
+class EduEscalePasswordRequiredException : IllegalArgumentException("Este archivo está protegido y requiere una contraseña.")
 
-class EduEscaleInvalidPasswordException(cause: Throwable? = null) :
-    IllegalArgumentException("La contraseña es incorrecta o el archivo está dañado.", cause)
+class EduEscaleInvalidPasswordException(
+    cause: Throwable? = null,
+) : IllegalArgumentException("La contraseña es incorrecta o el archivo está dañado.", cause)
 
 object EduEscaleEncryption {
     private val MAGIC = "EDUSCENC".toByteArray(StandardCharsets.US_ASCII)
@@ -32,7 +32,10 @@ object EduEscaleEncryption {
     private const val HEADER_SIZE = 8 + 1 + 4 + SALT_SIZE + NONCE_SIZE
 
     @Throws(IOException::class, IllegalArgumentException::class)
-    fun openDecoded(source: InputStream, password: String? = null): InputStream {
+    fun openDecoded(
+        source: InputStream,
+        password: String? = null,
+    ): InputStream {
         val input = BufferedInputStream(source)
         input.mark(HEADER_SIZE)
         val magic = ByteArray(MAGIC.size)
@@ -80,7 +83,11 @@ object EduEscaleEncryption {
         }
     }
 
-    private fun deriveKey(password: String, salt: ByteArray, iterations: Int): ByteArray {
+    private fun deriveKey(
+        password: String,
+        salt: ByteArray,
+        iterations: Int,
+    ): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(
             SecretKeySpec(
@@ -88,11 +95,13 @@ object EduEscaleEncryption {
                 "HmacSHA256",
             ),
         )
-        val blockInput = ByteBuffer.allocate(salt.size + 4)
-            .order(ByteOrder.BIG_ENDIAN)
-            .put(salt)
-            .putInt(1)
-            .array()
+        val blockInput =
+            ByteBuffer
+                .allocate(salt.size + 4)
+                .order(ByteOrder.BIG_ENDIAN)
+                .put(salt)
+                .putInt(1)
+                .array()
         var u = mac.doFinal(blockInput)
         val result = u.copyOf()
         var iteration = 1
@@ -108,7 +117,10 @@ object EduEscaleEncryption {
         return result
     }
 
-    private fun readFully(input: InputStream, target: ByteArray) {
+    private fun readFully(
+        input: InputStream,
+        target: ByteArray,
+    ) {
         var offset = 0
         while (offset < target.size) {
             val count = input.read(target, offset, target.size - offset)
@@ -127,21 +139,27 @@ object EduEscaleEncryption {
         private var closed = false
 
         override fun read(): Int {
-            val value = try {
-                super.read()
-            } catch (error: IOException) {
-                throw translateAuthenticationError(error)
-            }
+            val value =
+                try {
+                    super.read()
+                } catch (error: IOException) {
+                    throw translateAuthenticationError(error)
+                }
             if (value < 0) verifyAuthentication()
             return value
         }
 
-        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
-            val count = try {
-                super.read(buffer, offset, length)
-            } catch (error: IOException) {
-                throw translateAuthenticationError(error)
-            }
+        override fun read(
+            buffer: ByteArray,
+            offset: Int,
+            length: Int,
+        ): Int {
+            val count =
+                try {
+                    super.read(buffer, offset, length)
+                } catch (error: IOException) {
+                    throw translateAuthenticationError(error)
+                }
             if (count < 0) verifyAuthentication()
             return count
         }
@@ -174,7 +192,6 @@ object EduEscaleEncryption {
             }
         }
 
-        private fun translateAuthenticationError(error: IOException): RuntimeException =
-            EduEscaleInvalidPasswordException(error)
+        private fun translateAuthenticationError(error: IOException): RuntimeException = EduEscaleInvalidPasswordException(error)
     }
 }

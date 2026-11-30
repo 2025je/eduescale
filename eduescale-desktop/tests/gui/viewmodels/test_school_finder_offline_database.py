@@ -5,11 +5,60 @@ import time
 from contextlib import closing
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QUrl
+from PySide6.QtCore import QCoreApplication, QObject, QUrl, Signal
 
 from eduescale.domain.schools import SchoolFilters
 from eduescale.gui.application import create_view_model
 from eduescale.gui.services.progress import ProgressMetrics
+from eduescale.gui.viewmodels.offline_map import OfflineMapViewModel
+
+
+def test_offline_map_viewmodel_coordinates_refresh_details_and_errors(tmp_path):
+    class Runner(QObject):
+        schoolsReceived = Signal(list)
+        detailsReceived = Signal(list)
+        failed = Signal(str)
+        finished = Signal()
+
+        def __init__(self):
+            super().__init__()
+            self.starts = []
+            self.cancellations = 0
+
+        def start(self, path):
+            self.starts.append(path)
+
+        def cancel(self):
+            self.cancellations += 1
+
+        def shutdown(self):
+            pass
+
+    runner = Runner()
+    model = OfflineMapViewModel(runner)
+    resets = []
+    changes = []
+    errors = []
+    model.locationsCleared.connect(lambda: resets.append(True))
+    model.detailsChanged.connect(changes.append)
+    model.errorRaised.connect(lambda title, details: errors.append((title, details)))
+    path = tmp_path / "schools.sqlite3"
+    path.touch()
+
+    model.set_visible(True, "offline", path)
+    model.set_visible(True, "offline", path)
+    assert runner.starts == [path]
+    assert runner.cancellations == 1
+    runner.detailsReceived.emit([{"schoolId": "1", "nombre": "Colegio"}])
+    assert changes == [["1"]]
+    details = model.details("1")
+    details["nombre"] = "Modificado"
+    assert model.details("1")["nombre"] == "Colegio"
+
+    runner.failed.emit("fallo")
+    assert len(resets) == 2
+    assert model.details("1") == {}
+    assert errors == [("No se pudieron mostrar colegios de la base offline", "fallo")]
 
 
 def test_default_offline_database_uses_application_data_directory(
@@ -204,6 +253,32 @@ def test_updates_offline_database_and_records_download_statistics(
     assert "1 página" in view_model.statusText
     assert "1 colegio" in view_model.offlineDatabaseStats
     assert "2 resultados" in view_model.offlineDatabaseStats
+    original_stats = view_model.offlineDatabaseStats
+    view_model.setDataSource("online")
+    view_model.setDataSource("offline")
+    assert view_model.offlineDatabaseStats == original_stats
+
+
+def test_switching_to_offline_reports_metadata_errors_and_missing_files(
+    view_model_components, tmp_path, mocker
+):
+    view_model, _, errors = view_model_components
+    path = tmp_path / "offline.sqlite3"
+    path.touch()
+    view_model._offline_database_path = path
+    mocker.patch.object(
+        view_model._offline_database_use_cases,
+        "read_metadata",
+        side_effect=ValueError("Base dañada"),
+    )
+    view_model.setDataSource("offline")
+    assert errors[-1] == ("No se pudieron leer las estadísticas", "Base dañada")
+    assert "No se pudieron leer" in view_model.offlineDatabaseStats
+
+    view_model.setDataSource("online")
+    path.unlink()
+    view_model.setDataSource("offline")
+    assert view_model.offlineDatabaseStats == "Sin base local disponible."
 
 
 def test_cancelled_offline_database_update_preserves_existing_file(
@@ -220,7 +295,7 @@ def test_cancelled_offline_database_update_preserves_existing_file(
     scrape_runner.cancelled.emit()
 
     assert database_path.read_bytes() == b"existing database"
-    assert view_model._database_update_target is None
+    assert view_model._operations._database_update_target is None
     assert "base anterior se conservó" in view_model.statusText
 
 
@@ -248,8 +323,26 @@ def test_invalid_offline_update_does_not_replace_existing_database(
 
     assert database_path.read_bytes() == b"existing database"
     assert not view_model.scrapeRunning
-    assert view_model._database_update_target is None
+    assert view_model._operations._database_update_target is None
     assert "No se pudo actualizar la base offline" in view_model.statusText
+
+
+def test_database_update_blocks_overlapping_operations_and_reports_failure(
+    view_model_components, tmp_path
+):
+    view_model, scrape_runner, errors = view_model_components
+    database_url = QUrl.fromLocalFile(str(tmp_path / "offline.sqlite3")).toString()
+    assert view_model.updateOfflineDatabase(database_url)
+    assert view_model.scrapeRunning
+    assert not view_model.updateOfflineDatabase(database_url)
+    assert errors[-1][0] == "Operación en curso"
+
+    scrape_runner.failed.emit("Error de descarga", "Sin conexión")
+
+    assert not view_model.scrapeRunning
+    assert not view_model.progressVisible
+    assert "base anterior se conservó" in view_model.statusText
+    assert errors[-1] == ("Error de descarga", "Sin conexión")
 
 
 def test_offline_search_keeps_database_update_statistics(
@@ -260,7 +353,9 @@ def test_offline_search_keeps_database_update_statistics(
         "1 colegio único de 2 resultados · 1 página verificada · actualizada ayer"
     )
 
-    view_model._search_completed(str(tmp_path / "filtered.sqlite3"), 2, 1, 0, True)
+    view_model._operations._search_completed(
+        str(tmp_path / "filtered.sqlite3"), 2, 1, 0, True
+    )
 
     assert "1 de 2 colegios coinciden" in view_model.statusText
     assert view_model.offlineDatabaseStats == (

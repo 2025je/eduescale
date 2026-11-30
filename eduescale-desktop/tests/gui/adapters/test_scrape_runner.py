@@ -427,7 +427,7 @@ def test_database_update_requires_working_checkpoint_gateway(
             tmp_path / "offline.sqlite3", [SchoolFilters()], purpose="database_update"
         )
         assert failures[0][0] == "No se pudo preparar la descarga de la base"
-        assert (gateway_error or "servicio de reanudación") in failures[0][1]
+        assert (gateway_error or "servicio de seguimiento") in failures[0][1]
         assert process.program is None
         assert runner._staging_directory is None
         assert not list(tmp_path.glob(".eduescale-*"))

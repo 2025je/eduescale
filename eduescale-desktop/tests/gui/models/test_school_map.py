@@ -1,4 +1,4 @@
-from eduescale.gui.models.school_map import SchoolMapAccumulator
+from eduescale.gui.models.school_map import SchoolMapAccumulator, SchoolMapState
 
 
 def _record(**overrides):
@@ -61,6 +61,19 @@ def test_groups_school_records_and_waits_for_valid_coordinates():
             "secciones": 3,
         },
     ]
+
+
+def test_map_state_updates_details_without_emitting_duplicate_points():
+    state = SchoolMapState()
+    record = _record(longitud=-77.2, latitud=-12.1)
+    points = state.add_batch([record])
+    school_id = str(points[0]["schoolId"])
+
+    assert state.add_batch([{**record, "nivel": "secundaria"}]) == []
+    assert state.details(school_id)["niveles"] == ["primaria", "secundaria"]
+    state.clear()
+    assert state.details(school_id) is None
+    assert state.add_batch([record])[0]["schoolId"] == school_id
 
 
 def test_invalid_coordinates_do_not_create_map_locations():

@@ -24,23 +24,23 @@ import androidx.compose.material.icons.automirrored.filled.EventNote
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoNotDisturb
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.HistoryEdu
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Report
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TurnRight
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.DoNotDisturb
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.EventAvailable
-import androidx.compose.material.icons.filled.HistoryEdu
-import androidx.compose.material.icons.filled.Report
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -57,7 +57,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,16 +75,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import pe.eduescale.mobile.activity.SchoolComment
-import pe.eduescale.mobile.data.SchoolCoordinates
-import pe.eduescale.mobile.data.SchoolRecord
-import pe.eduescale.mobile.data.distanceInMeters
 import pe.eduescale.mobile.activity.SchoolReminder
 import pe.eduescale.mobile.activity.SchoolVisit
 import pe.eduescale.mobile.activity.VisitStatus
+import pe.eduescale.mobile.data.SchoolCoordinates
+import pe.eduescale.mobile.data.SchoolRecord
 import pe.eduescale.mobile.data.SchoolScheduleRow
-import pe.eduescale.mobile.routing.RoadRoutingState
+import pe.eduescale.mobile.data.distanceInMeters
 import pe.eduescale.mobile.reminders.ReminderDateTimePicker
 import pe.eduescale.mobile.reminders.ReminderPrompt
+import pe.eduescale.mobile.routing.RoadRoutingState
 import pe.eduescale.mobile.ui.history.formatActivityDate
 import pe.eduescale.mobile.ui.history.isReminderPending
 import pe.eduescale.mobile.ui.history.reminderStatusLabel
@@ -118,11 +118,12 @@ internal fun SchoolDetailsSheet(
     onReportPermissionDenied: (String, String, String) -> Unit = { _, _, _ -> },
 ) {
     if (school == null) return
-    val matchingRoute = roadState.routeSchoolId == school.id &&
-        roadState.routeDestination == school.coordinates
+    val matchingRoute =
+        roadState.routeSchoolId == school.id &&
+            roadState.routeDestination == school.coordinates
     val route = roadState.route.takeIf { matchingRoute && roadState.available }
     val straightLineDistance = userLocation?.let { distanceInMeters(school, it) }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
     val scope = rememberCoroutineScope()
     var commentText by rememberSaveable(school.id) { mutableStateOf("") }
     var commentQuery by rememberSaveable(school.id) { mutableStateOf(commentSearchQuery) }
@@ -153,15 +154,15 @@ internal fun SchoolDetailsSheet(
         dragHandle = null,
     ) {
         Column(
-            modifier = Modifier
-                .onGloballyPositioned { coordinates ->
-                    sheetTopOnScreen = coordinates.positionOnScreen().y
-                }
-                .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+            modifier =
+                Modifier
+                    .onGloballyPositioned { coordinates ->
+                        sheetTopOnScreen = coordinates.positionOnScreen().y
+                    }.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -190,19 +191,21 @@ internal fun SchoolDetailsSheet(
                                 }
                                 userLocation == null ->
                                     "Activa la ubicación para calcular la distancia"
-                                !roadState.available -> straightLineDistance?.let {
-                                    "${formatDistanceKm(it)} en línea recta (no por carretera)"
-                                } ?: "Distancia no disponible"
+                                !roadState.available ->
+                                    straightLineDistance?.let {
+                                        "${formatDistanceKm(it)} en línea recta (no por carretera)"
+                                    } ?: "Distancia no disponible"
                                 !matchingRoute || roadState.routeCalculating -> "Calculando ruta…"
                                 roadState.routeError != null -> roadState.routeError
                                 else -> "Ruta no disponible"
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (school.hasCoordinates && (userLocation != null || route != null)) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color =
+                                if (school.hasCoordinates && (userLocation != null || route != null)) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                         )
                         if (route != null) {
                             Text(
@@ -221,8 +224,8 @@ internal fun SchoolDetailsSheet(
                             } else {
                                 sheetState.expand()
                             }
-                            }
-                        },
+                        }
+                    },
                 ) {
                     Icon(
                         if (sheetState.currentValue == SheetValue.Expanded) {
@@ -544,7 +547,7 @@ internal fun SchoolDetailsSheet(
                 visitObservations = observations
                 showVisitScheduleDialog = false
             },
-            onDismiss = { showVisitScheduleDialog = false }
+            onDismiss = { showVisitScheduleDialog = false },
         )
     }
 
@@ -556,7 +559,7 @@ internal fun SchoolDetailsSheet(
                 visitObservations = observations
                 showMarkVisitedDialog = false
             },
-            onDismiss = { showMarkVisitedDialog = false }
+            onDismiss = { showMarkVisitedDialog = false },
         )
     }
 
@@ -568,7 +571,7 @@ internal fun SchoolDetailsSheet(
                 permissionDenialReason = reason
                 showPermissionDenialDialog = false
             },
-            onDismiss = { showPermissionDenialDialog = false }
+            onDismiss = { showPermissionDenialDialog = false },
         )
     }
 }
@@ -591,12 +594,12 @@ private fun VisitStatusSection(
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
-                        )
-                        .padding(12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
+                            ).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -621,9 +624,10 @@ private fun VisitStatusSection(
                                     Icons.Default.DateRange,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .padding(end = 4.dp),
+                                    modifier =
+                                        Modifier
+                                            .size(14.dp)
+                                            .padding(end = 4.dp),
                                 )
                                 Text(
                                     formatActivityDate(lastVisit.visitDate ?: System.currentTimeMillis()),
@@ -642,9 +646,10 @@ private fun VisitStatusSection(
                                 Icons.AutoMirrored.Filled.NoteAdd,
                                 contentDescription = "Observaciones",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .padding(end = 6.dp),
+                                modifier =
+                                    Modifier
+                                        .size(16.dp)
+                                        .padding(end = 6.dp),
                             )
                             Text(
                                 "Observaciones: $it",
@@ -675,12 +680,12 @@ private fun VisitStatusSection(
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f),
-                        )
-                        .padding(12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.3f),
+                            ).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -705,9 +710,10 @@ private fun VisitStatusSection(
                                     Icons.Default.EventAvailable,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .padding(end = 4.dp),
+                                    modifier =
+                                        Modifier
+                                            .size(14.dp)
+                                            .padding(end = 4.dp),
                                 )
                                 Text(
                                     formatActivityDate(lastVisit.scheduledDate ?: System.currentTimeMillis()),
@@ -756,12 +762,12 @@ private fun VisitStatusSection(
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
-                        )
-                        .padding(12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
+                            ).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -787,9 +793,10 @@ private fun VisitStatusSection(
                                         Icons.Default.Report,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier
-                                            .size(14.dp)
-                                            .padding(end = 4.dp),
+                                        modifier =
+                                            Modifier
+                                                .size(14.dp)
+                                                .padding(end = 4.dp),
                                     )
                                     Text(
                                         "Razón: $it",
@@ -822,12 +829,12 @@ private fun VisitStatusSection(
                 shape = RoundedCornerShape(12.dp),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        )
-                        .padding(12.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            ).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(
@@ -885,28 +892,33 @@ private fun VisitStatusSection(
 @Composable
 internal fun ManagementBadge(gestion: String?) {
     val colorScheme = MaterialTheme.colorScheme
-    val badge = when (gestion) {
-        "publica" -> Triple(
-            "Gestión pública",
-            colorScheme.primaryContainer,
-            colorScheme.onPrimaryContainer,
-        )
-        "privada" -> Triple(
-            "Gestión privada",
-            colorScheme.secondaryContainer,
-            colorScheme.onSecondaryContainer,
-        )
-        null, "" -> Triple(
-            "Gestión desconocida",
-            colorScheme.surfaceVariant,
-            colorScheme.onSurfaceVariant,
-        )
-        else -> Triple(
-            gestion,
-            colorScheme.surfaceVariant,
-            colorScheme.onSurfaceVariant,
-        )
-    }
+    val badge =
+        when (gestion) {
+            "publica" ->
+                Triple(
+                    "Gestión pública",
+                    colorScheme.primaryContainer,
+                    colorScheme.onPrimaryContainer,
+                )
+            "privada" ->
+                Triple(
+                    "Gestión privada",
+                    colorScheme.secondaryContainer,
+                    colorScheme.onSecondaryContainer,
+                )
+            null, "" ->
+                Triple(
+                    "Gestión desconocida",
+                    colorScheme.surfaceVariant,
+                    colorScheme.onSurfaceVariant,
+                )
+            else ->
+                Triple(
+                    gestion,
+                    colorScheme.surfaceVariant,
+                    colorScheme.onSurfaceVariant,
+                )
+        }
     Surface(shape = RoundedCornerShape(50), color = badge.second) {
         Text(
             badge.first,
@@ -918,12 +930,17 @@ internal fun ManagementBadge(gestion: String?) {
 }
 
 @Composable
-internal fun StatisticCard(label: String, value: String, modifier: Modifier = Modifier) {
+internal fun StatisticCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
     Card(modifier = modifier, shape = RoundedCornerShape(14.dp)) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -936,13 +953,13 @@ internal fun StatisticCard(label: String, value: String, modifier: Modifier = Mo
 private fun SchoolOfferTable(rows: List<SchoolScheduleRow>) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    MaterialTheme.colorScheme.surfaceVariant,
-                    RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
-                )
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        MaterialTheme.colorScheme.surfaceVariant,
+                        RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                    ).padding(horizontal = 10.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             SchoolOfferCell("Nivel", Modifier.weight(1.2f), header = true)
@@ -952,9 +969,10 @@ private fun SchoolOfferTable(rows: List<SchoolScheduleRow>) {
         }
         rows.forEachIndexed { index, row ->
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SchoolOfferCell(
@@ -971,22 +989,30 @@ private fun SchoolOfferTable(rows: List<SchoolScheduleRow>) {
 }
 
 @Composable
-private fun SchoolOfferCell(value: String, modifier: Modifier, header: Boolean = false) {
+private fun SchoolOfferCell(
+    value: String,
+    modifier: Modifier,
+    header: Boolean = false,
+) {
     Text(
         text = value,
         modifier = modifier.padding(end = 4.dp),
         style = if (header) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
         fontWeight = if (header) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (header) {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
+        color =
+            if (header) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
     )
 }
 
 @Composable
-internal fun DetailRow(label: String, value: String?) {
+internal fun DetailRow(
+    label: String,
+    value: String?,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1006,7 +1032,10 @@ internal fun DetailRow(label: String, value: String?) {
 }
 
 @Composable
-internal fun StatisticLine(label: String, value: String) {
+internal fun StatisticLine(
+    label: String,
+    value: String,
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1016,20 +1045,22 @@ internal fun StatisticLine(label: String, value: String) {
     }
 }
 
-internal fun managementLabel(value: String): String = when (value) {
-    "publica" -> "Pública"
-    "publica_directa" -> "Pública de gestión directa"
-    "publica_convenio" -> "Pública de gestión privada"
-    "privada" -> "Privada"
-    else -> value.replaceFirstChar(Char::uppercase)
-}
+internal fun managementLabel(value: String): String =
+    when (value) {
+        "publica" -> "Pública"
+        "publica_directa" -> "Pública de gestión directa"
+        "publica_convenio" -> "Pública de gestión privada"
+        "privada" -> "Privada"
+        else -> value.replaceFirstChar(Char::uppercase)
+    }
 
-internal fun schoolLevelLabel(value: String): String = when (value.lowercase()) {
-    "cetpro" -> "CETPRO"
-    "basica_alternativa" -> "Básica Alternativa"
-    "educacion_especial" -> "Educación Especial"
-    "superior_pedagogica" -> "Superior Pedagógica"
-    "superior_artistica" -> "Superior Artística"
-    "superior_tecnologica" -> "Superior Tecnológica"
-    else -> value.replaceFirstChar(Char::uppercase)
-}
+internal fun schoolLevelLabel(value: String): String =
+    when (value.lowercase()) {
+        "cetpro" -> "CETPRO"
+        "basica_alternativa" -> "Básica Alternativa"
+        "educacion_especial" -> "Educación Especial"
+        "superior_pedagogica" -> "Superior Pedagógica"
+        "superior_artistica" -> "Superior Artística"
+        "superior_tecnologica" -> "Superior Tecnológica"
+        else -> value.replaceFirstChar(Char::uppercase)
+    }

@@ -36,7 +36,10 @@ class ReminderHistoryTest {
         }
     }
 
-    private fun reminder(status: String?, scheduledAtMillis: Long) = SchoolReminder(
+    private fun reminder(
+        status: String?,
+        scheduledAtMillis: Long,
+    ) = SchoolReminder(
         id = "reminder",
         schoolKey = "school",
         schoolName = "Colegio",

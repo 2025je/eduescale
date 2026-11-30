@@ -32,14 +32,15 @@ object OfflineTileEstimator {
             north,
             minZoom,
             minOf(maxZoom, VECTOR_SOURCE_MAX_ZOOM),
-        ) + countTiles(
-            west,
-            south,
-            east,
-            north,
-            minZoom,
-            minOf(maxZoom, SHADED_RELIEF_SOURCE_MAX_ZOOM),
-        )
+        ) +
+            countTiles(
+                west,
+                south,
+                east,
+                north,
+                minZoom,
+                minOf(maxZoom, SHADED_RELIEF_SOURCE_MAX_ZOOM),
+            )
     }
 
     private fun countTiles(
@@ -59,26 +60,36 @@ object OfflineTileEstimator {
             val eastX = tileX(east, tileCount)
             val northY = tileY(north, tileCount)
             val southY = tileY(south, tileCount)
-            val horizontalCount = if (eastX >= westX) {
-                eastX - westX + 1
-            } else {
-                tileCount - westX + eastX + 1
-            }
+            val horizontalCount =
+                if (eastX >= westX) {
+                    eastX - westX + 1
+                } else {
+                    tileCount - westX + eastX + 1
+                }
             val verticalCount = southY - northY + 1
             horizontalCount * verticalCount
         }
     }
 
-    private fun tileX(longitude: Double, tileCount: Long): Long =
+    private fun tileX(
+        longitude: Double,
+        tileCount: Long,
+    ): Long =
         floor(((longitude + 180.0) / 360.0) * tileCount)
             .toLong()
             .coerceIn(0, tileCount - 1)
 
-    private fun tileY(latitude: Double, tileCount: Long): Long {
-        val radians = Math.toRadians(latitude.coerceIn(
-            -MAX_MERCATOR_LATITUDE,
-            MAX_MERCATOR_LATITUDE,
-        ))
+    private fun tileY(
+        latitude: Double,
+        tileCount: Long,
+    ): Long {
+        val radians =
+            Math.toRadians(
+                latitude.coerceIn(
+                    -MAX_MERCATOR_LATITUDE,
+                    MAX_MERCATOR_LATITUDE,
+                ),
+            )
         val mercatorY = (1.0 - ln(tan(radians) + 1.0 / cos(radians)) / PI) / 2.0
         return floor(mercatorY * tileCount)
             .toLong()

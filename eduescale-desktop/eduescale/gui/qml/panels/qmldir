@@ -1,2 +1,3 @@
 module EduEscale.Gui.Panels
+DataSourcePanel 1.0 DataSourcePanel.qml
 SavedSearchesPanel 1.0 SavedSearchesPanel.qml

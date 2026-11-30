@@ -166,7 +166,7 @@ class ScrapeRunner(QObject):
             if self._checkpoint_gateway is None:
                 self._fail(
                     "No se pudo preparar la descarga de la base",
-                    "No está configurado el servicio de reanudación.",
+                    "No está configurado el servicio de seguimiento de la descarga.",
                 )
                 return
             try:
@@ -425,7 +425,7 @@ class ScrapeRunner(QObject):
         if checkpoint_directory is None:
             return None
         if self._checkpoint_gateway is None:
-            return "No está configurado el servicio de reanudación."
+            return "No está configurado el servicio de seguimiento de la descarga."
         error = self._checkpoint_gateway.complete(checkpoint_directory)
         if error:
             LOGGER.warning(

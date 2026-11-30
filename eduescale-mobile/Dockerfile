@@ -25,7 +25,7 @@ RUN mkdir -p "${ANDROID_SDK_ROOT}/cmdline-tools" \
 
 RUN yes | sdkmanager --sdk_root="${ANDROID_SDK_ROOT}" --licenses
 
-RUN android --sdk="${ANDROID_SDK_ROOT}" sdk install platforms/android-36 build-tools/36.0.0
+RUN android --sdk="${ANDROID_SDK_ROOT}" sdk install platforms/android-37.0 build-tools/36.0.0
 
 WORKDIR /workspace
 ARG SOURCE_ROOT=eduescale-mobile
@@ -48,6 +48,10 @@ RUN --mount=type=cache,target=/root/.gradle \
             "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8" "$@"; \
     } \
     && gradle_build \
+        :app:ktlintCheck \
+        :app:detekt \
+        :app:lintCompleteDebug \
+        :app:lintLiteDebug \
         :app:testCompleteDebugUnitTest \
         :app:testLiteDebugUnitTest \
         :app:assembleCompleteDebug \

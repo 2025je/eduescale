@@ -11,7 +11,6 @@ from xml.etree import ElementTree
 import scrapy
 from pydantic import TypeAdapter
 from scrapy.exceptions import CloseSpider
-from scrapy.http import Response
 
 from eduescale.domain.schools import SchoolFilters
 from eduescale.infrastructure.escale.client import (
@@ -107,6 +106,8 @@ class SchoolsSpider(scrapy.Spider):
             if checkpoint_dir and checkpoint_fingerprint
             else None
         )
+        if self._checkpoint is not None:
+            self._checkpoint.discard_pages()
         self._seen_store: sqlite3.Connection | None = None
         self._seen_store_path: Path | None = None
 
@@ -187,23 +188,7 @@ class SchoolsSpider(scrapy.Spider):
                         "handle_httpstatus_all": True,
                     },
                 )
-                cached_body = (
-                    self._checkpoint.load_page(filter_index, offset)
-                    if self._checkpoint is not None
-                    else None
-                )
-                if cached_body is None:
-                    yield request
-                    continue
-                request.meta["from_checkpoint"] = True
-                self.resumed_pages += 1
-                cached_response = Response(
-                    page_url,
-                    status=200,
-                    body=cached_body,
-                    request=request,
-                )
-                yield from self.parse_page(cached_response)
+                yield request
 
     def page_request_failed(self, failure):
         self.pages_retried += int(failure.request.meta.get("retry_times", 0))
@@ -238,7 +223,6 @@ class SchoolsSpider(scrapy.Spider):
         try:
             source_item_count, records = parse_institutions_page(response.body)
         except (ElementTree.ParseError, ValueError) as error:
-            self._remove_invalid_cached_page(response)
             retry = self._retry_or_fail_page(response, f"XML no válido: {error}")
             if retry is not None:
                 yield retry
@@ -249,7 +233,6 @@ class SchoolsSpider(scrapy.Spider):
             response.meta["filter_total"] - offset,
         )
         if source_item_count != expected_page_size:
-            self._remove_invalid_cached_page(response)
             retry = self._retry_or_fail_page(
                 response,
                 f"ESCALE entregó {source_item_count} registros; "
@@ -259,10 +242,6 @@ class SchoolsSpider(scrapy.Spider):
                 yield retry
             return
 
-        if self._checkpoint is not None and not response.meta.get(
-            "from_checkpoint", False
-        ):
-            self._checkpoint.save_page(filter_index, offset, response.body)
         self.pages_received += 1
         self.items_received += source_item_count
         map_records = []
@@ -354,16 +333,8 @@ class SchoolsSpider(scrapy.Spider):
             len(self.failed_pages),
         )
 
-    def _remove_invalid_cached_page(self, response: Response) -> None:
-        if self._checkpoint is not None and response.meta.get("from_checkpoint", False):
-            self._checkpoint.remove_page(
-                response.meta["filter_index"],
-                response.meta["offset"],
-            )
-
     def _retry_or_fail_page(self, response, reason):
         request = response.request.copy()
-        request.meta.pop("from_checkpoint", None)
         retry_times = response.meta.get("validation_retry_times", 0)
         if retry_times < PAGE_VALIDATION_RETRIES:
             request.dont_filter = True

@@ -11,9 +11,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,11 +54,12 @@ internal fun SavedSearchesDialog(
                 message?.let {
                     Text(
                         it,
-                        color = if (messageIsError) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
+                        color =
+                            if (messageIsError) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
                     )
                 }
                 Row(
@@ -87,14 +88,14 @@ internal fun SavedSearchesDialog(
                     LazyColumn {
                         items(searches, key = SavedSearch::name) { search ->
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(
-                                        enabled = canApply,
-                                        role = Role.Button,
-                                        onClick = { onApply(search.toSchoolFilters()) },
-                                    )
-                                    .padding(start = 8.dp),
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable(
+                                            enabled = canApply,
+                                            role = Role.Button,
+                                            onClick = { onApply(search.toSchoolFilters()) },
+                                        ).padding(start = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(

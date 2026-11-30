@@ -24,7 +24,6 @@ from qml_smoke_common import (
     district_map,
     district_webview,
     download_button,
-    drag_origin_and_wait,
     eduescale_dialog,
     excel_dialog,
     export_runner,
@@ -55,6 +54,7 @@ from qml_smoke_common import (
     search_list_scrollbar,
     search_list_view,
     select_map_codes,
+    set_origin_and_wait,
     settings,
     view_model,
     view_model_errors,
@@ -384,7 +384,7 @@ def run():
         Q_ARG(
             str,
             "try {"
-            " if (schoolClustering || map.getSource('schools-live').workerOptions.geojsonVtOptions.cluster)"
+            " if (schoolLayer.clustering || map.getSource('schools-live').workerOptions.geojsonVtOptions.cluster)"
             "  bridge.reportMapError('La agrupación debe iniciar desactivada');"
             "} catch (error) { bridge.reportMapError('Error al comprobar agrupación: ' + error.message); }",
         ),
@@ -471,7 +471,9 @@ def run():
     )
     live_webview = child("liveSchoolsMapWebView")
     assert QMetaObject.invokeMethod(
-        live_webview, "runJavaScript", Q_ARG(str, "setTravelOrigin([-77.2, -12.1])")
+        live_webview,
+        "runJavaScript",
+        Q_ARG(str, "travelLayer.setOrigin([-77.2, -12.1])"),
     )
     QTest.qWait(250)
     live_controller = view_model._travel_times.results_controller
@@ -496,7 +498,7 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (!travelArea || !map.getLayer('travel-area-fill'))"
+            "if (!travelLayer.area || !map.getLayer('travel-area-fill'))"
             " bridge.reportMapError('Falta el área de alcance en resultados');"
             "map.getSource('schools-live').getData().then(data => {"
             " if (data.features.length !== 1201)"
@@ -547,7 +549,7 @@ def run():
                 "runJavaScript",
                 Q_ARG(
                     str,
-                    "if (!travelArea || !travelRoadArea || !travelRoadCircle"
+                    "if (!travelLayer.area || !travelLayer.roadArea || !travelLayer.roadCircle"
                     " || !map.getLayer('travel-area-fill')"
                     " || !map.getLayer('travel-road-area-fill')"
                     " || !map.getLayer('travel-road-circle-outline'))"
@@ -556,7 +558,7 @@ def run():
             )
             QTest.qWait(250)
             assert not live_schools_map.property("loadingError")
-            drag_origin_and_wait(
+            set_origin_and_wait(
                 live_webview, live_schools_map, live_controller, -77.1, -12.0
             )
             assert QMetaObject.invokeMethod(
@@ -565,9 +567,9 @@ def run():
                 Q_ARG(
                     str,
                     "(function() {"
-                    " const origin = travelOriginMarker.getLngLat();"
-                    " const circle = travelRoadCircle.geometry.coordinates[0];"
-                    " const road = travelRoadArea.features[0].geometry.coordinates[0];"
+                    " const origin = travelLayer.origin;"
+                    " const circle = travelLayer.roadCircle.geometry.coordinates[0];"
+                    " const road = travelLayer.roadArea.features[0].geometry.coordinates[0];"
                     " const distance = point => origin.distanceTo(maplibregl.LngLat.convert(point));"
                     " const circleDistances = circle.map(distance);"
                     " const radius = Math.max(...road.map(distance));"
@@ -581,13 +583,13 @@ def run():
             assert not live_schools_map.property("loadingError"), (
                 live_schools_map.property("loadingError")
             )
-            drag_origin_and_wait(
+            set_origin_and_wait(
                 live_webview, live_schools_map, live_controller, -77.2, -12.1
             )
             wait_for_web_check(
                 "new Promise(resolve => {"
                 " map.once('style.load', () => setTimeout(() => {"
-                "  if (!travelRoadCircle || !map.getLayer('travel-road-circle-outline')"
+                "  if (!travelLayer.roadCircle || !map.getLayer('travel-road-circle-outline')"
                 "  || !map.getSource('travel-road-circle'))"
                 "   bridge.reportMapError('Se perdió el círculo al cambiar el estilo');"
                 "  resolve();"
@@ -609,7 +611,7 @@ def run():
                 "runJavaScript",
                 Q_ARG(
                     str,
-                    "if (travelArea !== null || !travelRoadArea || !travelRoadCircle)"
+                    "if (travelLayer.area !== null || !travelLayer.roadArea || !travelLayer.roadCircle)"
                     " bridge.reportMapError('No se desactivó el área lineal');",
                 ),
             )
@@ -640,7 +642,7 @@ def run():
                 "runJavaScript",
                 Q_ARG(
                     str,
-                    "if (!travelArea || travelRoadArea !== null || travelRoadCircle !== null)"
+                    "if (!travelLayer.area || travelLayer.roadArea !== null || travelLayer.roadCircle !== null)"
                     " bridge.reportMapError('No se desactivó el área por carretera');",
                 ),
             )
@@ -654,7 +656,7 @@ def run():
                 "runJavaScript",
                 Q_ARG(
                     str,
-                    "if (travelArea !== null || travelRoadArea !== null || travelRoadCircle !== null)"
+                    "if (travelLayer.area !== null || travelLayer.roadArea !== null || travelLayer.roadCircle !== null)"
                     " bridge.reportMapError('No se desactivaron ambas áreas');",
                 ),
             )
@@ -683,7 +685,7 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (schoolClustering || map.queryRenderedFeatures({layers: ['school-clusters']}).length"
+            "if (schoolLayer.clustering || map.queryRenderedFeatures({layers: ['school-clusters']}).length"
             " || map.queryRenderedFeatures({layers: ['school-points']}).length < 1000)"
             " bridge.reportMapError('Los colegios deben aparecer desagrupados por defecto');",
         ),
@@ -698,8 +700,8 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (!schoolClustering || !map.queryRenderedFeatures({layers: ['school-clusters']})"
-            ".some(f => f.properties.point_count >= 1000) || !travelArea)"
+            "if (!schoolLayer.clustering || !map.queryRenderedFeatures({layers: ['school-clusters']})"
+            ".some(f => f.properties.point_count >= 1000) || !travelLayer.area)"
             " bridge.reportMapError('No se agruparon los colegios');"
             "map.getSource('schools-live').getData().then(data => {"
             " if (data.features.length !== 1201)"
@@ -724,7 +726,7 @@ def run():
         "   if (map.getLayoutProperty(id, 'visibility') !== 'none')"
         "    bridge.reportMapError('Una capa de colegios no está oculta: ' + id);"
         "  }"
-        "  if (!travelArea) bridge.reportMapError('Se perdió el área de alcance');"
+        "  if (!travelLayer.area) bridge.reportMapError('Se perdió el área de alcance');"
         "  const deadline = Date.now() + 10000;"
         "  while ((await map.getSource('schools-live').getData()).features.length !== 1201) {"
         "   if (Date.now() >= deadline) {"
@@ -747,7 +749,7 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (!schoolClustering || map.getLayoutProperty('school-clusters', 'visibility') !== 'visible')"
+            "if (!schoolLayer.clustering || map.getLayoutProperty('school-clusters', 'visibility') !== 'visible')"
             " bridge.reportMapError('No se restauraron los colegios agrupados');",
         ),
     )
@@ -761,7 +763,7 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (schoolClustering || map.queryRenderedFeatures({layers: ['school-clusters']}).length"
+            "if (schoolLayer.clustering || map.queryRenderedFeatures({layers: ['school-clusters']}).length"
             " || map.queryRenderedFeatures({layers: ['school-points']}).length < 1000)"
             " bridge.reportMapError('No se restauraron los puntos individuales');",
         ),
@@ -769,8 +771,8 @@ def run():
     QTest.qWait(250)
     assert not live_schools_map.property("loadingError")
 
-    drag_origin_and_wait(live_webview, live_schools_map, live_controller, -75, -12.1)
-    drag_origin_and_wait(live_webview, live_schools_map, live_controller, -77.2, -12.1)
+    set_origin_and_wait(live_webview, live_schools_map, live_controller, -75, -12.1)
+    set_origin_and_wait(live_webview, live_schools_map, live_controller, -77.2, -12.1)
     assert_map_maximizes(
         live_schools_map,
         live_webview,
@@ -862,7 +864,7 @@ def run():
     assert school_wizard_pdf_button.property("visible")
     assert school_wizard_eduescale_button.property("visible")
     assert "Datos listos para exportar" in school_wizard_status.property("text")
-    default_export_path = view_model._output_path
+    default_export_path = view_model._exports.output_path
     assert default_export_path is not None
     assert re.fullmatch(
         r"colegios_escale_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?\.xlsx",
@@ -905,7 +907,7 @@ def run():
             selected_path,
             True,
         )
-        view_model._export_running = False
+        view_model._exports.running = False
         view_model.stateChanged.emit()
 
     window.setProperty("pendingAction", "eduescale")
@@ -920,6 +922,67 @@ def run():
     application.processEvents()
     export_runner.started_requests.clear()
 
+    options_dialog = child("eduEscaleOptionsDialog")
+    protected_path = default_export_path.parent / "protegido.eduescale"
+    options_dialog.setProperty(
+        "outputUrl", QUrl.fromLocalFile(str(protected_path)).toString()
+    )
+    assert QMetaObject.invokeMethod(options_dialog, "open")
+    application.processEvents()
+    child("protectEduEscaleCheckBox").setProperty("checked", True)
+    password = child("eduEscalePasswordField")
+    confirmation = child("eduEscalePasswordConfirmationField")
+    password.setProperty("text", "corta")
+    child("confirmEduEscaleOptionsButton").click()
+    assert "8 caracteres" in options_dialog.property("validationMessage")
+    password.setProperty("text", "clave-prueba")
+    confirmation.setProperty("text", "diferente")
+    child("confirmEduEscaleOptionsButton").click()
+    assert "no coinciden" in options_dialog.property("validationMessage")
+    confirmation.setProperty("text", "clave-prueba")
+    child("confirmEduEscaleOptionsButton").click()
+    application.processEvents()
+    assert not options_dialog.property("visible")
+    assert password.property("text") == ""
+    assert confirmation.property("text") == ""
+    assert child("exportConfirmationDialog").property("visible")
+    child("confirmActionButton").click()
+    application.processEvents()
+    assert export_runner.started_requests[-1] == (
+        "eduescale",
+        database_path,
+        protected_path,
+        "clave-prueba",
+        False,
+    )
+    assert window.property("pendingEduEscalePassword") == ""
+    view_model._exports.running = False
+    view_model.stateChanged.emit()
+    export_runner.started_requests.clear()
+
+    compressed_path = default_export_path.parent / "comprimido.eduescale"
+    options_dialog.setProperty(
+        "outputUrl", QUrl.fromLocalFile(str(compressed_path)).toString()
+    )
+    assert QMetaObject.invokeMethod(options_dialog, "open")
+    application.processEvents()
+    child("protectEduEscaleCheckBox").setProperty("checked", False)
+    child("compressEduEscaleCheckBox").setProperty("checked", True)
+    child("confirmEduEscaleOptionsButton").click()
+    application.processEvents()
+    child("confirmActionButton").click()
+    application.processEvents()
+    assert export_runner.started_requests[-1] == (
+        "eduescale",
+        database_path,
+        compressed_path,
+        None,
+        True,
+    )
+    view_model._exports.running = False
+    view_model.stateChanged.emit()
+    export_runner.started_requests.clear()
+
     assert export_runner.started_requests == []
     chosen_excel_path = default_export_path.parent / "colegios-personalizado.xlsx"
     view_model.exportExcelFile(QUrl.fromLocalFile(str(chosen_excel_path)).toString())
@@ -928,7 +991,7 @@ def run():
         database_path,
         chosen_excel_path,
     )
-    view_model._export_running = False
+    view_model._exports.running = False
     view_model.stateChanged.emit()
     eduescale_path = default_export_path.parent / "colegios-compartir.eduescale"
     view_model.exportEduEscaleFile(QUrl.fromLocalFile(str(eduescale_path)).toString())
@@ -937,7 +1000,7 @@ def run():
         database_path,
         eduescale_path,
     )
-    view_model._export_running = False
+    view_model._exports.running = False
     view_model.stateChanged.emit()
     pdf_path = default_export_path.parent / "colegios-informe.pdf"
     view_model.exportPdfFile(QUrl.fromLocalFile(str(pdf_path)).toString())
@@ -946,7 +1009,7 @@ def run():
         database_path,
         pdf_path,
     )
-    view_model._export_running = False
+    view_model._exports.running = False
     view_model.stateChanged.emit()
 
     for levels in (

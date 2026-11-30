@@ -86,8 +86,11 @@ internal class SchoolMapCamera(
 
     fun setRouteVisible(visible: Boolean) {
         routeVisible = visible
-        if (visible) pendingAlignment = null
-        else pendingRoute = null
+        if (visible) {
+            pendingAlignment = null
+        } else {
+            pendingRoute = null
+        }
     }
 
     fun focusRoute(route: RoadRoute) {
@@ -102,10 +105,12 @@ internal class SchoolMapCamera(
         if (latitudes.max() - latitudes.min() < MIN_COORDINATE_SPAN &&
             longitudes.max() - longitudes.min() < MIN_COORDINATE_SPAN
         ) {
-            map.animateCamera(CameraUpdateFactory.newLatLngZoom(
-                LatLng(route.destination.latitude, route.destination.longitude),
-                SELECTED_SCHOOL_ZOOM,
-            ))
+            map.animateCamera(
+                CameraUpdateFactory.newLatLngZoom(
+                    LatLng(route.destination.latitude, route.destination.longitude),
+                    SELECTED_SCHOOL_ZOOM,
+                ),
+            )
             return
         }
         val bounds = LatLngBounds.Builder()
@@ -114,9 +119,10 @@ internal class SchoolMapCamera(
         mapView.getLocationOnScreen(mapLocation)
         val top = (lastMapTopOverlayBottomPx.toInt() + dp(16)).coerceAtMost(mapView.height / 3)
         val maxBottom = (mapView.height - top - dp(MIN_VISIBLE_MAP_REGION_DP)).coerceAtLeast(0)
-        val bottom = lastSheetTopOnScreen?.let {
-            (mapView.height - (it - mapLocation[1]).toInt() + dp(32)).coerceIn(0, maxBottom)
-        } ?: minOf(dp(48), maxBottom)
+        val bottom =
+            lastSheetTopOnScreen?.let {
+                (mapView.height - (it - mapLocation[1]).toInt() + dp(32)).coerceIn(0, maxBottom)
+            } ?: minOf(dp(48), maxBottom)
         map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds.build(), dp(36), top, dp(36), bottom))
     }
 
@@ -139,14 +145,16 @@ internal class SchoolMapCamera(
             pendingAlignment = null
             return
         }
-        val selectedPoint = map.projection.toScreenLocation(
-            LatLng(coordinates.latitude, coordinates.longitude),
-        )
+        val selectedPoint =
+            map.projection.toScreenLocation(
+                LatLng(coordinates.latitude, coordinates.longitude),
+            )
         val visibleCenter = PointF(mapView.width / 2f, availableMapTop + availableMapHeight / 2f)
-        val targetPoint = PointF(
-            (mapView.width / 2f + selectedPoint.x - visibleCenter.x).coerceIn(0f, mapView.width.toFloat()),
-            (mapView.height / 2f + selectedPoint.y - visibleCenter.y).coerceIn(0f, mapView.height.toFloat()),
-        )
+        val targetPoint =
+            PointF(
+                (mapView.width / 2f + selectedPoint.x - visibleCenter.x).coerceIn(0f, mapView.width.toFloat()),
+                (mapView.height / 2f + selectedPoint.y - visibleCenter.y).coerceIn(0f, mapView.height.toFloat()),
+            )
         val target = map.projection.fromScreenLocation(targetPoint)
         pendingAlignment = null
         map.animateCamera(CameraUpdateFactory.newLatLng(target))
@@ -169,8 +177,9 @@ internal class SchoolMapCamera(
             minLongitude = minOf(minLongitude, coordinates.longitude)
             maxLongitude = maxOf(maxLongitude, coordinates.longitude)
         }
-        val samePoint = maxLatitude - minLatitude < MIN_COORDINATE_SPAN &&
-            maxLongitude - minLongitude < MIN_COORDINATE_SPAN
+        val samePoint =
+            maxLatitude - minLatitude < MIN_COORDINATE_SPAN &&
+                maxLongitude - minLongitude < MIN_COORDINATE_SPAN
         if (located.size == 1 || samePoint) {
             val coordinates = located.first().coordinates ?: return
             map.animateCamera(
@@ -179,7 +188,6 @@ internal class SchoolMapCamera(
         } else {
             map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds.build(), dp(56)))
         }
-
     }
 
     private companion object {

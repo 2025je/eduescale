@@ -22,7 +22,10 @@ internal class ReachabilityAreaOverlay {
     var area: ReachabilityArea? = null
         private set
 
-    fun setArea(style: Style?, area: ReachabilityArea?) {
+    fun setArea(
+        style: Style?,
+        area: ReachabilityArea?,
+    ) {
         if (this.area == area) return
         this.area = area
         if (style != null) render(style)
@@ -32,16 +35,19 @@ internal class ReachabilityAreaOverlay {
         style.getLayer(LAYER)?.let(style::removeLayer)
         style.getSource(SOURCE)?.let(style::removeSource)
         val current = area ?: return
+
         fun SchoolCoordinates.point(): Point = Point.fromLngLat(longitude, latitude)
-        val polygon = Polygon.fromLngLats(
-            listOf(current.boundary.map { it.point() }),
-        )
+        val polygon =
+            Polygon.fromLngLats(
+                listOf(current.boundary.map { it.point() }),
+            )
         style.addSource(GeoJsonSource(SOURCE, FeatureCollection.fromFeatures(listOf(Feature.fromGeometry(polygon)))))
-        val layer = FillLayer(LAYER, SOURCE).withProperties(
-            fillColor("#358B67"),
-            fillOpacity(0.18f),
-            fillOutlineColor("#1766D1"),
-        )
+        val layer =
+            FillLayer(LAYER, SOURCE).withProperties(
+                fillColor("#358B67"),
+                fillOpacity(0.18f),
+                fillOutlineColor("#1766D1"),
+            )
         if (style.getLayer(SchoolMapController.CLUSTER_LAYER) != null) {
             style.addLayerBelow(layer, SchoolMapController.CLUSTER_LAYER)
         } else {
@@ -49,7 +55,10 @@ internal class ReachabilityAreaOverlay {
         }
     }
 
-    fun focusArea(mapView: MapView, map: MapLibreMap?) {
+    fun focusArea(
+        mapView: MapView,
+        map: MapLibreMap?,
+    ) {
         val current = area ?: return
         if (mapView.width == 0 || mapView.height == 0) return
         val bounds = LatLngBounds.Builder()

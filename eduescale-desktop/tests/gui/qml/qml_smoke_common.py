@@ -14,7 +14,7 @@ from PySide6.QtCore import (
     Signal,
 )
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQml import QQmlApplicationEngine, QQmlEngine, QQmlExpression
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
@@ -182,6 +182,73 @@ def child(name):
     return item
 
 
+def instrument_map(webview):
+    script = """
+        Object.defineProperty(window, "maplibregl", {
+            configurable: true,
+            set(library) {
+                const Map = library.Map;
+                library.Map = class extends Map {
+                    constructor(...args) {
+                        super(...args);
+                        window.map = this;
+                    }
+                };
+                Object.defineProperty(window, "maplibregl", {
+                    value: library, configurable: true, writable: true
+                });
+            }
+        });
+        Object.defineProperty(window, "QWebChannel", {
+            configurable: false,
+            get() { return this.testChannel; },
+            set(Channel) {
+                this.testChannel = function(transport, callback) {
+                    return new Channel(transport, channel => {
+                        window.bridge = channel.objects.mapBridge;
+                        callback(channel);
+                    });
+                };
+            }
+        });
+        function captureFactory(name, target) {
+            let factory;
+            Object.defineProperty(window, name, {
+                configurable: true,
+                get() { return factory; },
+                set(value) {
+                    factory = (...args) => {
+                        const result = value(...args);
+                        window[target] = result;
+                        return result;
+                    };
+                }
+            });
+        }
+        captureFactory("createBoundaryController", "testBoundaries");
+        captureFactory("createSchoolLayer", "schoolLayer");
+        captureFactory("createTravelLayer", "travelLayer");
+        Object.defineProperty(window, "currentFeatures", {
+            get() { return window.testBoundaries.features; }
+        });
+        for (const name of ["featureCode", "polygons", "insidePolygon", "interiorPoint"])
+            window[name] = (...args) => window.testBoundaries[name](...args);
+    """
+    expression = QQmlExpression(
+        QQmlEngine.contextForObject(webview),
+        webview,
+        "userScripts.collection = [{name: 'map-test-instrumentation', sourceCode: "
+        + json.dumps(script)
+        + ", injectionPoint: 2, worldId: 0}]; reload()",
+    )
+    expression.evaluate()
+    assert not expression.hasError(), expression.error().toString()
+
+
+instrument_map(child("districtMapWebView"))
+instrument_map(child("liveSchoolsMapWebView"))
+
+
 def qml_value(item, name):
     value = item.property(name)
     return value.toVariant() if hasattr(value, "toVariant") else value
@@ -273,7 +340,7 @@ def assert_map_maximizes(
         "runJavaScript",
         Q_ARG(
             str,
-            "if (!travelArea || Math.abs(map.getZoom() - cameraBeforeMaximize.zoom) > 0.001"
+            "if (!travelLayer.area || Math.abs(map.getZoom() - cameraBeforeMaximize.zoom) > 0.001"
             " || Math.abs(map.getCenter().lng - cameraBeforeMaximize.center[0]) > 0.001"
             " || Math.abs(map.getCenter().lat - cameraBeforeMaximize.center[1]) > 0.001)"
             " bridge.reportMapError('El mapa no conservó la vista o el área');",
@@ -283,16 +350,14 @@ def assert_map_maximizes(
     assert not map_item.property("loadingError"), map_item.property("loadingError")
 
 
-def drag_origin_and_wait(webview, map_item, controller, longitude, latitude):
+def set_origin_and_wait(webview, map_item, controller, longitude, latitude):
     previous_request = controller._request_id
     assert QMetaObject.invokeMethod(
         webview,
         "runJavaScript",
         Q_ARG(
             str,
-            "travelOriginMarker.setLngLat("
-            + json.dumps([longitude, latitude])
-            + "); travelOriginMarker.fire('dragend');",
+            "travelLayer.setOrigin(" + json.dumps([longitude, latitude]) + ");",
         ),
     )
     deadline = time.monotonic() + 8
@@ -315,9 +380,9 @@ def drag_origin_and_wait(webview, map_item, controller, longitude, latitude):
         "runJavaScript",
         Q_ARG(
             str,
-            "if (!travelArea || !insidePolygon("
+            "if (!travelLayer.area || !insidePolygon("
             + json.dumps([longitude, latitude])
-            + ", travelArea.geometry.coordinates))"
+            + ", travelLayer.area.geometry.coordinates))"
             " bridge.reportMapError('El área no sigue el marcador');",
         ),
     )

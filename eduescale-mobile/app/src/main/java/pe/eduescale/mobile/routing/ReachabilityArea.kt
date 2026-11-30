@@ -1,11 +1,11 @@
 package pe.eduescale.mobile.routing
 
+import pe.eduescale.mobile.data.SchoolCoordinates
 import java.io.IOException
-import kotlin.math.atan2
 import kotlin.math.asin
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
-import pe.eduescale.mobile.data.SchoolCoordinates
 
 enum class ReachabilityMode {
     STRAIGHT_LINE,
@@ -29,9 +29,10 @@ internal fun circularReachabilityBoundary(
     requireValidOrigin(origin)
 
     val distanceMeters = speedKilometersPerHour * 1000.0 * maximumMinutes / 60.0
-    val boundary = (0 until REACHABILITY_SPOKES).map { index ->
-        destinationAtBearing(origin, index, distanceMeters)
-    }
+    val boundary =
+        (0 until REACHABILITY_SPOKES).map { index ->
+            destinationAtBearing(origin, index, distanceMeters)
+        }
     return boundary + boundary.first()
 }
 
@@ -50,12 +51,14 @@ internal suspend fun sampledRoadReachabilityBoundary(
     val outsideDistances = DoubleArray(REACHABILITY_SPOKES) { maximumDistanceMeters }
 
     repeat(ROAD_SEARCH_ITERATIONS) {
-        val sampleDistances = DoubleArray(REACHABILITY_SPOKES) { index ->
-            (reachableDistances[index] + outsideDistances[index]) / 2.0
-        }
-        val samples = sampleDistances.mapIndexed { index, distance ->
-            destinationAtBearing(origin, index, distance)
-        }
+        val sampleDistances =
+            DoubleArray(REACHABILITY_SPOKES) { index ->
+                (reachableDistances[index] + outsideDistances[index]) / 2.0
+            }
+        val samples =
+            sampleDistances.mapIndexed { index, distance ->
+                destinationAtBearing(origin, index, distance)
+            }
         val durations = travelTimes(samples)
         if (durations.size != REACHABILITY_SPOKES) {
             throw IOException("El resultado de tiempos por carretera está incompleto.")
@@ -75,9 +78,10 @@ internal suspend fun sampledRoadReachabilityBoundary(
     if (reachableDistances.count { it > MINIMUM_AREA_RADIUS_METERS } < MINIMUM_REACHABLE_SPOKES) {
         throw IOException("No se pudo calcular un área por carretera desde esta ubicación.")
     }
-    val boundary = reachableDistances.mapIndexed { index, distance ->
-        destinationAtBearing(origin, index, distance)
-    }
+    val boundary =
+        reachableDistances.mapIndexed { index, distance ->
+            destinationAtBearing(origin, index, distance)
+        }
     return boundary + boundary.first()
 }
 
@@ -90,22 +94,24 @@ private fun destinationAtBearing(
     val angularDistance = distanceMeters / EARTH_RADIUS_METERS
     val latitudeRadians = Math.toRadians(origin.latitude)
     val longitudeRadians = Math.toRadians(origin.longitude)
-    val destinationLatitude = asin(
-        sin(latitudeRadians) * cos(angularDistance) +
-            cos(latitudeRadians) * sin(angularDistance) * cos(bearing),
-    )
-    val destinationLongitude = longitudeRadians + atan2(
-        sin(bearing) * sin(angularDistance) * cos(latitudeRadians),
-        cos(angularDistance) - sin(latitudeRadians) * sin(destinationLatitude),
-    )
+    val destinationLatitude =
+        asin(
+            sin(latitudeRadians) * cos(angularDistance) +
+                cos(latitudeRadians) * sin(angularDistance) * cos(bearing),
+        )
+    val destinationLongitude =
+        longitudeRadians +
+            atan2(
+                sin(bearing) * sin(angularDistance) * cos(latitudeRadians),
+                cos(angularDistance) - sin(latitudeRadians) * sin(destinationLatitude),
+            )
     return SchoolCoordinates(
         latitude = Math.toDegrees(destinationLatitude),
         longitude = normalizeLongitude(Math.toDegrees(destinationLongitude)),
     )
 }
 
-private fun normalizeLongitude(longitude: Double): Double =
-    ((longitude + 540.0) % 360.0) - 180.0
+private fun normalizeLongitude(longitude: Double): Double = ((longitude + 540.0) % 360.0) - 180.0
 
 private fun requireValidOrigin(origin: SchoolCoordinates) {
     require(

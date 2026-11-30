@@ -18,7 +18,10 @@ fun sortSchoolsByDistance(
     }
 }
 
-fun distanceInMeters(school: SchoolRecord, origin: SchoolCoordinates): Double? {
+fun distanceInMeters(
+    school: SchoolRecord,
+    origin: SchoolCoordinates,
+): Double? {
     val coordinates = school.coordinates ?: return null
     val startLatitude = origin.latitude
     val startLongitude = origin.longitude
@@ -26,14 +29,15 @@ fun distanceInMeters(school: SchoolRecord, origin: SchoolCoordinates): Double? {
     val endLongitude = coordinates.longitude
     val latitudeDifference = Math.toRadians(endLatitude - startLatitude)
     val longitudeDifference = Math.toRadians(endLongitude - startLongitude)
-    val haversine = kotlin.math.sin(latitudeDifference / 2).let { sinLatitude ->
-        sinLatitude * sinLatitude +
-            kotlin.math.cos(Math.toRadians(startLatitude)) *
-            kotlin.math.cos(Math.toRadians(endLatitude)) *
-            kotlin.math.sin(longitudeDifference / 2).let { sinLongitude ->
-                sinLongitude * sinLongitude
-            }
-    }
+    val haversine =
+        kotlin.math.sin(latitudeDifference / 2).let { sinLatitude ->
+            sinLatitude * sinLatitude +
+                kotlin.math.cos(Math.toRadians(startLatitude)) *
+                kotlin.math.cos(Math.toRadians(endLatitude)) *
+                kotlin.math.sin(longitudeDifference / 2).let { sinLongitude ->
+                    sinLongitude * sinLongitude
+                }
+        }
     return 2 * EARTH_RADIUS_METERS * kotlin.math.asin(kotlin.math.sqrt(haversine))
 }
 

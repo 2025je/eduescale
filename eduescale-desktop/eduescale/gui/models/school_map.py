@@ -224,6 +224,40 @@ class SchoolMapAccumulator:
         ]
 
 
+class SchoolMapState:
+    def __init__(self) -> None:
+        self._accumulator = SchoolMapAccumulator()
+        self._details: dict[str, dict[str, object]] = {}
+        self._points_sent: set[str] = set()
+
+    def clear(self) -> None:
+        self._accumulator.clear()
+        self._details.clear()
+        self._points_sent.clear()
+
+    def details(self, school_id: str) -> dict[str, object] | None:
+        details = self._details.get(school_id)
+        return details.copy() if details is not None else None
+
+    def add_batch(self, records: list[dict[str, object]]) -> list[dict[str, object]]:
+        new_points = []
+        for details in self._accumulator.add_batch(records):
+            school_id = str(details["schoolId"])
+            self._details[school_id] = details
+            if school_id in self._points_sent:
+                continue
+            self._points_sent.add(school_id)
+            new_points.append(
+                {
+                    "schoolId": school_id,
+                    "nombre": details["nombre"],
+                    "longitud": details["longitud"],
+                    "latitud": details["latitud"],
+                }
+            )
+        return new_points
+
+
 def _management_type(gestion: str, dependencies: set[str]) -> str:
     if gestion == "privada":
         return "privada"

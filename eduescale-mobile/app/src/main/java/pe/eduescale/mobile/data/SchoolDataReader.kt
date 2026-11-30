@@ -102,7 +102,10 @@ object SchoolDataReader {
     fun read(source: InputStream): SchoolFile = read(source, null)
 
     @Throws(IOException::class, IllegalArgumentException::class)
-    fun read(source: InputStream, password: String?): SchoolFile {
+    fun read(
+        source: InputStream,
+        password: String?,
+    ): SchoolFile {
         EduEscaleEncryption.openDecoded(source, password).use { decoded ->
             val input = BufferedInputStream(decoded)
             input.mark(ZIP_SIGNATURE.size)
@@ -128,8 +131,9 @@ object SchoolDataReader {
 
     private fun readZip(source: InputStream): SchoolFile =
         ZipInputStream(source, StandardCharsets.UTF_8).use { archive ->
-            val entry = archive.nextEntry
-                ?: throw IllegalArgumentException("El archivo ZIP está vacío.")
+            val entry =
+                archive.nextEntry
+                    ?: throw IllegalArgumentException("El archivo ZIP está vacío.")
             if (entry.isDirectory || entry.name != ZIP_ENTRY_NAME) {
                 throw IllegalArgumentException(
                     "El ZIP no contiene el archivo $ZIP_ENTRY_NAME esperado.",
@@ -182,9 +186,11 @@ object SchoolDataReader {
                 "Versión no compatible: ${version ?: "desconocida"}.",
             )
         }
-        val result = parsedSchools
-            ?: throw IllegalArgumentException("El archivo no contiene la lista colegios.")
-        if (version == 1 && result.schools.any { school ->
+        val result =
+            parsedSchools
+                ?: throw IllegalArgumentException("El archivo no contiene la lista colegios.")
+        if (version == 1 &&
+            result.schools.any { school ->
                 school.niveles.any { it.contains("inicial", ignoreCase = true) }
             }
         ) {
@@ -228,27 +234,32 @@ object SchoolDataReader {
         }
         reader.endObject()
 
-        val timestamp = generatedAt
-            ?: throw IllegalArgumentException("Falta la fecha de generación en los metadatos.")
+        val timestamp =
+            generatedAt
+                ?: throw IllegalArgumentException("Falta la fecha de generación en los metadatos.")
         try {
             Instant.parse(timestamp)
         } catch (_: DateTimeParseException) {
             throw IllegalArgumentException("La fecha de generación no es válida.")
         }
-        val count = recordCount
-            ?: throw IllegalArgumentException("La cantidad de colegios no es válida.")
+        val count =
+            recordCount
+                ?: throw IllegalArgumentException("La cantidad de colegios no es válida.")
         if (count < 0) {
             throw IllegalArgumentException("La cantidad de colegios no puede ser negativa.")
         }
-        val crs = coordinateSystem
-            ?: throw IllegalArgumentException("Falta el sistema de coordenadas en los metadatos.")
+        val crs =
+            coordinateSystem
+                ?: throw IllegalArgumentException("Falta el sistema de coordenadas en los metadatos.")
         if (crs != "EPSG:4326") {
             throw IllegalArgumentException("Sistema de coordenadas no compatible: $crs.")
         }
-        val appName = applicationName?.takeIf(String::isNotBlank)
-            ?: throw IllegalArgumentException("Falta el nombre de la aplicación en los metadatos.")
-        val appVersion = applicationVersion?.takeIf(String::isNotBlank)
-            ?: throw IllegalArgumentException("Falta la versión de la aplicación en los metadatos.")
+        val appName =
+            applicationName?.takeIf(String::isNotBlank)
+                ?: throw IllegalArgumentException("Falta el nombre de la aplicación en los metadatos.")
+        val appVersion =
+            applicationVersion?.takeIf(String::isNotBlank)
+                ?: throw IllegalArgumentException("Falta la versión de la aplicación en los metadatos.")
         return EduEscaleMetadata(timestamp, count, crs, appName, appVersion)
     }
 
@@ -276,7 +287,10 @@ object SchoolDataReader {
         return ParsedSchools(count, withoutCoordinates, schools)
     }
 
-    private fun readSchool(reader: JsonReader, id: Int): SchoolRecord {
+    private fun readSchool(
+        reader: JsonReader,
+        id: Int,
+    ): SchoolRecord {
         var departamento: String? = null
         var provincia: String? = null
         var distrito: String? = null
@@ -321,18 +335,19 @@ object SchoolDataReader {
 
         val parsedLongitude = longitud
         val parsedLatitude = latitud
-        val coordinates = if (
-            parsedLongitude != null &&
-            parsedLatitude != null &&
-            parsedLongitude.isFinite() &&
-            parsedLatitude.isFinite() &&
-            parsedLongitude in -180.0..180.0 &&
-            parsedLatitude in -MAX_MERCATOR_LATITUDE..MAX_MERCATOR_LATITUDE
-        ) {
-            SchoolCoordinates(latitude = parsedLatitude, longitude = parsedLongitude)
-        } else {
-            null
-        }
+        val coordinates =
+            if (
+                parsedLongitude != null &&
+                parsedLatitude != null &&
+                parsedLongitude.isFinite() &&
+                parsedLatitude.isFinite() &&
+                parsedLongitude in -180.0..180.0 &&
+                parsedLatitude in -MAX_MERCATOR_LATITUDE..MAX_MERCATOR_LATITUDE
+            ) {
+                SchoolCoordinates(latitude = parsedLatitude, longitude = parsedLongitude)
+            } else {
+                null
+            }
 
         val distinctLevels = niveles.distinct()
         return SchoolRecord(
@@ -352,22 +367,28 @@ object SchoolDataReader {
             niveles = distinctLevels,
             longitud = coordinates?.longitude,
             latitud = coordinates?.latitude,
-            estadisticasPorNivel = distinctLevels.singleOrNull()?.let { nivel ->
-                mapOf(nivel to SchoolLevelStatistics(alumnos, secciones))
-            } ?: emptyMap(),
-            ofertaEducativa = listOf(
-                SchoolScheduleRow(
-                    nivel = distinctLevels.joinToString(" / ").takeIf(String::isNotBlank),
-                    aulas = secciones,
-                    alumnos = alumnos,
-                    turno = turno?.takeIf(String::isNotBlank),
+            estadisticasPorNivel =
+                distinctLevels.singleOrNull()?.let { nivel ->
+                    mapOf(nivel to SchoolLevelStatistics(alumnos, secciones))
+                } ?: emptyMap(),
+            ofertaEducativa =
+                listOf(
+                    SchoolScheduleRow(
+                        nivel = distinctLevels.joinToString(" / ").takeIf(String::isNotBlank),
+                        aulas = secciones,
+                        alumnos = alumnos,
+                        turno = turno?.takeIf(String::isNotBlank),
+                    ),
                 ),
-            ),
             gestionDependencias = setOfNotNull(gestionDependencia?.takeIf(String::isNotBlank)),
-            gestionDependenciaDesconocida = gestion == "publica" &&
-                gestionDependencia !in setOf("A1", "A2", "A3", "A4"),
-            nivelesPorGestionDependencia = gestionDependencia?.takeIf(String::isNotBlank)
-                ?.let { mapOf(it to distinctLevels.toSet()) }.orEmpty(),
+            gestionDependenciaDesconocida =
+                gestion == "publica" &&
+                    gestionDependencia !in setOf("A1", "A2", "A3", "A4"),
+            nivelesPorGestionDependencia =
+                gestionDependencia
+                    ?.takeIf(String::isNotBlank)
+                    ?.let { mapOf(it to distinctLevels.toSet()) }
+                    .orEmpty(),
         )
     }
 
@@ -375,15 +396,16 @@ object SchoolDataReader {
         val groups = linkedMapOf<SchoolGroupKey, MutableList<SchoolRecord>>()
         schools.forEach { school ->
             val localCode = school.codigoLocal?.takeIf(String::isNotBlank)
-            val key = SchoolGroupKey(
-                codigoLocal = localCode,
-                departamento = school.departamento,
-                provincia = school.provincia,
-                distrito = school.distrito,
-                nombre = school.nombre,
-                gestion = school.gestion,
-                recordId = if (localCode == null) school.id else null,
-            )
+            val key =
+                SchoolGroupKey(
+                    codigoLocal = localCode,
+                    departamento = school.departamento,
+                    provincia = school.provincia,
+                    distrito = school.distrito,
+                    nombre = school.nombre,
+                    gestion = school.gestion,
+                    recordId = if (localCode == null) school.id else null,
+                )
             groups.getOrPut(key) { mutableListOf() }.add(school)
         }
         return groups.values.map(::mergeSchoolGroup)
@@ -394,57 +416,64 @@ object SchoolDataReader {
         if (group.size == 1) return first
 
         return first.copy(
-            turno = group.mapNotNull { it.turno?.takeIf(String::isNotBlank) }
-                .distinct()
-                .joinToString(" / ")
-                .takeIf(String::isNotEmpty),
+            turno =
+                group
+                    .mapNotNull { it.turno?.takeIf(String::isNotBlank) }
+                    .distinct()
+                    .joinToString(" / ")
+                    .takeIf(String::isNotEmpty),
             alumnos = sumValues(group.map { it.alumnos }),
             secciones = sumValues(group.map { it.secciones }),
-            niveles = group.flatMap { it.niveles }
-                .distinct()
-                .sortedBy { levelOrder.indexOf(it).let { index -> if (index < 0) Int.MAX_VALUE else index } },
+            niveles =
+                group
+                    .flatMap { it.niveles }
+                    .distinct()
+                    .sortedBy { levelOrder.indexOf(it).let { index -> if (index < 0) Int.MAX_VALUE else index } },
             gestionDependencias = group.flatMap { it.gestionDependencias }.toSet(),
             gestionDependenciaDesconocida = group.any { it.gestionDependenciaDesconocida },
-            nivelesPorGestionDependencia = group
-                .flatMap { it.nivelesPorGestionDependencia.entries }
-                .groupBy({ it.key }, { it.value })
-                .mapValues { (_, values) -> values.flatten().toSet() },
+            nivelesPorGestionDependencia =
+                group
+                    .flatMap { it.nivelesPorGestionDependencia.entries }
+                    .groupBy({ it.key }, { it.value })
+                    .mapValues { (_, values) -> values.flatten().toSet() },
             longitud = group.firstOrNull(SchoolRecord::hasCoordinates)?.longitud,
             latitud = group.firstOrNull(SchoolRecord::hasCoordinates)?.latitud,
-            estadisticasPorNivel = group
-                .flatMap { it.estadisticasPorNivel.entries }
-                .groupBy({ it.key }, { it.value })
-                .mapValues { (_, statistics) ->
-                    SchoolLevelStatistics(
-                        alumnos = sumValues(statistics.map { it.alumnos }),
-                        secciones = sumValues(statistics.map { it.secciones }),
-                    )
-                },
-            ofertaEducativa = group
-                .flatMap { it.ofertaEducativa }
-                .groupBy { it.nivel to it.turno }
-                .map { (key, rows) ->
-                    SchoolScheduleRow(
-                        nivel = key.first,
-                        aulas = sumValues(rows.map(SchoolScheduleRow::aulas)),
-                        alumnos = sumValues(rows.map(SchoolScheduleRow::alumnos)),
-                        turno = key.second,
-                    )
-                }
-                .sortedWith(
-                    compareBy<SchoolScheduleRow> {
-                        levelOrder.indexOf(it.nivel).let { index ->
-                            if (index < 0) Int.MAX_VALUE else index
-                        }
-                    }.thenBy { it.nivel.orEmpty() }
-                        .thenBy { it.turno.orEmpty() },
-                ),
+            estadisticasPorNivel =
+                group
+                    .flatMap { it.estadisticasPorNivel.entries }
+                    .groupBy({ it.key }, { it.value })
+                    .mapValues { (_, statistics) ->
+                        SchoolLevelStatistics(
+                            alumnos = sumValues(statistics.map { it.alumnos }),
+                            secciones = sumValues(statistics.map { it.secciones }),
+                        )
+                    },
+            ofertaEducativa =
+                group
+                    .flatMap { it.ofertaEducativa }
+                    .groupBy { it.nivel to it.turno }
+                    .map { (key, rows) ->
+                        SchoolScheduleRow(
+                            nivel = key.first,
+                            aulas = sumValues(rows.map(SchoolScheduleRow::aulas)),
+                            alumnos = sumValues(rows.map(SchoolScheduleRow::alumnos)),
+                            turno = key.second,
+                        )
+                    }.sortedWith(
+                        compareBy<SchoolScheduleRow> {
+                            levelOrder.indexOf(it.nivel).let { index ->
+                                if (index < 0) Int.MAX_VALUE else index
+                            }
+                        }.thenBy { it.nivel.orEmpty() }
+                            .thenBy { it.turno.orEmpty() },
+                    ),
         )
     }
 
     private fun sumValues(values: List<String?>): String? {
         val numbers = values.mapNotNull { it?.toLongOrNull() }
-        return numbers.takeIf(List<Long>::isNotEmpty)
+        return numbers
+            .takeIf(List<Long>::isNotEmpty)
             ?.sum()
             ?.toString()
             ?: values.firstOrNull { !it.isNullOrBlank() }

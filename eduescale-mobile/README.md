@@ -180,7 +180,7 @@ La inyección de dependencias usa Hilt (`MainActivity`, receivers y
 ## Abrir y ejecutar
 
 Abre esta carpeta (`eduescale-mobile`) en Android Studio y sincroniza Gradle.
-Se requiere JDK 21 y Android SDK Platform 36. Ejecuta la configuración `app` en
+Se requiere JDK 21 y Android SDK Platform 37. Ejecuta la configuración `app` en
 un dispositivo o emulador con Android 8.0 (API 26) o posterior y conexión a
 Internet.
 
@@ -191,6 +191,34 @@ el Gradle Wrapper incluido:
 .\gradlew.bat :app:testCompleteDebugUnitTest :app:testLiteDebugUnitTest
 .\gradlew.bat :app:assembleCompleteDebug :app:assembleLiteDebug
 ```
+
+El módulo móvil incluye **ktlint** para formato y convenciones de Kotlin,
+**Detekt** para detectar problemas de calidad y complejidad, y **Android Lint**
+para revisar errores y recomendaciones de la plataforma. Ejecuta las comprobaciones:
+
+```powershell
+.\gradlew.bat :app:ktlintCheck :app:detekt :app:lintCompleteDebug :app:lintLiteDebug
+```
+
+Las advertencias de Android Lint se tratan como errores. El proyecto compila y
+apunta a SDK 37, con `minSdk` 26. Android 17 aplica nuevos requisitos de red
+local, transparencia de certificados y carga de bibliotecas nativas; valida los
+flujos de mapa, descarga y rutas en un dispositivo Android 17 antes de publicar.
+
+Para aplicar automáticamente el formato de ktlint:
+
+```powershell
+.\gradlew.bat :app:ktlintFormat
+```
+
+Detekt usa `app/detekt-baseline.xml` para no bloquear la integración por
+incidencias preexistentes; las nuevas incidencias sí hacen fallar la tarea.
+Revisa los hallazgos antes de regenerar el baseline con
+`.\gradlew.bat :app:detektBaseline`. ktlint se ejecuta sin baseline.
+Para conservar Detekt 1 estable y su baseline con AGP 9, se usan temporalmente
+el DSL y el plugin de Kotlin anteriores mediante `android.newDsl=false` y
+`android.builtInKotlin=false`. Estas opciones están obsoletas y deberán retirarse
+al migrar a una versión compatible de Detekt antes de actualizar a AGP 10.
 
 Las dependencias de prueba incluyen Turbine para `Flow` y Robolectric para
 pruebas locales. Room Testing está disponible para pruebas instrumentadas de
@@ -217,12 +245,13 @@ Docker genera los APK debug y de pruebas instrumentadas de ambas variantes:
 `EduEscale-completa-debug.apk`, `EduEscale-lite-debug.apk` y los dos archivos
 `*-debug-androidTest.apk`. La variante Lite no incluye las dependencias nativas
 de Valhalla ni la descarga de carreteras; las distancias se calculan y etiquetan
-en línea recta. La imagen instala JDK 21, Android SDK Platform 36 y Build Tools
+en línea recta. La imagen instala JDK 21, Android SDK Platform 37 y Build Tools
 36.0.0, ejecuta las pruebas unitarias de ambas variantes y compila las pruebas
-instrumentadas. Para controlar el uso de memoria, Docker ejecuta las tareas
-debug y cada release por separado, con hasta dos workers y 2 GiB de heap para
-Gradle; además se necesita memoria para Kotlin y otros procesos. Se requiere
-Docker BuildKit y conexión a Internet durante la primera compilación.
+instrumentadas. Para controlar el uso de memoria, Docker ejecuta ktlint, Detekt, Android Lint,
+las pruebas unitarias y builds debug, y cada release por separado, con
+hasta dos workers y 2 GiB de heap para Gradle; además se necesita memoria para
+Kotlin y otros procesos. Se requiere Docker BuildKit y conexión a Internet
+durante la primera compilación.
 
 Para ejecutar las pruebas instrumentadas, conecta un dispositivo o inicia un
 emulador y, desde esta carpeta, ejecuta:

@@ -1,2 +1,3 @@
 module EduEscale.Gui.Maps
 DistrictMap 1.0 DistrictMap.qml
+MapSelectionState 1.0 MapSelectionState.qml

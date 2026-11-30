@@ -101,6 +101,9 @@ class DownloadCheckpoint:
     def remove_page(self, filter_index: int, offset: int) -> None:
         self._page_path(filter_index, offset).unlink(missing_ok=True)
 
+    def discard_pages(self) -> None:
+        self._remove_page_files()
+
     def record_retry(self) -> None:
         self._manifest.retries += 1
         self._write_manifest()

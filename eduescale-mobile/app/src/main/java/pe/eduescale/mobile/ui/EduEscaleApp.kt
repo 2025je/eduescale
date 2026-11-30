@@ -5,9 +5,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -27,26 +27,26 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import pe.eduescale.mobile.activity.SchoolActivityViewModel
 import pe.eduescale.mobile.activity.SchoolComment
+import pe.eduescale.mobile.activity.SchoolReminder
 import pe.eduescale.mobile.data.SchoolFilters
 import pe.eduescale.mobile.data.SchoolRecord
-import pe.eduescale.mobile.activity.SchoolReminder
-import pe.eduescale.mobile.activity.SchoolActivityViewModel
 import pe.eduescale.mobile.map.OfflineMapBounds
 import pe.eduescale.mobile.reminders.ReminderPrompt
 import pe.eduescale.mobile.reminders.ReminderViewModel
-import pe.eduescale.mobile.routing.RoadRoutingViewModel
 import pe.eduescale.mobile.routing.ReachabilityMode
+import pe.eduescale.mobile.routing.RoadRoutingViewModel
 import pe.eduescale.mobile.ui.files.FilesScreen
 import pe.eduescale.mobile.ui.files.SchoolFileImportViewModel
 import pe.eduescale.mobile.ui.files.StorageSpaceViewModel
 import pe.eduescale.mobile.ui.history.ActivityHistoryScreen
 import pe.eduescale.mobile.ui.map.MapScreen
 import pe.eduescale.mobile.ui.map.OfflineMapsViewModel
-import pe.eduescale.mobile.ui.schools.SchoolsScreen
 import pe.eduescale.mobile.ui.schools.SavedSearchViewModel
-import pe.eduescale.mobile.ui.theme.ThemeViewModel
+import pe.eduescale.mobile.ui.schools.SchoolsScreen
 import pe.eduescale.mobile.ui.theme.EduEscaleTheme
+import pe.eduescale.mobile.ui.theme.ThemeViewModel
 
 @Composable
 fun EduEscaleApp(
@@ -120,13 +120,14 @@ fun EduEscaleApp(
             onRefreshActivityHistory()
         }
     }
-    val destinations = listOf(
-        Destination("map", "Mapa", Icons.Default.Map),
-        Destination("schools", "Colegios", Icons.AutoMirrored.Filled.List),
-        Destination("history", "Historial", Icons.Default.History),
-        Destination("files", "Archivos", Icons.Default.FolderOpen),
-        Destination("settings", "Ajustes", Icons.Default.Settings),
-    )
+    val destinations =
+        listOf(
+            Destination("map", "Mapa", Icons.Default.Map),
+            Destination("schools", "Colegios", Icons.AutoMirrored.Filled.List),
+            Destination("history", "Historial", Icons.Default.History),
+            Destination("files", "Archivos", Icons.Default.FolderOpen),
+            Destination("settings", "Ajustes", Icons.Default.Settings),
+        )
 
     LaunchedEffect(darkTheme) {
         onThemeChanged(darkTheme)
@@ -175,7 +176,7 @@ fun EduEscaleApp(
                         onMapTopOverlayBottomChanged = onMapTopOverlayBottomChanged,
                         onSchoolDetailsSheetShown = onSchoolDetailsSheetShown,
                         onMapDownloadControlBoundsChanged =
-                            onMapDownloadControlBoundsChanged,
+                        onMapDownloadControlBoundsChanged,
                         onGoToFiles = {
                             navController.navigate("files") {
                                 launchSingleTop = true
@@ -233,7 +234,7 @@ fun EduEscaleApp(
                                 popUpTo("map") { inclusive = false }
                                 launchSingleTop = true
                             }
-                        }
+                        },
                     )
                 }
                 composable("files") {

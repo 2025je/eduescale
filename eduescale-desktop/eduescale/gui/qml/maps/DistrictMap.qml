@@ -522,7 +522,7 @@ Rectangle {
     Timer {
         id: mapResizeTimer
         interval: 50
-        onTriggered: if (root.mapReady) webView.runJavaScript("if (map) map.resize()")
+        onTriggered: if (root.mapReady) webView.runJavaScript("window.resizeMap()")
     }
 
     Item {

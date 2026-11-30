@@ -27,8 +27,10 @@ data class SchoolReminder(
     }
 }
 
-internal fun SchoolReminder.reactivatedWith(message: String, scheduledAtMillis: Long): SchoolReminder =
-    copy(message = message, scheduledAtMillis = scheduledAtMillis, status = SchoolReminder.STATUS_PENDING)
+internal fun SchoolReminder.reactivatedWith(
+    message: String,
+    scheduledAtMillis: Long,
+): SchoolReminder = copy(message = message, scheduledAtMillis = scheduledAtMillis, status = SchoolReminder.STATUS_PENDING)
 
 enum class VisitStatus {
     NOT_VISITED,
@@ -62,5 +64,6 @@ data class SchoolActivityBackup(
     }
 }
 
-class ActivityStorageException(cause: Throwable) :
-    IOException("No se pudo acceder al historial guardado.", cause)
+class ActivityStorageException(
+    cause: Throwable,
+) : IOException("No se pudo acceder al historial guardado.", cause)

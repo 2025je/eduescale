@@ -19,7 +19,6 @@ from qml_smoke_common import (
     assert_map_maximizes,
     child,
     district_map,
-    drag_origin_and_wait,
     live_schools_map,
     map_advance_button,
     map_back_button,
@@ -27,6 +26,7 @@ from qml_smoke_common import (
     qml_warnings,
     school_record,
     select_map_codes,
+    set_origin_and_wait,
     view_model,
     view_model_errors,
     wait_for_map_count,
@@ -101,6 +101,14 @@ def run():
     assert view_model.selectOfflineDatabase(
         QUrl.fromLocalFile(str(offline_map_path)).toString()
     )
+    summary_dialog = child("offlineDatabaseSummaryDialog")
+    assert QMetaObject.invokeMethod(summary_dialog, "open")
+    application.processEvents()
+    assert summary_dialog.property("visible")
+    assert child("offlineDatabaseLocationList").property("count") == 1
+    child("closeOfflineDatabaseSummaryButton").click()
+    application.processEvents()
+    assert not summary_dialog.property("visible")
     offline_map_checkbox = child("offlineMapCheckBox")
     assert offline_map_checkbox.property("visible")
     assert offline_map_checkbox.property("checked")
@@ -130,7 +138,7 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (schoolFeatures.length !== 2 || schoolClustering"
+            "if (schoolLayer.features.length !== 2 || schoolLayer.clustering"
             " || map.getSource('schools-live').workerOptions.geojsonVtOptions.cluster"
             ' || map.getLayoutProperty("school-points", "visibility") !== "visible"'
             ' || map.getLayoutProperty("boundary-fill", "visibility") !== "visible")'
@@ -147,7 +155,7 @@ def run():
         Q_ARG(
             str,
             "map.getSource('schools-live').setData({type: 'FeatureCollection',"
-            " features: schoolFeatures.map(feature => feature.id === "
+            " features: schoolLayer.features.map(feature => feature.id === "
             + json.dumps(school_id)
             + " ? {...feature, geometry: {type: 'Point', coordinates: [-77.03, -12.05]}}"
             " : feature)});"
@@ -247,7 +255,7 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (!travelArea || travelRoadArea !== null)"
+            "if (!travelLayer.area || travelLayer.roadArea !== null)"
             " bridge.reportMapError('No se mostró la línea recta sin red vial');",
         ),
     )
@@ -307,7 +315,7 @@ def run():
         Q_ARG(
             str,
             "map.getSource('schools-live').setData("
-            "{type: 'FeatureCollection', features: JSON.parse(JSON.stringify(schoolFeatures))});",
+            "{type: 'FeatureCollection', features: JSON.parse(JSON.stringify(schoolLayer.features))});",
         ),
     )
     assert QMetaObject.invokeMethod(
@@ -338,7 +346,7 @@ def run():
         Q_ARG(
             str,
             "map.getSource('schools-live').setData({type: 'FeatureCollection',"
-            " features: schoolFeatures.map(feature => ({...feature, geometry:"
+            " features: schoolLayer.features.map(feature => ({...feature, geometry:"
             " {type: 'Point', coordinates: [-77.03, -12.05]}}))});",
         ),
     )
@@ -367,7 +375,7 @@ def run():
             "if (map.getZoom() <= window.clusterTestZoom)"
             " bridge.reportMapError('El clic en el grupo no amplió el mapa');"
             "map.getSource('schools-live').setData("
-            "{type: 'FeatureCollection', features: JSON.parse(JSON.stringify(schoolFeatures))});",
+            "{type: 'FeatureCollection', features: JSON.parse(JSON.stringify(schoolLayer.features))});",
         ),
     )
     QTest.qWait(250)
@@ -386,19 +394,24 @@ def run():
             str,
             "(function() {"
             " const getSource = map.getSource;"
+            " const original = schoolLayer.features.map(feature => ({"
+            "   schoolId: feature.id, longitud: feature.geometry.coordinates[0],"
+            "   latitud: feature.geometry.coordinates[1],"
+            "   gestionTipo: feature.properties.gestionTipo,"
+            "   nivelGlifos: feature.properties.nivelGlifos"
+            " }));"
             " map.getSource = function(id) {"
             '   return id === "schools-live" ? null : getSource.call(this, id);'
             " };"
             " try {"
             '   window.appendSchoolLocations([{schoolId: "style-transition-test",'
             "     latitud: -12, longitud: -77}]);"
-            '   if (!schoolFeatureIds.has("style-transition-test"))'
+            '   if (!schoolLayer.features.some(feature => feature.id === "style-transition-test"))'
             '     bridge.reportMapError("Se perdieron colegios al cambiar el estilo");'
             " } finally {"
             "   map.getSource = getSource;"
-            "   schoolFeatures = schoolFeatures.filter("
-            '     feature => feature.id !== "style-transition-test");'
-            '   schoolFeatureIds.delete("style-transition-test");'
+            "   window.clearSchoolLocations();"
+            "   window.appendSchoolLocations(original);"
             " }"
             "})();",
         ),
@@ -441,8 +454,8 @@ def run():
         Q_ARG(
             str,
             "if (!polygons(currentFeatures.find(f => featureCode(f) === '150101').geometry)"
-            ".some(p => insidePolygon([travelOriginMarker.getLngLat().lng,"
-            " travelOriginMarker.getLngLat().lat], p)))"
+            ".some(p => insidePolygon([travelLayer.origin.lng,"
+            " travelLayer.origin.lat], p)))"
             " bridge.reportMapError('El origen no está dentro del distrito');",
         ),
     )
@@ -518,7 +531,9 @@ def run():
     map_back_button.click()
     wait_for_map_count(district_map, 25)
     assert QMetaObject.invokeMethod(
-        district_webview, "runJavaScript", Q_ARG(str, "setTravelOrigin([-77.2, -12.1])")
+        district_webview,
+        "runJavaScript",
+        Q_ARG(str, "travelLayer.setOrigin([-77.2, -12.1])"),
     )
     QTest.qWait(250)
     district_map.findChild(QObject, "selectionTravelButton").click()
@@ -590,7 +605,7 @@ def run():
                 "runJavaScript",
                 Q_ARG(
                     str,
-                    "if (!travelArea || !travelRoadArea || !travelRoadCircle"
+                    "if (!travelLayer.area || !travelLayer.roadArea || !travelLayer.roadCircle"
                     " || !map.getLayer('travel-road-area-fill')"
                     " || !map.getLayer('travel-road-circle-outline'))"
                     " bridge.reportMapError('Faltan áreas de alcance');",
@@ -616,7 +631,7 @@ def run():
                 "runJavaScript",
                 Q_ARG(
                     str,
-                    "if (!travelArea || travelRoadArea !== null || travelRoadCircle !== null)"
+                    "if (!travelLayer.area || travelLayer.roadArea !== null || travelLayer.roadCircle !== null)"
                     " bridge.reportMapError('El límite vial debe conservar solo línea recta');",
                 ),
             )
@@ -652,7 +667,7 @@ def run():
             "runJavaScript",
             Q_ARG(
                 str,
-                "if (travelRoadCircle !== null)"
+                "if (travelLayer.roadCircle !== null)"
                 " bridge.reportMapError('El círculo de carretera no se borró');",
             ),
         )
@@ -678,8 +693,7 @@ def run():
             "runJavaScript",
             Q_ARG(
                 str,
-                "travelOriginMarker.setLngLat([-73.2, -3.7]);"
-                " travelOriginMarker.fire('dragend');",
+                "travelLayer.setOrigin([-73.2, -3.7]);",
             ),
         )
         deadline = time.monotonic() + 5
@@ -698,8 +712,7 @@ def run():
             "runJavaScript",
             Q_ARG(
                 str,
-                "travelOriginMarker.setLngLat([-77.2, -12.1]);"
-                " travelOriginMarker.fire('dragend');",
+                "travelLayer.setOrigin([-77.2, -12.1]);",
             ),
         )
         deadline = time.monotonic() + 5
@@ -732,10 +745,8 @@ def run():
             "runJavaScript",
             Q_ARG(
                 str,
-                "travelOriginMarker.setLngLat([-73.2, -3.7]);"
-                "travelOriginMarker.fire('dragend');"
-                "travelOriginMarker.setLngLat([-77.2, -12.1]);"
-                "travelOriginMarker.fire('dragend');",
+                "travelLayer.setOrigin([-73.2, -3.7]);"
+                "travelLayer.setOrigin([-77.2, -12.1]);",
             ),
         )
         deadline = time.monotonic() + 5
@@ -753,8 +764,7 @@ def run():
             "runJavaScript",
             Q_ARG(
                 str,
-                "travelOriginMarker.setLngLat([-77.21, -12.11]);"
-                "travelOriginMarker.fire('dragend');",
+                "travelLayer.setOrigin([-77.21, -12.11]);",
             ),
         )
         deadline = time.monotonic() + 5
@@ -808,8 +818,8 @@ def run():
     finally:
         travel_time_adapter.straight_line_area = original_area
 
-    drag_origin_and_wait(district_webview, district_map, controller, -73.2, -3.7)
-    drag_origin_and_wait(district_webview, district_map, controller, -77.2, -12.1)
+    set_origin_and_wait(district_webview, district_map, controller, -73.2, -3.7)
+    set_origin_and_wait(district_webview, district_map, controller, -77.2, -12.1)
     assert_map_maximizes(
         district_map,
         district_webview,
@@ -829,12 +839,12 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (!travelArea || travelArea.geometry.type !== 'Polygon'"
+            "if (!travelLayer.area || travelLayer.area.geometry.type !== 'Polygon'"
             " || !map.getLayer('travel-area-fill')"
             " || map.getPaintProperty('travel-area-fill', 'fill-color') !== '#D14333'"
             " || map.getPaintProperty('travel-area-fill', 'fill-opacity') !== 0.18"
-            " || !insidePolygon([-77.2, -12.1], travelArea.geometry.coordinates)"
-            " || insidePolygon([-73.2, -3.7], travelArea.geometry.coordinates))"
+            " || !insidePolygon([-77.2, -12.1], travelLayer.area.geometry.coordinates)"
+            " || insidePolygon([-73.2, -3.7], travelLayer.area.geometry.coordinates))"
             " bridge.reportMapError('El área de alcance no es válida');"
             "map.getSource('schools-live').getData().then(data => {"
             " if (data.features.length !== 2)"
@@ -853,9 +863,9 @@ def run():
             str,
             "window.setMapStyle('topographic');"
             "map.once('style.load', () => {"
-            " if (!travelArea || !map.getLayer('travel-area-fill'))"
+            " if (!travelLayer.area || !map.getLayer('travel-area-fill'))"
             " bridge.reportMapError('Se perdió el área al cambiar el estilo');"
-            " if (schoolClustering || map.getSource('schools-live').workerOptions.geojsonVtOptions.cluster)"
+            " if (schoolLayer.clustering || map.getSource('schools-live').workerOptions.geojsonVtOptions.cluster)"
             " bridge.reportMapError('Se perdió la opción de agrupación al cambiar el estilo');"
             " map.getSource('schools-live').getData().then(data => {"
             "  if (data.features.length !== 2)"
@@ -877,7 +887,7 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (travelArea !== null)"
+            "if (travelLayer.area !== null)"
             " bridge.reportMapError('No se borró el área invalidada');",
         ),
     )
@@ -912,7 +922,7 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (!travelArea) bridge.reportMapError('Se quitó el área al ocultar colegios');",
+            "if (!travelLayer.area) bridge.reportMapError('Se quitó el área al ocultar colegios');",
         ),
     )
     QTest.qWait(250)

@@ -1,4 +1,4 @@
-function addBoundaryLayers() {
+function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
     for (const layer of map.getStyle().layers) {
         if (layer.type === "symbol")
             map.setLayoutProperty(layer.id, "visibility", "none");
@@ -7,10 +7,7 @@ function addBoundaryLayers() {
         type: "geojson",
         data: {
             type: "FeatureCollection",
-            features: normalizeFeatures(
-                hierarchy.departments.features,
-                "department"
-            )
+            features: boundaries.departmentFeatures()
         },
         promoteId: "mapId"
     });
@@ -100,7 +97,7 @@ function addBoundaryLayers() {
     });
     map.addSource("travel-area", {
         type: "geojson",
-        data: travelArea || {type: "FeatureCollection", features: []}
+        data: travelLayer.area || {type: "FeatureCollection", features: []}
     });
     map.addLayer({
         id: "travel-area-fill",
@@ -116,7 +113,7 @@ function addBoundaryLayers() {
     });
     map.addSource("travel-road-area", {
         type: "geojson",
-        data: travelRoadArea || {type: "FeatureCollection", features: []}
+        data: travelLayer.roadArea || {type: "FeatureCollection", features: []}
     });
     map.addLayer({
         id: "travel-road-area-fill",
@@ -132,7 +129,7 @@ function addBoundaryLayers() {
     });
     map.addSource("travel-road-circle", {
         type: "geojson",
-        data: travelRoadCircle || {type: "FeatureCollection", features: []}
+        data: travelLayer.roadCircle || {type: "FeatureCollection", features: []}
     });
     map.addLayer({
         id: "travel-road-circle-outline",
@@ -147,7 +144,7 @@ function addBoundaryLayers() {
             features: []
         },
         promoteId: "schoolId",
-        cluster: schoolClustering,
+        cluster: schoolLayer.clustering,
         clusterRadius: 48,
         clusterMaxZoom: 15
     });
@@ -157,7 +154,7 @@ function addBoundaryLayers() {
         source: "schools-live",
         filter: ["has", "point_count"],
         layout: {
-            visibility: (schoolMode || schoolOverlay) && schoolsVisible ? "visible" : "none"
+            visibility: (schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible ? "visible" : "none"
         },
         paint: {
             "circle-color": [
@@ -190,7 +187,7 @@ function addBoundaryLayers() {
         source: "schools-live",
         filter: ["has", "point_count"],
         layout: {
-            visibility: (schoolMode || schoolOverlay) && schoolsVisible ? "visible" : "none",
+            visibility: (schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible ? "visible" : "none",
             "text-field": ["get", "point_count_abbreviated"],
             "text-font": ["Noto Sans Regular"],
             "text-size": 12,
@@ -208,7 +205,7 @@ function addBoundaryLayers() {
         source: "schools-live",
         filter: ["!", ["has", "point_count"]],
         layout: {
-            visibility: (schoolMode || schoolOverlay) && schoolsVisible ? "visible" : "none"
+            visibility: (schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible ? "visible" : "none"
         },
         paint: {
             "circle-color": [
@@ -249,7 +246,7 @@ function addBoundaryLayers() {
             ["!=", ["get", "nivelGlifos"], ""]
         ],
         layout: {
-            visibility: (schoolMode || schoolOverlay) && schoolsVisible ? "visible" : "none",
+            visibility: (schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible ? "visible" : "none",
             "text-field": ["get", "nivelGlifos"],
             "text-font": ["Noto Sans Regular"],
             "text-size": 8,
@@ -264,6 +261,6 @@ function addBoundaryLayers() {
             "text-halo-width": 0.6
         }
     });
-    schoolLayerReady = true;
+    schoolLayer.markReady();
 }
 

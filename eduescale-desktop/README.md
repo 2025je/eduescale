@@ -75,14 +75,29 @@ conservan como fachadas de compatibilidad para las importaciones públicas
 existentes. Las vistas QML se agrupan en `pages/`, `components/`, `dialogs/`,
 `panels/`, `maps/` y `styles/`; cada grupo se publica como módulo
 `EduEscale.Gui.*` y el motor carga estos módulos desde los recursos Qt.
+`SearchConfigurationPage.qml` reúne la configuración de filtros,
+`DataSourcePanel.qml` presenta la fuente de datos y
+`EduEscaleOptionsDialog.qml` valida las opciones de exportación;
+`MapSelectionState.qml` administra la navegación y selección jerárquica;
+`SchoolSearchResultsPage.qml` presenta la descarga y sus resultados, y
+`OfflineMapViewModel` coordina los puntos y detalles de la base offline.
+`LocationSelectionViewModel` gestiona los desplegables de ubicación y
+`AppearanceViewModel` la preferencia de tema. `ExportViewModel` coordina las
+exportaciones, sus rutas y el historial; `SchoolFinderViewModel` conserva la
+interfaz pública para QML. `SearchOperationsViewModel` coordina las búsquedas,
+la actualización offline y el progreso común de las operaciones.
+`Main.qml` mantiene las propiedades que utiliza la interfaz.
 El comando `eduescale-gui` es el entry point instalado para iniciar esa
 interfaz. Los tokens visuales compartidos por las vistas se definen en el
 singleton QML `eduescale/gui/qml/styles/Style.qml`; todos los desplegables usan
 el componente `eduescale/gui/qml/components/StyledComboBox.qml` para mantener
 el mismo estilo en su lista emergente. El mapa separa su estructura en
 `eduescale/gui/assets/maplibre/map.html` y su lógica en archivos JavaScript
-para estado compartido, estilos, límites, capas, colegios y alcance; `map.js`
-inicializa el mapa. Los scripts comparten estado y se cargan en orden desde el HTML.
+para estilos, límites, capas, colegios y alcance; `map.js` inicializa y
+mantiene privada la instancia del mapa. Los scripts se cargan en orden desde
+el HTML: los controladores de navegación, colegios y alcance mantienen su
+estado por instancia y reciben explícitamente sus dependencias. El puente
+público conserva las operaciones que utiliza QML.
 Los archivos de MapLibre GL JS, CSS y su licencia se encuentran en
 `eduescale/gui/assets/maplibre/3rdparty/`.
 La interfaz, el mapa, sus datos, las
@@ -129,11 +144,13 @@ Usa **Actualizar base** para descargar los datos de ESCALE sin filtros y crear
 o reemplazar la base local. La aplicación muestra el progreso y permite
 cancelar la actualización sin reemplazar la base anterior. Al terminar, muestra
 el total de registros recibidos, los colegios únicos, las páginas consultadas
-y la fecha de actualización, además del tiempo de descarga, las páginas
-reanudadas y los reintentos. El archivo anterior se conserva si la descarga
-falla o se cancela. Las páginas completas se guardan en un checkpoint y se
-reutilizan al reintentar durante las siguientes 24 horas, siempre que ESCALE
-mantenga el mismo total de resultados. La descarga completa puede tardar hasta
+y la fecha de actualización, además del tiempo de descarga y los reintentos.
+El archivo anterior se conserva si la descarga falla o se cancela. Al volver a
+intentarlo se descargan todas las páginas desde cero, porque las respuestas
+consultadas de ESCALE no incluyen una versión verificable del conjunto de datos.
+Esto evita mezclar páginas de
+intentos anteriores, pero no garantiza una instantánea coherente si ESCALE
+cambia durante una misma descarga. La descarga completa puede tardar hasta
 60 minutos. Al crear la base por primera vez, se propone
 `%LOCALAPPDATA%\EduEscale\escale.sqlite3` en Windows; puedes elegir otra ruta
 en el diálogo.
@@ -452,8 +469,10 @@ uv run --group nox nox -s js_tests
 ```
 
 Estas pruebas aíslan los scripts del mapa y complementan los escenarios QML con
-Qt WebEngine. El CI también las ejecuta; la cobertura de `pytest-cov` solo
-corresponde a Python.
+Qt WebEngine. Nox y CI muestran la cobertura de los scripts JavaScript cargados
+por las pruebas unitarias; no incluye la ejecución de Qt WebEngine ni archivos
+que no se carguen en ellas. La cobertura de `pytest-cov` solo corresponde a
+Python.
 
 ## Ejecutable para Windows
 

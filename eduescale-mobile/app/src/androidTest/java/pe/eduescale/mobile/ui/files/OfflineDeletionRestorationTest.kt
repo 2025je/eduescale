@@ -1,8 +1,11 @@
 package pe.eduescale.mobile.ui.files
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
@@ -22,8 +25,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import pe.eduescale.mobile.data.SchoolFile
-import pe.eduescale.mobile.ui.OfflineMapAreaUi
 import pe.eduescale.mobile.routing.RoadRoutingState
+import pe.eduescale.mobile.ui.OfflineMapAreaUi
 import pe.eduescale.mobile.ui.theme.EduEscaleTheme
 
 @OptIn(ExperimentalTestApi::class)
@@ -33,9 +36,10 @@ class OfflineDeletionRestorationTest {
 
     @Test
     fun fileScreenShowsFormatAndDesktopVersionsIncludingLegacyFiles() {
-        val file = mutableStateOf(
-            SchoolFile(0, 0, emptyList(), formatVersion = 1, applicationVersion = "1.2.3"),
-        )
+        val file =
+            mutableStateOf(
+                SchoolFile(0, 0, emptyList(), formatVersion = 1, applicationVersion = "1.2.3"),
+            )
         compose.setContent {
             MaterialTheme {
                 FilesScreen(
@@ -73,26 +77,28 @@ class OfflineDeletionRestorationTest {
         val darkTheme = mutableStateOf(true)
         compose.setContent {
             EduEscaleTheme(darkTheme = darkTheme.value) {
-                Scaffold(containerColor = Color.Transparent) { _ ->
-                    FilesScreen(
-                        roadState = RoadRoutingState(),
-                        onDownloadRoadData = {},
-                        onDeleteRoadData = {},
-                        file = null,
-                        fileName = null,
-                        importing = false,
-                        error = null,
-                        onPickFile = {},
-                        onExportActivityBackup = {},
-                        onImportActivityBackup = {},
-                        offlineMapAreas = emptyList(),
-                        deviceAvailableBytes = 1000,
-                        storageError = null,
-                        offlineMapMessage = null,
-                        offlineMapMessageIsError = false,
-                        onToggleOfflineMapArea = { _, _ -> },
-                        onDeleteOfflineMapArea = {},
-                    )
+                Scaffold(containerColor = Color.Transparent) { innerPadding ->
+                    Box(Modifier.padding(innerPadding)) {
+                        FilesScreen(
+                            roadState = RoadRoutingState(),
+                            onDownloadRoadData = {},
+                            onDeleteRoadData = {},
+                            file = null,
+                            fileName = null,
+                            importing = false,
+                            error = null,
+                            onPickFile = {},
+                            onExportActivityBackup = {},
+                            onImportActivityBackup = {},
+                            offlineMapAreas = emptyList(),
+                            deviceAvailableBytes = 1000,
+                            storageError = null,
+                            offlineMapMessage = null,
+                            offlineMapMessageIsError = false,
+                            onToggleOfflineMapArea = { _, _ -> },
+                            onDeleteOfflineMapArea = {},
+                        )
+                    }
                 }
             }
         }
@@ -101,9 +107,10 @@ class OfflineDeletionRestorationTest {
             for (title in listOf("EduEscale", "Archivo de datos", "Mapas sin conexión")) {
                 val node = compose.onNodeWithText(title).performScrollTo()
                 val image = node.captureToImage().toPixelMap()
-                val luminances = (0 until image.height).flatMap { y ->
-                    (0 until image.width).map { x -> image[x, y].luminance() }
-                }
+                val luminances =
+                    (0 until image.height).flatMap { y ->
+                        (0 until image.width).map { x -> image[x, y].luminance() }
+                    }
                 assertTrue(
                     "$title is not readable in ${if (dark) "dark" else "light"} theme",
                     if (dark) luminances.max() > 0.45f else luminances.min() < 0.25f,
@@ -152,13 +159,13 @@ class OfflineDeletionRestorationTest {
                     onDeleteOfflineMapArea = { deleted = it },
                 )
             }
-
         }
         compose.onNodeWithText("Eliminar").performScrollTo().performClick()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Eliminar mapa sin conexión").assertIsDisplayed()
         compose.onNodeWithText("¿Quieres eliminar “Mi mapa” del dispositivo?").assertIsDisplayed()
-        compose.onNode(hasText("Eliminar") and hasAnyAncestor(isDialog()))
+        compose
+            .onNode(hasText("Eliminar") and hasAnyAncestor(isDialog()))
             .performClick()
         assertEquals(7L, deleted)
     }

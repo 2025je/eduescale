@@ -23,8 +23,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,15 +36,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.util.Locale
+import pe.eduescale.mobile.data.SavedSearch
 import pe.eduescale.mobile.data.SchoolFilters
 import pe.eduescale.mobile.data.SchoolRecord
-import pe.eduescale.mobile.data.SavedSearch
-import pe.eduescale.mobile.ui.EduEscaleUiState
 import pe.eduescale.mobile.routing.RoadRoutingState
+import pe.eduescale.mobile.ui.EduEscaleUiState
 import pe.eduescale.mobile.ui.components.BrandHeader
 import pe.eduescale.mobile.ui.components.EmptyState
 import pe.eduescale.mobile.ui.files.RoadDownloadProgress
+import java.util.Locale
 
 @Composable
 internal fun SchoolsScreen(
@@ -67,11 +67,12 @@ internal fun SchoolsScreen(
 ) {
     var savedSearchesOpen by rememberSaveable { mutableStateOf(false) }
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 16.dp),
     ) {
         BrandHeader(modifier = Modifier.padding(top = 12.dp, bottom = 10.dp))
         Row(
@@ -104,11 +105,12 @@ internal fun SchoolsScreen(
             Text(
                 message,
                 modifier = Modifier.padding(vertical = 2.dp),
-                color = if (savedSearchMessageIsError) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
+                color =
+                    if (savedSearchMessageIsError) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -117,8 +119,9 @@ internal fun SchoolsScreen(
         }
         ActiveFilterChips(state.filters, Modifier.padding(top = 4.dp))
         val schoolsWithoutCoordinates = state.visibleSchools.count { !it.hasCoordinates }
-        val matchingRoadInputs = roadState.inputSchools == state.visibleSchools &&
-            roadState.inputOrigin == state.userLocation
+        val matchingRoadInputs =
+            roadState.inputSchools == state.visibleSchools &&
+                roadState.inputOrigin == state.userLocation
         Text(
             if (state.schoolFile == null) {
                 "Importa un archivo desde la sección Archivos."
@@ -150,10 +153,11 @@ internal fun SchoolsScreen(
         roadState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (!roadState.supportsRoadRouting && state.schoolFile != null) {
             Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Text(
@@ -163,10 +167,11 @@ internal fun SchoolsScreen(
             }
         } else if ((!roadState.available || roadState.downloading) && state.schoolFile != null) {
             Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Column(
@@ -191,7 +196,9 @@ internal fun SchoolsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
+                contentPadding =
+                    androidx.compose.foundation.layout
+                        .PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(
@@ -204,9 +211,12 @@ internal fun SchoolsScreen(
                 ) { school ->
                     SchoolListCard(
                         school = school,
-                        distance = if (matchingRoadInputs) {
-                            roadState.distances[school.id]
-                        } else null,
+                        distance =
+                            if (matchingRoadInputs) {
+                                roadState.distances[school.id]
+                            } else {
+                                null
+                            },
                         userLocationAvailable = state.userLocation != null,
                         roadsAvailable = roadState.available,
                         calculating = roadState.calculating || !matchingRoadInputs,
@@ -262,9 +272,10 @@ internal fun SchoolListCard(
     onClick: () -> Unit,
 ) {
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
@@ -289,31 +300,39 @@ internal fun SchoolListCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             when {
-                !school.hasCoordinates -> Text(
-                    "Sin ubicación · toca para ver detalles",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-                !userLocationAvailable -> Text(
-                    "Activa la ubicación para calcular la distancia",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                !roadsAvailable && distance != null -> Text(
-                    "${formatDistanceKm(distance)} en línea recta (no por carretera)",
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                !roadsAvailable -> Text(
-                    if (supportsRoadRouting) "Descarga las carreteras en Archivos"
-                    else "Distancia en línea recta no disponible",
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                !school.hasCoordinates ->
+                    Text(
+                        "Sin ubicación · toca para ver detalles",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                !userLocationAvailable ->
+                    Text(
+                        "Activa la ubicación para calcular la distancia",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                !roadsAvailable && distance != null ->
+                    Text(
+                        "${formatDistanceKm(distance)} en línea recta (no por carretera)",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                !roadsAvailable ->
+                    Text(
+                        if (supportsRoadRouting) {
+                            "Descarga las carreteras en Archivos"
+                        } else {
+                            "Distancia en línea recta no disponible"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 calculating -> Text("Calculando ruta…", style = MaterialTheme.typography.labelMedium)
                 routingError -> Text("No se pudo calcular la ruta", style = MaterialTheme.typography.labelMedium)
-                distance != null -> Text(
-                    "${formatDistanceKm(distance)} por carretera",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                distance != null ->
+                    Text(
+                        "${formatDistanceKm(distance)} por carretera",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 else -> Text("Ruta no disponible", style = MaterialTheme.typography.labelMedium)
             }
             Row(

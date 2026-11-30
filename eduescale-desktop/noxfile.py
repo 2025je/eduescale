@@ -48,7 +48,15 @@ def js_tests(session: Session) -> None:
     )
     if not test_files:
         session.error("No JavaScript test files found.")
-    session.run("node", "--test", *session.posargs, *test_files, external=True)
+    session.run(
+        "node",
+        "--test",
+        "--experimental-test-coverage",
+        "--test-coverage-include=**/eduescale/gui/assets/maplibre/map*.js",
+        *session.posargs,
+        *test_files,
+        external=True,
+    )
 
 
 @session(uv_groups=["lint"])
