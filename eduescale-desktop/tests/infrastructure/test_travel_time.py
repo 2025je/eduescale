@@ -240,6 +240,45 @@ def test_road_metrics_returns_one_school_distance_and_time(tmp_path, mocker):
     assert request["units"] == "kilometers"
 
 
+def test_road_metrics_many_returns_metrics_and_marks_unreachable_destinations(
+    tmp_path, mocker
+):
+    class ValhallaError(Exception):
+        code = 171
+
+    actor = mocker.Mock()
+    actor.matrix.return_value = {
+        "sources_to_targets": [
+            [
+                {"from_index": 0, "to_index": 0, "distance": 8.4, "time": 720},
+                {"from_index": 0, "to_index": 1, "error_code": 171},
+            ]
+        ]
+    }
+    mocker.patch.dict(
+        sys.modules, {"valhalla": SimpleNamespace(ValhallaError=ValhallaError)}
+    )
+    cache = mocker.Mock()
+    cache.actor.return_value = actor
+
+    results = roads.road_metrics_many(
+        tmp_path,
+        (-12, -77),
+        [(-12.1, -77.2), (-12.2, -77.3)],
+        "auto",
+        lambda: False,
+        cache=cache,
+    )
+
+    assert results == [(8.4, 720.0), None]
+    request = actor.matrix.call_args.args[0]
+    assert request["targets"] == [
+        {"lat": -12.1, "lon": -77.2},
+        {"lat": -12.2, "lon": -77.3},
+    ]
+    assert request["units"] == "kilometers"
+
+
 def test_road_metrics_rejects_incomplete_route_data(tmp_path, mocker):
     class ValhallaError(Exception):
         code = 171

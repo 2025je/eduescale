@@ -127,12 +127,18 @@ Item {
                 anchors.fill: parent
                 schoolMode: true
                 travelEnabled: true
+                autoSuggestTravelDistricts: window.workflowStep === 3
                 travelController: window.viewModel.travelTimes.results
                 selectedSchoolForTravel: window.selectedSchoolDetails.schoolId !== undefined
                     ? window.selectedSchoolDetails : null
                 departmentMetadata: window.viewModel.mapDepartmentMetadata
                 provinceMetadata: window.viewModel.mapProvinceMetadata
                 districtCodes: window.viewModel.districtCodes
+                onDistrictsSuggested: function(suggestions, parameters, controller) {
+                    window.showTravelDistrictSuggestions(
+                        suggestions, parameters, controller
+                    );
+                }
                 onSchoolSelected: function(schoolId) {
                     var details = window.viewModel.schoolDetails(schoolId)
                     if (details.schoolId)

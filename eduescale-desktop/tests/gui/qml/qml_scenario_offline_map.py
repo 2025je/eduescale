@@ -38,6 +38,9 @@ from eduescale.gui.models.school_map import SchoolMapAccumulator
 
 
 def run():
+    district_map.setProperty("autoSuggestTravelDistricts", False)
+    live_schools_map.setProperty("autoSuggestTravelDistricts", False)
+
     def open_travel_panel_in_maximized_map():
         assert QMetaObject.invokeMethod(
             district_map.findChild(QObject, "mapBridge"),
@@ -109,16 +112,18 @@ def run():
     child("closeOfflineDatabaseSummaryButton").click()
     application.processEvents()
     assert not summary_dialog.property("visible")
-    offline_map_checkbox = child("offlineMapCheckBox")
+    offline_map_checkbox = child("offlineSchoolVisibilityCheckBox")
     assert offline_map_checkbox.property("visible")
     assert offline_map_checkbox.property("checked")
     window.resize(560, 600)
     application.processEvents()
+    map_surface = district_map.property("mapSurfaceItem")
+    assert offline_map_checkbox.mapToItem(map_surface, QPointF(0, 0)).y() >= 0
     assert (
         offline_map_checkbox.mapToItem(
-            district_map, QPointF(0, offline_map_checkbox.height())
+            map_surface, QPointF(0, offline_map_checkbox.height())
         ).y()
-        <= 0
+        <= map_surface.height()
     )
     assert district_map.property("height") >= 250
     window.resize(1280, 720)
@@ -922,6 +927,19 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
+            'if (map.getLayoutProperty("school-points", "visibility") !== "none")'
+            ' bridge.reportMapError("Los colegios offline siguen visibles");',
+        ),
+    )
+    QTest.qWait(250)
+    assert not district_map.property("loadingError"), district_map.property(
+        "loadingError"
+    )
+    assert QMetaObject.invokeMethod(
+        district_webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
             "if (!travelLayer.area) bridge.reportMapError('Se quitó el área al ocultar colegios');",
         ),
     )
@@ -929,6 +947,47 @@ def run():
     assert not district_map.property("loadingError")
     assert qml_value(district_map, "selectedCodes") == ["15"]
     assert qml_value(window, "selectedOfflineSchoolDetails") == {}
+
+    road_graph = view_model._travel_times._graph
+    road_graph.path.unlink(missing_ok=True)
+    road_graph.stateChanged.emit()
+    assert district_map.setProperty("autoSuggestTravelDistricts", True)
+    assert QMetaObject.invokeMethod(district_map, "scheduleTravelDistrictSuggestions")
+    suggestions_dialog = child("travelDistrictSuggestionsDialog")
+    deadline = time.monotonic() + 20
+    while not suggestions_dialog.property("visible") and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.025)
+    assert suggestions_dialog.property("visible")
+    suggestion_model = child("travelDistrictSuggestionModel")
+    assert suggestion_model.property("count") > 0, suggestions_dialog.property(
+        "errorMessage"
+    )
+    assert suggestions_dialog.property(
+        "selectedDistrictCount"
+    ) == suggestion_model.property("count")
+    deadline = time.monotonic() + 10
+    while controller.districtMetricsBusy and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.025)
+    application.processEvents()
+    assert not controller.districtMetricsBusy
+    metrics = controller.districtMetrics
+    assert len(metrics) == suggestion_model.property("count")
+    first_metrics = next(iter(metrics.values()))
+    assert first_metrics["straight"]["state"] == "ready"
+    assert first_metrics["road"]["state"] == "error"
+    assert child("travelDistrictSuggestionTableHeader").property("visible")
+    suggestion_list = child("travelDistrictSuggestionList")
+    assert suggestion_list.property("count") == suggestion_model.property("count")
+    assert suggestion_list.property("height") > 0
+    assert "Descarga la red vial" in child("travelDistrictMetricsInfo").property("text")
+    suggestions_dialog.findChild(
+        QObject, "travelDistrictSuggestionDismissButton"
+    ).click()
+    QTest.qWait(250)
+    assert not suggestions_dialog.property("visible")
+    assert qml_value(district_map, "selectedCodes") == ["15"]
 
     offline_map_checkbox.click()
     deadline = time.monotonic() + 10
@@ -953,6 +1012,15 @@ def run():
     assert not district_map.findChild(QObject, "downloadRoadGraphButton").property(
         "enabled"
     )
+    assert view_model.mapDistrictProperties("150101")
+    assert view_model.mapDistrictProperties("150102")
+    assert QMetaObject.invokeMethod(
+        child("filterScrollView"),
+        "applySuggestedDistricts",
+        Q_ARG("QVariant", ["150101", "150102"]),
+    )
+    assert window.property("mapLevel") == "district"
+    assert qml_value(window, "selectedDistrictCodes") == ["150101", "150102"]
 
 
 if __name__ == "__main__":

@@ -195,6 +195,11 @@ Las áreas se calculan automáticamente al elegir o mover el origen y al cambiar
 el tiempo, las casillas, el transporte o la velocidad. Usa **Maximizar mapa**
 para ocupar la ventana y **Restaurar mapa** o Escape para volver a la vista
 anterior.
+Al terminar el cálculo, el mapa propone los distritos que intersectan las áreas
+activadas. La tabla muestra distancia y tiempo estimados hasta un punto interior
+representativo de cada distrito, en línea recta y por carretera. Puedes
+desmarcar los que no quieras; al aplicar la selección, vuelve a la configuración
+para agregarla como una búsqueda.
 
 La opción **Línea recta** es una estimación con velocidad configurable (40 km/h
 en automóvil o 5 km/h a pie por defecto); el área es un círculo aproximado y

@@ -79,6 +79,11 @@ ApplicationWindow {
         value: window.viewModel.darkTheme
     }
 
+    ListModel {
+        id: travelDistrictSuggestionModel
+        objectName: "travelDistrictSuggestionModel"
+    }
+
     onClosing: {
         viewModel.saveWindowSize(width, height)
         viewModel.shutdown()
@@ -97,6 +102,139 @@ ApplicationWindow {
     function addFilterSet() { searchConfiguration.addFilterSet() }
     function selectedFilterSets() { return searchConfiguration.selectedFilterSets() }
     function currentSearchSummary() { return searchConfiguration.currentSearchSummary() }
+
+    function formatDistrictDistance(metric) {
+        if (!metric)
+            return travelDistrictSuggestionsDialog.metricsController
+                && travelDistrictSuggestionsDialog.metricsController.districtMetricsBusy
+                ? "Calculando…" : "—";
+        if (metric.state === "loading")
+            return "Calculando…";
+        if (metric.state === "error")
+            return "—";
+        return Number(metric.distanceKm).toFixed(1);
+    }
+
+    function formatDistrictDuration(metric) {
+        if (!metric)
+            return travelDistrictSuggestionsDialog.metricsController
+                && travelDistrictSuggestionsDialog.metricsController.districtMetricsBusy
+                ? "Calculando…" : "—";
+        if (metric.state === "loading")
+            return "Calculando…";
+        if (metric.state === "error")
+            return "—";
+        var minutes = Math.round(Number(metric.seconds) / 60);
+        if (minutes < 60)
+            return minutes + " min";
+        var hours = Math.floor(minutes / 60);
+        var remainingMinutes = minutes % 60;
+        return remainingMinutes
+            ? hours + " h " + remainingMinutes + " min"
+            : hours + " h";
+    }
+
+    function syncTravelDistrictMetrics() {
+        var controller = travelDistrictSuggestionsDialog.metricsController;
+        if (!controller)
+            return;
+        var metrics = controller.districtMetrics;
+        for (var index = 0; index < travelDistrictSuggestionModel.count; index++) {
+            var code = travelDistrictSuggestionModel.get(index).code;
+            var districtMetrics = metrics[code] || {};
+            travelDistrictSuggestionModel.setProperty(
+                index, "straightDistanceText",
+                formatDistrictDistance(districtMetrics.straight)
+            );
+            travelDistrictSuggestionModel.setProperty(
+                index, "straightDurationText",
+                formatDistrictDuration(districtMetrics.straight)
+            );
+            travelDistrictSuggestionModel.setProperty(
+                index, "roadDistanceText",
+                formatDistrictDistance(districtMetrics.road)
+            );
+            travelDistrictSuggestionModel.setProperty(
+                index, "roadDurationText",
+                formatDistrictDuration(districtMetrics.road)
+            );
+        }
+        travelDistrictSuggestionsDialog.metricsError = controller.districtMetricsError;
+    }
+
+    function showTravelDistrictSuggestions(suggestions, parameters, controller) {
+        travelDistrictSuggestionModel.clear();
+        travelDistrictSuggestionsDialog.errorMessage = "";
+        travelDistrictSuggestionsDialog.metricsError = "";
+        if (travelDistrictSuggestionsDialog.metricsController)
+            travelDistrictSuggestionsDialog.metricsController.cancelDistrictMetrics();
+        travelDistrictSuggestionsDialog.metricsController = null;
+        if (!suggestions || typeof suggestions.length !== "number") {
+            travelDistrictSuggestionsDialog.errorMessage =
+                "No se pudo interpretar la lista de distritos sugeridos.";
+            travelDistrictSuggestionsDialog.open();
+            return;
+        }
+
+        var seen = new Set();
+        var destinations = [];
+        for (var index = 0; index < suggestions.length; index++) {
+            var suggestion = suggestions[index];
+            var code = suggestion ? String(suggestion.code) : "";
+            if (seen.has(code))
+                continue;
+            var latitude = suggestion ? Number(suggestion.latitude) : NaN;
+            var longitude = suggestion ? Number(suggestion.longitude) : NaN;
+            if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+                    || latitude < -90 || latitude > 90
+                    || longitude < -180 || longitude > 180) {
+                travelDistrictSuggestionModel.clear();
+                travelDistrictSuggestionsDialog.errorMessage =
+                    "Un distrito no tiene un punto representativo válido.";
+                travelDistrictSuggestionsDialog.open();
+                return;
+            }
+            var properties = viewModel.mapDistrictProperties(code);
+            if (!properties) {
+                travelDistrictSuggestionModel.clear();
+                travelDistrictSuggestionsDialog.errorMessage =
+                    "No se pudo cargar la información de los distritos sugeridos.";
+                travelDistrictSuggestionsDialog.open();
+                return;
+            }
+            seen.add(code);
+            destinations.push({code, latitude, longitude});
+            var label = [properties.district, properties.province, properties.department]
+                .filter(Boolean).join(" · ");
+            travelDistrictSuggestionModel.append({
+                code: code,
+                label: label,
+                selected: true,
+                straightDistanceText: "Calculando…",
+                straightDurationText: "Calculando…",
+                roadDistanceText: "Calculando…",
+                roadDurationText: "Calculando…"
+            });
+        }
+        if (travelDistrictSuggestionModel.count === 0)
+            travelDistrictSuggestionsDialog.errorMessage =
+                "No se encontraron distritos que intersecten el área de alcance.";
+        else if (!controller || !parameters) {
+            travelDistrictSuggestionsDialog.metricsError =
+                "No se pudieron iniciar los cálculos de distancia y tiempo.";
+        } else {
+            travelDistrictSuggestionsDialog.metricsController = controller;
+            controller.calculateDistrictDistanceTimes(
+                JSON.stringify(destinations),
+                Number(parameters.originLatitude),
+                Number(parameters.originLongitude),
+                String(parameters.transport),
+                Number(parameters.speed)
+            );
+        }
+        travelDistrictSuggestionsDialog.open();
+        syncTravelDistrictMetrics();
+    }
 
     function fileNameFromUrl(url) {
         var path = url.split(/[?#]/)[0]
@@ -223,6 +361,255 @@ ApplicationWindow {
             onScrapeRequested: window.requestConfirmation(
                 "scrape", window.viewModel.defaultOutputUrl
             )
+        }
+    }
+
+    StyledDialog {
+        id: travelDistrictSuggestionsDialog
+        objectName: "travelDistrictSuggestionsDialog"
+        property string errorMessage: ""
+        property string metricsError: ""
+        property var metricsController: null
+        readonly property int selectedDistrictCount: {
+            var count = 0;
+            for (var index = 0; index < travelDistrictSuggestionModel.count; index++) {
+                if (travelDistrictSuggestionModel.get(index).selected)
+                    count++;
+            }
+            return count;
+        }
+        title: "Distritos dentro del área de alcance"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(window.width - 40, 760)
+        height: Math.min(window.height - 40, 620)
+        standardButtons: Dialog.NoButton
+        onClosed: {
+            if (metricsController)
+                metricsController.cancelDistrictMetrics();
+            metricsController = null;
+        }
+
+        Connections {
+            target: travelDistrictSuggestionsDialog.metricsController
+            function onStateChanged() {
+                window.syncTravelDistrictMetrics();
+            }
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            Label {
+                objectName: "travelDistrictSuggestionMessage"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: travelDistrictSuggestionsDialog.errorMessage.length
+                    ? travelDistrictSuggestionsDialog.errorMessage
+                    : "Se encontraron " + travelDistrictSuggestionModel.count
+                        + " distritos. Desmarca los que no quieras incluir."
+                color: window.textColor
+            }
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "Distancia y tiempo estimados desde el origen hasta un punto "
+                    + "interior representativo de cada distrito."
+                color: window.mutedTextColor
+                font.pixelSize: window.smallFontSize
+            }
+
+            Label {
+                objectName: "travelDistrictMetricsInfo"
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                visible: travelDistrictSuggestionsDialog.metricsError.length > 0
+                    || (travelDistrictSuggestionsDialog.metricsController
+                        && (!travelDistrictSuggestionsDialog.metricsController.roadGraph.supported
+                            || !travelDistrictSuggestionsDialog.metricsController.roadGraph.available))
+                text: travelDistrictSuggestionsDialog.metricsError.length
+                    ? travelDistrictSuggestionsDialog.metricsError
+                    : !travelDistrictSuggestionsDialog.metricsController
+                    ? ""
+                    : !travelDistrictSuggestionsDialog.metricsController.roadGraph.supported
+                    ? "El cálculo por carretera requiere Python 3.12 o superior."
+                    : !travelDistrictSuggestionsDialog.metricsController.roadGraph.available
+                    ? "Descarga la red vial para obtener las métricas por carretera."
+                    : ""
+                color: window.mutedTextColor
+                font.pixelSize: window.smallFontSize
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                visible: travelDistrictSuggestionModel.count > 0
+
+                StyledButton {
+                    variant: "secondary"
+                    text: "Seleccionar todos"
+                    onClicked: {
+                        for (var index = 0; index < travelDistrictSuggestionModel.count; index++)
+                            travelDistrictSuggestionModel.setProperty(index, "selected", true);
+                    }
+                }
+
+                StyledButton {
+                    variant: "secondary"
+                    text: "Deseleccionar todos"
+                    onClicked: {
+                        for (var index = 0; index < travelDistrictSuggestionModel.count; index++)
+                            travelDistrictSuggestionModel.setProperty(index, "selected", false);
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+                Label {
+                    text: travelDistrictSuggestionsDialog.selectedDistrictCount
+                        + " seleccionados"
+                    color: window.mutedTextColor
+                }
+            }
+
+            RowLayout {
+                objectName: "travelDistrictSuggestionTableHeader"
+                Layout.fillWidth: true
+                visible: travelDistrictSuggestionModel.count > 0
+                spacing: 6
+
+                Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 180
+                    Layout.preferredWidth: 240
+                    text: "Distrito"
+                    font.weight: Font.DemiBold
+                    color: window.mutedTextColor
+                }
+                Label {
+                    objectName: "travelDistrictSuggestionStraightDuration"
+                    Layout.minimumWidth: 58
+                    Layout.preferredWidth: 72
+                    text: "Recta\nkm"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.weight: Font.DemiBold
+                    color: window.mutedTextColor
+                }
+                Label {
+                    objectName: "travelDistrictSuggestionRoadDistance"
+                    Layout.minimumWidth: 58
+                    Layout.preferredWidth: 72
+                    text: "Recta\ntiempo"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.weight: Font.DemiBold
+                    color: window.mutedTextColor
+                }
+                Label {
+                    objectName: "travelDistrictSuggestionRoadDuration"
+                    Layout.minimumWidth: 58
+                    Layout.preferredWidth: 82
+                    text: "Carretera\nkm"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.weight: Font.DemiBold
+                    color: window.mutedTextColor
+                }
+                Label {
+                    Layout.minimumWidth: 58
+                    Layout.preferredWidth: 82
+                    text: "Carretera\ntiempo"
+                    horizontalAlignment: Text.AlignHCenter
+                    wrapMode: Text.WordWrap
+                    font.weight: Font.DemiBold
+                    color: window.mutedTextColor
+                }
+            }
+
+            ListView {
+                objectName: "travelDistrictSuggestionList"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 160
+                Layout.preferredHeight: 360
+                clip: true
+                visible: travelDistrictSuggestionModel.count > 0
+                model: travelDistrictSuggestionModel
+                spacing: 2
+                delegate: RowLayout {
+                    width: ListView.view.width
+                    spacing: 6
+
+                    StyledCheckBox {
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 180
+                        Layout.preferredWidth: 240
+                        text: model.label
+                        checked: model.selected
+                        onToggled: travelDistrictSuggestionModel.setProperty(
+                            index, "selected", checked
+                        )
+                    }
+                    Label {
+                        objectName: "travelDistrictSuggestionStraightDistance"
+                        Layout.minimumWidth: 58
+                        Layout.preferredWidth: 72
+                        text: model.straightDistanceText
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    Label {
+                        Layout.minimumWidth: 58
+                        Layout.preferredWidth: 72
+                        text: model.straightDurationText
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    Label {
+                        Layout.minimumWidth: 58
+                        Layout.preferredWidth: 82
+                        text: model.roadDistanceText
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    Label {
+                        Layout.minimumWidth: 58
+                        Layout.preferredWidth: 82
+                        text: model.roadDurationText
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                StyledButton {
+                    objectName: "travelDistrictSuggestionDismissButton"
+                    variant: "secondary"
+                    text: "Ahora no"
+                    onClicked: travelDistrictSuggestionsDialog.close()
+                }
+                StyledButton {
+                    variant: "primary"
+                    text: "Usar distritos seleccionados"
+                    enabled: travelDistrictSuggestionsDialog.selectedDistrictCount > 0
+                        && !travelDistrictSuggestionsDialog.errorMessage.length
+                    onClicked: {
+                        var codes = [];
+                        for (var index = 0; index < travelDistrictSuggestionModel.count; index++) {
+                            var item = travelDistrictSuggestionModel.get(index);
+                            if (item.selected)
+                                codes.push(item.code);
+                        }
+                        if (!searchConfiguration.applySuggestedDistricts(codes))
+                            return;
+                        window.returnToSearchConfiguration();
+                        travelDistrictSuggestionsDialog.close();
+                    }
+                }
+            }
         }
     }
 

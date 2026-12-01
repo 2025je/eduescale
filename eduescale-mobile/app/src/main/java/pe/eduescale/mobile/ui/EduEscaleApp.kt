@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -47,6 +48,8 @@ import pe.eduescale.mobile.ui.schools.SavedSearchViewModel
 import pe.eduescale.mobile.ui.schools.SchoolsScreen
 import pe.eduescale.mobile.ui.theme.EduEscaleTheme
 import pe.eduescale.mobile.ui.theme.ThemeViewModel
+
+internal val LocalBottomSystemInsetPx = staticCompositionLocalOf { 0 }
 
 @Composable
 fun EduEscaleApp(
@@ -138,7 +141,7 @@ fun EduEscaleApp(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 NavigationBar(
-                    windowInsets = WindowInsets.navigationBars,
+                    windowInsets = WindowInsets(0, 0, 0, LocalBottomSystemInsetPx.current),
                     containerColor = MaterialTheme.colorScheme.surface,
                 ) {
                     destinations.forEach { destination ->

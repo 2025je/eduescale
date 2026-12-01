@@ -129,6 +129,135 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
             && !polygon.slice(1).some(ring => insideRing(point, ring));
     }
 
+    function polygonBounds(polygon) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const ring of polygon) {
+            for (const point of ring) {
+                minX = Math.min(minX, point[0]);
+                minY = Math.min(minY, point[1]);
+                maxX = Math.max(maxX, point[0]);
+                maxY = Math.max(maxY, point[1]);
+            }
+        }
+        return {minX, minY, maxX, maxY};
+    }
+
+    function boundsIntersect(left, right) {
+        return left.minX <= right.maxX && left.maxX >= right.minX
+            && left.minY <= right.maxY && left.maxY >= right.minY;
+    }
+
+    function pointOnSegment(point, start, end) {
+        const cross = (end[0] - start[0]) * (point[1] - start[1])
+            - (end[1] - start[1]) * (point[0] - start[0]);
+        const epsilon = 1e-10;
+        return Math.abs(cross) <= epsilon
+            && point[0] >= Math.min(start[0], end[0]) - epsilon
+            && point[0] <= Math.max(start[0], end[0]) + epsilon
+            && point[1] >= Math.min(start[1], end[1]) - epsilon
+            && point[1] <= Math.max(start[1], end[1]) + epsilon;
+    }
+
+    function segmentsIntersect(a, b, c, d) {
+        const orientation = (first, second, point) =>
+            (second[0] - first[0]) * (point[1] - first[1])
+                - (second[1] - first[1]) * (point[0] - first[0]);
+        const abC = orientation(a, b, c);
+        const abD = orientation(a, b, d);
+        const cdA = orientation(c, d, a);
+        const cdB = orientation(c, d, b);
+        if (((abC > 0 && abD < 0) || (abC < 0 && abD > 0))
+                && ((cdA > 0 && cdB < 0) || (cdA < 0 && cdB > 0)))
+            return true;
+        return pointOnSegment(c, a, b) || pointOnSegment(d, a, b)
+            || pointOnSegment(a, c, d) || pointOnSegment(b, c, d);
+    }
+
+    function ringsIntersect(left, right) {
+        for (let leftIndex = 0; leftIndex < left.length; leftIndex++) {
+            const leftStart = left[leftIndex];
+            const leftEnd = left[(leftIndex + 1) % left.length];
+            for (let rightIndex = 0; rightIndex < right.length; rightIndex++) {
+                if (segmentsIntersect(
+                    leftStart,
+                    leftEnd,
+                    right[rightIndex],
+                    right[(rightIndex + 1) % right.length]
+                ))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    function polygonIntersects(left, right) {
+        if (left[0].some(point => insidePolygon(point, right))
+                || right[0].some(point => insidePolygon(point, left)))
+            return true;
+        return left.some(leftRing => right.some(rightRing =>
+            ringsIntersect(leftRing, rightRing)
+        ));
+    }
+
+    function districtSuggestionsForAreas(areas) {
+        if (!Array.isArray(areas) || areas.length === 0)
+            return Promise.reject(new Error("No hay áreas de alcance para analizar."));
+
+        const areaPolygons = [];
+        function addGeometry(geometry) {
+            const geometryPolygons = polygons(geometry);
+            if (geometryPolygons.length === 0)
+                throw new Error("El área de alcance no contiene polígonos válidos.");
+            for (const polygon of geometryPolygons) {
+                const bounds = polygonBounds(polygon);
+                if (!Number.isFinite(bounds.minX) || !Number.isFinite(bounds.minY)
+                        || !Number.isFinite(bounds.maxX) || !Number.isFinite(bounds.maxY))
+                    throw new Error("El área de alcance contiene coordenadas inválidas.");
+                areaPolygons.push({polygon, bounds});
+            }
+        }
+        for (const area of areas) {
+            if (area && area.type === "FeatureCollection"
+                    && Array.isArray(area.features)) {
+                for (const feature of area.features)
+                    addGeometry(feature && feature.geometry);
+            } else if (area && area.type === "Feature") {
+                addGeometry(area.geometry);
+            } else {
+                addGeometry(area);
+            }
+        }
+        if (areaPolygons.length === 0)
+            return Promise.reject(new Error("El área de alcance no contiene polígonos válidos."));
+
+        const provinceCodes = hierarchy.provinces.features.map(feature =>
+            String(feature.properties.code)
+        );
+        return getVisibleFeatures("district", provinceCodes).then(features =>
+            features.filter(feature =>
+                polygons(feature.geometry).some(polygon => {
+                    const bounds = polygonBounds(polygon);
+                    return areaPolygons.some(area =>
+                        boundsIntersect(bounds, area.bounds)
+                            && polygonIntersects(polygon, area.polygon)
+                    );
+                })
+            ).map(feature => {
+                const point = interiorPoint(feature.geometry);
+                if (!point)
+                    throw new Error(
+                        "No se pudo encontrar un punto representativo para el distrito "
+                            + String(feature.properties.ubigeo) + "."
+                    );
+                return {
+                    code: String(feature.properties.ubigeo),
+                    latitude: point[1],
+                    longitude: point[0]
+                };
+            }).sort((left, right) => left.code.localeCompare(right.code))
+        );
+    }
+
     function interiorPoint(geometry) {
         let best = null, widest = 0;
         for (const polygon of polygons(geometry)) {
@@ -291,7 +420,8 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         get provinces() { return hierarchy && hierarchy.provinces; },
         departmentFeatures() { return normalizeFeatures(hierarchy.departments.features, "department"); },
         featureCode, normalizeFeatures, getVisibleFeatures, polygons,
-        insidePolygon, interiorPoint, setSelectedCodes, setMapView,
+        insidePolygon, interiorPoint, districtSuggestionsForAreas,
+        setSelectedCodes, setMapView,
         selectBoundary, restoreAfterStyle
     });
 };

@@ -252,3 +252,78 @@ def road_metrics(
             raise ValueError(f"El motor devolvió una {label} no válida.")
         values.append(float(value))
     return values[0], values[1]
+
+
+def road_metrics_many(
+    graph: Path,
+    origin: tuple[float, float],
+    destinations: list[tuple[float, float]],
+    transport: str,
+    cancelled: Callable[[], bool],
+    *,
+    cache: RoadActorCache | None = None,
+) -> list[tuple[float, float] | None]:
+    if not destinations:
+        return []
+    actor = cache.actor(graph, transport) if cache else _road_actor(graph, transport)
+    from valhalla import ValhallaError  # type: ignore[import-untyped]
+
+    source = {"lat": origin[0], "lon": origin[1]}
+    results: list[tuple[float, float] | None] = []
+    for offset in range(0, len(destinations), 50):
+        if cancelled():
+            raise SearchCancelled
+        batch = destinations[offset : offset + 50]
+        try:
+            response = actor.matrix(
+                {
+                    "sources": [source],
+                    "targets": [
+                        {"lat": latitude, "lon": longitude}
+                        for latitude, longitude in batch
+                    ],
+                    "costing": transport,
+                    "units": "kilometers",
+                }
+            )
+        except ValhallaError as error:
+            if error.code in {154, 170, 171}:
+                results.extend([None] * len(batch))
+                continue
+            raise
+        if cancelled():
+            raise SearchCancelled
+        rows = response.get("sources_to_targets")
+        if (
+            not isinstance(rows, list)
+            or len(rows) != 1
+            or not isinstance(rows[0], list)
+            or len(rows[0]) != len(batch)
+        ):
+            raise ValueError("El motor devolvió una matriz de rutas incompleta.")
+        for index, result in enumerate(rows[0]):
+            if result is None or (
+                isinstance(result, dict)
+                and (result.get("error_code") or result.get("distance") is None)
+            ):
+                results.append(None)
+                continue
+            if (
+                not isinstance(result, dict)
+                or result.get("from_index") != 0
+                or result.get("to_index") != index
+            ):
+                raise ValueError("El motor devolvió una matriz de rutas no válida.")
+            values = []
+            for key, label in (("distance", "distancia"), ("time", "tiempo")):
+                value = result.get(key)
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not math.isfinite(value)
+                    or value < 0
+                ):
+                    raise ValueError(f"El motor devolvió una {label} no válida.")
+                values.append(float(value))
+            results.append((values[0], values[1]))
+    return results

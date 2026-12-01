@@ -159,6 +159,32 @@ window.createTravelLayer = function(getMap, getBridge, boundaries) {
         source.setData(area);
     };
 
+    function suggestDistrictsWithinTravelArea(includeStraight, includeRoad) {
+        const areas = [];
+        if (includeStraight && travelState.travelArea)
+            areas.push(travelState.travelArea);
+        if (includeRoad && travelState.travelRoadArea)
+            areas.push(travelState.travelRoadArea);
+        if (areas.length === 0)
+            return Promise.reject(new Error("No hay polígonos de alcance disponibles."));
+        return Promise.resolve()
+            .then(() => boundaries.districtSuggestionsForAreas(areas))
+            .then(suggestions => {
+                const bridge = getBridge();
+                if (bridge)
+                    bridge.reportTravelDistrictSuggestionsFromWeb(
+                        JSON.stringify(suggestions)
+                    );
+            }).catch(error => {
+                const bridge = getBridge();
+                if (bridge)
+                    bridge.reportTravelError(
+                        "No se pudieron identificar los distritos del área: "
+                            + String(error && error.message ? error.message : error)
+                    );
+            });
+    }
+
 
     return Object.freeze({
         get enabled() { return travelState.travelEnabled; },
@@ -173,6 +199,7 @@ window.createTravelLayer = function(getMap, getBridge, boundaries) {
         setOrigin: setTravelOrigin,
         findDistrictAtPoint,
         districtLabel: districtTravelLabel,
-        pickTravelOrigin, setTravelEnabled, setTravelArea
+        pickTravelOrigin, setTravelEnabled, setTravelArea,
+        suggestDistrictsWithinTravelArea
     });
 };

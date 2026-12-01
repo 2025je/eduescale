@@ -221,3 +221,65 @@ def test_selected_school_metrics_calculate_both_and_discard_stale_results(
     controller._school_metrics_failed(request_id, "school", "road", "stale")
     assert controller.schoolMetrics == {}
     controller.shutdown()
+
+
+def test_district_distance_time_calculations_include_both_methods(tmp_path, mocker):
+    application = QCoreApplication.instance() or QCoreApplication([])
+    graph = RoadGraphManager(tmp_path)
+    if not graph.supported:
+        pytest.skip("Road routing requires Python 3.12 or newer")
+    graph.path.parent.mkdir(parents=True)
+    graph.path.touch()
+    road_metrics = mocker.patch(
+        "eduescale.gui.adapters.travel_time.road_metrics_many",
+        return_value=[(17.5, 1200.0), None],
+    )
+    controller = TravelTimeController(graph)
+    destinations = [
+        {"code": "150101", "latitude": 0, "longitude": 1},
+        {"code": "150102", "latitude": 0, "longitude": 2},
+    ]
+
+    controller.calculateDistrictDistanceTimes(
+        json.dumps(destinations), 0, 0, "auto", 60
+    )
+    deadline = time.monotonic() + 5
+    while controller.districtMetricsBusy and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.01)
+
+    metrics = controller.districtMetrics
+    assert not controller.districtMetricsBusy
+    assert metrics["150101"]["straight"]["state"] == "ready"
+    assert 111 < metrics["150101"]["straight"]["distanceKm"] < 112
+    assert metrics["150101"]["road"] == {
+        "state": "ready",
+        "distanceKm": 17.5,
+        "seconds": 1200.0,
+    }
+    assert metrics["150102"]["road"]["state"] == "error"
+    road_metrics.assert_called_once()
+    controller.shutdown()
+
+
+def test_district_metrics_keep_straight_values_when_road_graph_is_missing(tmp_path):
+    application = QCoreApplication.instance() or QCoreApplication([])
+    controller = TravelTimeController(RoadGraphManager(tmp_path))
+
+    controller.calculateDistrictDistanceTimes(
+        json.dumps([{"code": "150101", "latitude": 0, "longitude": 1}]),
+        0,
+        0,
+        "auto",
+        60,
+    )
+    deadline = time.monotonic() + 5
+    while controller.districtMetricsBusy and time.monotonic() < deadline:
+        application.processEvents()
+        time.sleep(0.01)
+
+    metrics = controller.districtMetrics["150101"]
+    assert metrics["straight"]["state"] == "ready"
+    assert metrics["road"]["state"] == "error"
+    assert "Descarga primero" in metrics["road"]["error"]
+    controller.shutdown()

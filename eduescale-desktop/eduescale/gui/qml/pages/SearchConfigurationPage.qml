@@ -72,6 +72,45 @@ ScrollView {
         viewModel.selectRegion("");
     }
 
+    function applySuggestedDistricts(codes) {
+        if (!codes || typeof codes.length !== "number" || codes.length === 0) {
+            filterNotice = "No hay distritos sugeridos para seleccionar.";
+            return false;
+        }
+        var uniqueCodes = [];
+        var departmentCodes = [];
+        var provinceCodes = [];
+        for (var index = 0; index < codes.length; index++) {
+            var code = String(codes[index]);
+            var properties = viewModel.mapDistrictProperties(code);
+            if (!properties) {
+                filterNotice = "No se encontró la información de uno de los distritos sugeridos.";
+                return false;
+            }
+            if (uniqueCodes.indexOf(code) < 0) {
+                uniqueCodes.push(code);
+                if (departmentCodes.indexOf(properties.departmentCode) < 0)
+                    departmentCodes.push(properties.departmentCode);
+                if (provinceCodes.indexOf(properties.provinceCode) < 0)
+                    provinceCodes.push(properties.provinceCode);
+            }
+        }
+
+        locationTabs.currentIndex = 0;
+        clearLocationSelection();
+        if (!mapSelection.update("department", departmentCodes)
+                || !mapSelection.advance()
+                || !mapSelection.update("province", provinceCodes)
+                || !mapSelection.advance()
+                || !mapSelection.update("district", uniqueCodes)) {
+            clearMapSelection();
+            filterNotice = "No se pudo aplicar la selección de distritos sugeridos.";
+            return false;
+        }
+        filterNotice = uniqueCodes.length + " distritos seleccionados. Pulsa «Agregar búsqueda» para usarlos como filtro.";
+        return true;
+    }
+
     function hasActiveFilters() {
         return filterSetsModel.count > 0 || mapLevel !== "department" || selectedDepartmentCodes.length > 0 || selectedProvinceCodes.length > 0 || selectedDistrictCodes.length > 0 || departmentCombo.currentValue || provinceCombo.currentValue || districtCombo.currentValue || publicManagement.checked || publicConventionManagement.checked || privateManagement.checked || initialLevel.checked || primaryLevel.checked || secondaryLevel.checked || alternativeLevel.checked || specialLevel.checked || pedagogicalLevel.checked || artisticLevel.checked || technologicalLevel.checked || cetproLevel.checked;
     }
@@ -378,25 +417,13 @@ ScrollView {
                                         }
                                     }
 
-                                    StyledCheckBox {
-                                        id: offlineMapCheckBox
-                                        objectName: "offlineMapCheckBox"
-                                        Layout.fillWidth: true
-                                        visible: viewModel.dataSource === "offline"
-                                        checked: true
-                                        text: "Mostrar colegios de la base offline"
-                                        onCheckedChanged: {
-                                            if (districtMap.offlineOverlayInitialized)
-                                                viewModel.setOfflineMapVisible(checked);
-                                        }
-                                    }
-
                                     DistrictMap {
                                         id: districtMap
                                         objectName: "districtMap"
-                                        property bool offlineOverlayInitialized: false
-                                        schoolOverlay: viewModel.dataSource === "offline" && offlineMapCheckBox.checked
+                                        schoolOverlayControl: viewModel.dataSource === "offline"
+                                        schoolOverlay: viewModel.dataSource === "offline" && districtMap.schoolLocationsVisible
                                         travelEnabled: viewModel.dataSource === "offline"
+                                        autoSuggestTravelDistricts: viewModel.dataSource === "offline"
                                         travelController: viewModel.travelTimes.offline
                                         selectedSchoolForTravel: filterScrollView.selectedOfflineSchoolDetails.schoolId !== undefined ? filterScrollView.selectedOfflineSchoolDetails : null
                                         Layout.fillWidth: true
@@ -411,6 +438,13 @@ ScrollView {
                                         provinceMetadata: viewModel.mapProvinceMetadata
                                         districtCodes: viewModel.districtCodes
                                         onSelectedCodesChanged: filterScrollView.filterNotice = ""
+                                        onDistrictsSuggested: function (
+                                            suggestions, parameters, controller
+                                        ) {
+                                            window.showTravelDistrictSuggestions(
+                                                suggestions, parameters, controller
+                                            );
+                                        }
                                         onMapSelectionChanged: function (level, codes) {
                                             filterScrollView.updateMapSelection(level, codes);
                                         }
@@ -419,9 +453,11 @@ ScrollView {
                                             if (details.schoolId)
                                                 filterScrollView.selectedOfflineSchoolDetails = details;
                                         }
+                                        onOfflineSchoolVisibilityChanged: function (visible) {
+                                            viewModel.setOfflineMapVisible(visible);
+                                        }
                                         Component.onCompleted: Qt.callLater(function () {
-                                            districtMap.offlineOverlayInitialized = true;
-                                            viewModel.setOfflineMapVisible(offlineMapCheckBox.checked);
+                                            viewModel.setOfflineMapVisible(districtMap.schoolLocationsVisible);
                                         })
                                     }
 

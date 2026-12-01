@@ -16,6 +16,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -44,6 +46,7 @@ import pe.eduescale.mobile.routing.RoadRoutingViewModel
 import pe.eduescale.mobile.ui.AppEventCoordinator
 import pe.eduescale.mobile.ui.EduEscaleApp
 import pe.eduescale.mobile.ui.EduEscaleViewModel
+import pe.eduescale.mobile.ui.LocalBottomSystemInsetPx
 import pe.eduescale.mobile.ui.files.SchoolFileImportViewModel
 import pe.eduescale.mobile.ui.files.StorageSpaceViewModel
 import pe.eduescale.mobile.ui.map.OfflineMapsViewModel
@@ -71,6 +74,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var mapCoordinator: SchoolMapCoordinator
     private lateinit var appEventCoordinator: AppEventCoordinator
     private var passwordDialog: AlertDialog? = null
+    private val bottomSystemInsetPx = mutableIntStateOf(0)
 
     private val mapCameraStore by lazy { MapCameraStore(this) }
     private val reminderController by lazy {
@@ -186,84 +190,88 @@ class MainActivity : ComponentActivity() {
         root.addView(
             ComposeView(this).apply {
                 setContent {
-                    EduEscaleApp(
-                        viewModel = viewModel,
-                        activityViewModel = activityViewModel,
-                        savedSearchViewModel = savedSearchViewModel,
-                        offlineMapsViewModel = offlineMapsViewModel,
-                        schoolFileImportViewModel = schoolFileImportViewModel,
-                        storageSpaceViewModel = storageSpaceViewModel,
-                        themeViewModel = themeViewModel,
-                        reminderViewModel = reminderViewModel,
-                        roadRoutingViewModel = roadRoutingViewModel,
-                        onReminderMessage = ::showReminderMessage,
-                        onMapTouchEnabled = { enabled -> root.mapTouchEnabled = enabled },
-                        onThemeChanged = { darkTheme ->
-                            WindowCompat.getInsetsController(window, window.decorView).apply {
-                                isAppearanceLightStatusBars = !darkTheme
-                                isAppearanceLightNavigationBars = !darkTheme
-                            }
-                        },
-                        onMapTopOverlayBottomChanged = {
-                            root.mapTopOverlayBottomPx = it
-                        },
-                        onSchoolDetailsSheetShown = { school, sheetTopOnScreen ->
-                            mapController.alignSelectedSchoolWithSheet(
-                                school,
-                                sheetTopOnScreen,
-                                root.mapTopOverlayBottomPx,
-                            )
-                        },
-                        onMapDownloadControlBoundsChanged = { left, top, right, bottom ->
-                            root.mapDownloadControlBounds.set(left, top, right, bottom)
-                        },
-                        onPickFile = { openDocument.launch(arrayOf("*/*")) },
-                        onImportSavedSearches = {
-                            openSavedSearches.launch(arrayOf("application/json", "text/json"))
-                        },
-                        onExportSavedSearches = {
-                            createSavedSearches.launch("EduEscale-busquedas.json")
-                        },
-                        onLocate = locationController::showMyLocation,
-                        onApplyFilters = viewModel::setFilters,
-                        onSchoolSelected = { school -> mapCoordinator.selectSchool(school, focusMap = true) },
-                        onDirections = schoolNavigator::showNavigationOptions,
-                        onShare = schoolNavigator::shareSchoolLocation,
-                        onAddComment = activityViewModel::addComment,
-                        onDeleteComment = activityViewModel::deleteComment,
-                        onEditComment = activityViewModel::editComment,
-                        onSearchComments = activityViewModel::searchComments,
-                        onAddReminder = reminderViewModel::createSchoolReminder,
-                        onDeleteReminder = reminderViewModel::deleteSchoolReminder,
-                        onMarkAsVisited = { schoolId, schoolName -> visitViewModel.markAsVisited(schoolId, schoolName, "") },
-                        onScheduleVisit = {
-                            schoolId,
-                            schoolName,
-                            dateMillis,
-                            ->
-                            visitViewModel.scheduleVisit(schoolId, schoolName, dateMillis)
-                        },
-                        onReportPermissionDenied = {
-                            schoolId,
-                            schoolName,
-                            reason,
-                            ->
-                            visitViewModel.reportPermissionDenied(schoolId, schoolName, reason)
-                        },
-                        onExportActivityBackup = {
-                            createActivityBackup.launch("EduEscale-copia.json")
-                        },
-                        onImportActivityBackup = {
-                            openActivityBackup.launch(arrayOf("application/json"))
-                        },
-                        onDownloadVisibleArea = offlineMapsViewModel::downloadVisibleMapArea,
-                        onToggleOfflineMapArea = offlineMapsViewModel::setOfflineMapAreaDownloadState,
-                        onDeleteOfflineMapArea = offlineMapsViewModel::deleteOfflineMapArea,
-                        onRefreshActivityHistory = activityViewModel::refreshActivityHistory,
-                        onEditHistoryComment = activityViewModel::editHistoryComment,
-                        onEditHistoryReminder = reminderViewModel::editHistoryReminder,
-                        onClearSelection = mapCoordinator::clearSelection,
-                    )
+                    CompositionLocalProvider(
+                        LocalBottomSystemInsetPx provides bottomSystemInsetPx.intValue,
+                    ) {
+                        EduEscaleApp(
+                            viewModel = viewModel,
+                            activityViewModel = activityViewModel,
+                            savedSearchViewModel = savedSearchViewModel,
+                            offlineMapsViewModel = offlineMapsViewModel,
+                            schoolFileImportViewModel = schoolFileImportViewModel,
+                            storageSpaceViewModel = storageSpaceViewModel,
+                            themeViewModel = themeViewModel,
+                            reminderViewModel = reminderViewModel,
+                            roadRoutingViewModel = roadRoutingViewModel,
+                            onReminderMessage = ::showReminderMessage,
+                            onMapTouchEnabled = { enabled -> root.mapTouchEnabled = enabled },
+                            onThemeChanged = { darkTheme ->
+                                WindowCompat.getInsetsController(window, window.decorView).apply {
+                                    isAppearanceLightStatusBars = !darkTheme
+                                    isAppearanceLightNavigationBars = !darkTheme
+                                }
+                            },
+                            onMapTopOverlayBottomChanged = {
+                                root.mapTopOverlayBottomPx = it
+                            },
+                            onSchoolDetailsSheetShown = { school, sheetTopOnScreen ->
+                                mapController.alignSelectedSchoolWithSheet(
+                                    school,
+                                    sheetTopOnScreen,
+                                    root.mapTopOverlayBottomPx,
+                                )
+                            },
+                            onMapDownloadControlBoundsChanged = { left, top, right, bottom ->
+                                root.mapDownloadControlBounds.set(left, top, right, bottom)
+                            },
+                            onPickFile = { openDocument.launch(arrayOf("*/*")) },
+                            onImportSavedSearches = {
+                                openSavedSearches.launch(arrayOf("application/json", "text/json"))
+                            },
+                            onExportSavedSearches = {
+                                createSavedSearches.launch("EduEscale-busquedas.json")
+                            },
+                            onLocate = locationController::showMyLocation,
+                            onApplyFilters = viewModel::setFilters,
+                            onSchoolSelected = { school -> mapCoordinator.selectSchool(school, focusMap = true) },
+                            onDirections = schoolNavigator::showNavigationOptions,
+                            onShare = schoolNavigator::shareSchoolLocation,
+                            onAddComment = activityViewModel::addComment,
+                            onDeleteComment = activityViewModel::deleteComment,
+                            onEditComment = activityViewModel::editComment,
+                            onSearchComments = activityViewModel::searchComments,
+                            onAddReminder = reminderViewModel::createSchoolReminder,
+                            onDeleteReminder = reminderViewModel::deleteSchoolReminder,
+                            onMarkAsVisited = { schoolId, schoolName -> visitViewModel.markAsVisited(schoolId, schoolName, "") },
+                            onScheduleVisit = {
+                                schoolId,
+                                schoolName,
+                                dateMillis,
+                                ->
+                                visitViewModel.scheduleVisit(schoolId, schoolName, dateMillis)
+                            },
+                            onReportPermissionDenied = {
+                                schoolId,
+                                schoolName,
+                                reason,
+                                ->
+                                visitViewModel.reportPermissionDenied(schoolId, schoolName, reason)
+                            },
+                            onExportActivityBackup = {
+                                createActivityBackup.launch("EduEscale-copia.json")
+                            },
+                            onImportActivityBackup = {
+                                openActivityBackup.launch(arrayOf("application/json"))
+                            },
+                            onDownloadVisibleArea = offlineMapsViewModel::downloadVisibleMapArea,
+                            onToggleOfflineMapArea = offlineMapsViewModel::setOfflineMapAreaDownloadState,
+                            onDeleteOfflineMapArea = offlineMapsViewModel::deleteOfflineMapArea,
+                            onRefreshActivityHistory = activityViewModel::refreshActivityHistory,
+                            onEditHistoryComment = activityViewModel::editHistoryComment,
+                            onEditHistoryReminder = reminderViewModel::editHistoryReminder,
+                            onClearSelection = mapCoordinator::clearSelection,
+                        )
+                    }
                 }
             },
             FrameLayout.LayoutParams(
@@ -273,7 +281,9 @@ class MainActivity : ComponentActivity() {
         )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            mapController.bottomSystemInsetPx = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+            bottomSystemInsetPx.intValue =
+                insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+            mapController.bottomSystemInsetPx = bottomSystemInsetPx.intValue
             mapController.updateCompassPosition()
             insets
         }

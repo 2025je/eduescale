@@ -20,6 +20,7 @@ from eduescale.infrastructure.routing.roads import (
     download_graph,
     road_area,
     road_metrics,
+    road_metrics_many,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -302,6 +303,120 @@ class _SchoolMetricsJob(QRunnable):
             self.signals.finished.emit(self.request_id)
 
 
+class _DistrictMetricsSignals(QObject):
+    completed = Signal(int, object)
+    failed = Signal(int, str)
+    finished = Signal(int)
+
+
+class _DistrictMetricsJob(QRunnable):
+    def __init__(
+        self,
+        request_id: int,
+        origin: tuple[float, float],
+        destinations: tuple[tuple[str, tuple[float, float]], ...],
+        transport: str,
+        speed: float,
+        graph: Path,
+        cache: RoadActorCache,
+        road_error: str,
+    ):
+        super().__init__()
+        self.request_id = request_id
+        self.origin = origin
+        self.destinations = destinations
+        self.transport = transport
+        self.speed = speed
+        self.graph = graph
+        self.cache = cache
+        self.road_error = road_error
+        self.cancelled = threading.Event()
+        self.signals = _DistrictMetricsSignals()
+
+    def run(self):
+        metrics: dict[str, dict[str, dict[str, float | str]]] = {}
+        try:
+            for code, destination in self.destinations:
+                if self.cancelled.is_set():
+                    raise SearchCancelled
+                straight: dict[str, float | str]
+                try:
+                    seconds = straight_line_seconds(
+                        self.origin, destination, self.speed
+                    )
+                    distance_km = seconds * self.speed / 3600
+                    straight = {
+                        "state": "ready",
+                        "distanceKm": distance_km,
+                        "seconds": seconds,
+                    }
+                except Exception as error:
+                    LOGGER.exception(
+                        "Could not calculate straight-line metrics for district %s.",
+                        code,
+                    )
+                    straight = {"state": "error", "error": str(error)}
+                road: dict[str, float | str]
+                if self.road_error:
+                    road = {"state": "error", "error": self.road_error}
+                else:
+                    road = {"state": "loading"}
+                metrics[code] = {
+                    "straight": straight,
+                    "road": road,
+                }
+
+            if not self.road_error:
+                try:
+                    road_results = road_metrics_many(
+                        self.graph,
+                        self.origin,
+                        [destination for _, destination in self.destinations],
+                        self.transport,
+                        self.cancelled.is_set,
+                        cache=self.cache,
+                    )
+                    if len(road_results) != len(self.destinations):
+                        raise ValueError(
+                            "El motor devolvió una cantidad incompleta de rutas."
+                        )
+                except SearchCancelled:
+                    raise
+                except Exception as error:
+                    LOGGER.exception("Could not calculate district road metrics.")
+                    for code, _ in self.destinations:
+                        metrics[code]["road"] = {
+                            "state": "error",
+                            "error": str(error),
+                        }
+                else:
+                    for (code, _), route in zip(
+                        self.destinations, road_results, strict=True
+                    ):
+                        metrics[code]["road"] = (
+                            {
+                                "state": "error",
+                                "error": "No se encontró una ruta vial hasta el distrito.",
+                            }
+                            if route is None
+                            else {
+                                "state": "ready",
+                                "distanceKm": route[0],
+                                "seconds": route[1],
+                            }
+                        )
+            if self.cancelled.is_set():
+                raise SearchCancelled
+            self.signals.completed.emit(self.request_id, metrics)
+        except SearchCancelled:
+            pass
+        except Exception as error:
+            LOGGER.exception("Could not calculate travel metrics for districts.")
+            self.signals.failed.emit(self.request_id, str(error))
+        finally:
+            self.signals.finished.emit(self.request_id)
+
+
 class TravelTimeController(QObject):
     stateChanged = Signal()
     areaReady = Signal(int, str, str)
@@ -329,6 +444,16 @@ class TravelTimeController(QObject):
         self._school_metrics_school_id = ""
         self._school_metrics: dict[str, dict[str, float | str]] = {}
         self._school_metrics_error = ""
+        self._district_metrics_pool = QThreadPool(self)
+        self._district_metrics_pool.setMaxThreadCount(1)
+        self._district_metrics_pool.setExpiryTimeout(-1)
+        self._district_metrics_cache = RoadActorCache()
+        self._district_metrics_jobs: dict[int, _DistrictMetricsJob] = {}
+        self._district_metrics_request_id = 0
+        self._district_metrics_job: _DistrictMetricsJob | None = None
+        self._district_metrics: dict[str, dict[str, dict[str, float | str]]] = {}
+        self._district_metrics_busy = False
+        self._district_metrics_error = ""
 
     @Property(QObject, constant=True)
     def roadGraph(self) -> QObject:
@@ -365,6 +490,18 @@ class TravelTimeController(QObject):
     @Property(str, notify=stateChanged)
     def schoolMetricsError(self) -> str:
         return self._school_metrics_error
+
+    @Property(dict, notify=stateChanged)
+    def districtMetrics(self) -> dict[str, dict[str, dict[str, float | str]]]:
+        return self._district_metrics
+
+    @Property(bool, notify=stateChanged)
+    def districtMetricsBusy(self) -> bool:
+        return self._district_metrics_busy
+
+    @Property(str, notify=stateChanged)
+    def districtMetricsError(self) -> str:
+        return self._district_metrics_error
 
     @Slot()
     def invalidate(self) -> None:
@@ -596,12 +733,153 @@ class TravelTimeController(QObject):
     def _school_metrics_finished(self, request_id: int) -> None:
         self._school_metrics_jobs.pop(request_id, None)
 
+    @Slot(str, float, float, str, int)
+    def calculateDistrictDistanceTimes(
+        self,
+        destinations_json: str,
+        origin_latitude: float,
+        origin_longitude: float,
+        transport: str,
+        speed: int,
+    ) -> None:
+        self.cancelDistrictMetrics()
+        if not all(
+            math.isfinite(value) for value in (origin_latitude, origin_longitude)
+        ) or not (-90 <= origin_latitude <= 90 and -180 <= origin_longitude <= 180):
+            self._set_district_metrics_error("El origen no tiene coordenadas válidas.")
+            return
+        if transport not in {"auto", "pedestrian"} or speed <= 0:
+            self._set_district_metrics_error(
+                "Revisa el medio de transporte y la velocidad."
+            )
+            return
+        try:
+            raw_destinations = json.loads(destinations_json)
+        except json.JSONDecodeError:
+            self._set_district_metrics_error("La lista de destinos no es válida.")
+            return
+        if not isinstance(raw_destinations, list) or not raw_destinations:
+            self._set_district_metrics_error("No hay destinos para calcular.")
+            return
+
+        destinations = []
+        seen_codes = set()
+        for item in raw_destinations:
+            if not isinstance(item, dict):
+                self._set_district_metrics_error("Uno de los distritos no es válido.")
+                return
+            code = item.get("code")
+            latitude = item.get("latitude")
+            longitude = item.get("longitude")
+            if (
+                not isinstance(code, str)
+                or len(code) != 6
+                or not code.isdigit()
+                or isinstance(latitude, bool)
+                or not isinstance(latitude, (int, float))
+                or isinstance(longitude, bool)
+                or not isinstance(longitude, (int, float))
+                or not math.isfinite(latitude)
+                or not math.isfinite(longitude)
+                or not (-90 <= latitude <= 90 and -180 <= longitude <= 180)
+            ):
+                self._set_district_metrics_error(
+                    "Uno de los distritos no tiene un punto representativo válido."
+                )
+                return
+            if code not in seen_codes:
+                seen_codes.add(code)
+                destinations.append((code, (latitude, longitude)))
+        if not destinations:
+            self._set_district_metrics_error("No hay distritos para calcular.")
+            return
+
+        road_error = ""
+        if not self._graph.supported:
+            road_error = "Las rutas por carretera requieren Python 3.12 o superior."
+        elif not self._graph.available:
+            road_error = "Descarga primero la red vial de Perú."
+        self._district_metrics = {
+            code: {
+                "straight": {"state": "loading"},
+                "road": (
+                    {"state": "error", "error": road_error}
+                    if road_error
+                    else {"state": "loading"}
+                ),
+            }
+            for code, _ in destinations
+        }
+        self._district_metrics_busy = True
+        self._district_metrics_error = ""
+        job = _DistrictMetricsJob(
+            self._district_metrics_request_id,
+            (origin_latitude, origin_longitude),
+            tuple(destinations),
+            transport,
+            speed,
+            self._graph.path,
+            self._district_metrics_cache,
+            road_error,
+        )
+        job.signals.completed.connect(self._district_metrics_completed)
+        job.signals.failed.connect(self._district_metrics_failed)
+        job.signals.finished.connect(self._district_metrics_finished)
+        self._district_metrics_job = job
+        self._district_metrics_jobs[job.request_id] = job
+        self.stateChanged.emit()
+        self._district_metrics_pool.start(job)
+
+    @Slot()
+    def cancelDistrictMetrics(self) -> None:
+        self._district_metrics_request_id += 1
+        for job in self._district_metrics_jobs.values():
+            job.cancelled.set()
+        self._district_metrics_job = None
+        self._district_metrics = {}
+        self._district_metrics_busy = False
+        self._district_metrics_error = ""
+        self.stateChanged.emit()
+
+    def _set_district_metrics_error(self, error: str) -> None:
+        self._district_metrics_error = error
+        self.stateChanged.emit()
+
+    @Slot(int, object)
+    def _district_metrics_completed(
+        self, request_id: int, metrics: dict[str, dict[str, dict[str, float | str]]]
+    ) -> None:
+        if request_id != self._district_metrics_request_id:
+            return
+        self._district_metrics = metrics
+        self._district_metrics_busy = False
+        self._district_metrics_error = ""
+        self.stateChanged.emit()
+
+    @Slot(int, str)
+    def _district_metrics_failed(self, request_id: int, error: str) -> None:
+        if request_id != self._district_metrics_request_id:
+            return
+        self._district_metrics = {}
+        self._district_metrics_busy = False
+        self._district_metrics_error = error
+        self.stateChanged.emit()
+
+    @Slot(int)
+    def _district_metrics_finished(self, request_id: int) -> None:
+        self._district_metrics_jobs.pop(request_id, None)
+        if request_id == self._district_metrics_request_id:
+            self._district_metrics_job = None
+
     def shutdown(self) -> None:
         self.invalidate()
+        self.cancelDistrictMetrics()
         self._pool.waitForDone()
         self._school_metrics_pool.waitForDone()
+        self._district_metrics_pool.waitForDone()
         self._jobs.clear()
         self._school_metrics_jobs.clear()
+        self._district_metrics_jobs.clear()
 
 
 class TravelTimes(QObject):

@@ -21,8 +21,13 @@ Rectangle {
     property string mapLevel: "department"
     property bool schoolMode: false
     property bool schoolOverlay: false
+    property bool schoolOverlayControl: false
+    property bool schoolLocationsVisible: true
     property var travelController: null
     property bool travelEnabled: false
+    property bool autoSuggestTravelDistricts: false
+    property bool travelSuggestionHandled: false
+    property bool findingTravelDistricts: false
     property bool travelHasOrigin: false
     property real travelLatitude: 0
     property real travelLongitude: 0
@@ -53,6 +58,8 @@ Rectangle {
     property string mapBoundsJson: ""
     property real mapMinimumZoom: 0
     readonly property int featureCount: districtCodes.length
+    signal districtsSuggested(var suggestions, var parameters, var controller)
+    signal offlineSchoolVisibilityChanged(bool visible)
     readonly property int expectedFeatureCount: {
         if (mapLevel === "department")
             return Object.keys(departmentMetadata).length
@@ -201,7 +208,7 @@ Rectangle {
     function syncSchoolsVisible() {
         if (mapReady)
             webView.runJavaScript("window.setSchoolsVisible("
-                + JSON.stringify(!schoolMode || schoolVisibilityCheckBox.checked) + ")")
+                + JSON.stringify(schoolLocationsVisible) + ")")
     }
 
     function syncTravelEnabled() {
@@ -243,6 +250,29 @@ Rectangle {
     function changeTravelAreas() {
         scheduleTravel()
         scheduleSelectedSchoolTravel()
+    }
+
+    function scheduleTravelDistrictSuggestions() {
+        if (!autoSuggestTravelDistricts || !mapReady || !travelController
+                || !travelEnabled || !travelController.hasArea
+                || travelController.busy || travelSuggestionHandled)
+            return
+        travelSuggestionHandled = true
+        travelDistrictSuggestionTimer.restart()
+    }
+
+    function requestTravelDistrictSuggestions() {
+        if (!autoSuggestTravelDistricts || !mapReady || !travelController
+                || !travelController.hasArea || travelController.busy)
+            return
+        travelSuggestionHandled = true
+        findingTravelDistricts = true
+        travelError = ""
+        webView.runJavaScript(
+            "window.suggestDistrictsWithinTravelArea("
+                + JSON.stringify(travelStraightCheckBox.checked) + ","
+                + JSON.stringify(travelRoadCheckBox.checked) + ")"
+        )
     }
 
     function scheduleTravel() {
@@ -300,8 +330,30 @@ Rectangle {
     }
     onSchoolOverlayChanged: syncSchoolOverlay()
     onSelectedSchoolForTravelChanged: scheduleSelectedSchoolTravel()
-    onTravelEnabledChanged: syncTravelEnabled()
-    onTravelControllerChanged: travelRecalculateTimer.stop()
+    onTravelEnabledChanged: {
+        syncTravelEnabled()
+        if (!travelEnabled) {
+            travelSuggestionHandled = false
+            findingTravelDistricts = false
+            travelDistrictSuggestionTimer.stop()
+        } else
+            scheduleTravelDistrictSuggestions()
+    }
+    onAutoSuggestTravelDistrictsChanged: {
+        if (!autoSuggestTravelDistricts) {
+            travelSuggestionHandled = false
+            findingTravelDistricts = false
+            travelDistrictSuggestionTimer.stop()
+        } else
+            scheduleTravelDistrictSuggestions()
+    }
+    onTravelControllerChanged: {
+        travelRecalculateTimer.stop()
+        travelSuggestionHandled = false
+        findingTravelDistricts = false
+        travelDistrictSuggestionTimer.stop()
+        scheduleTravelDistrictSuggestions()
+    }
     onTravelRoadGraphAvailableChanged: {
         if (travelRoadCheckBox.checked) {
             scheduleTravel()
@@ -326,10 +378,14 @@ Rectangle {
         syncSchoolClustering()
         syncTravelEnabled()
         flushSchoolLocations()
+        scheduleTravelDistrictSuggestions()
     }
 
     Connections {
         target: root.travelController
+        function onStateChanged() {
+            root.scheduleTravelDistrictSuggestions()
+        }
         function onAreaReady(requestId, method, areaJson) {
             var measureId = method === "road-circle"
                 || (method === "straight" && travelRoadCheckBox.checked
@@ -341,6 +397,8 @@ Rectangle {
                 + "," + JSON.stringify(method) + ")")
         }
         function onAreaCleared() {
+            root.findingTravelDistricts = false
+            travelDistrictSuggestionTimer.stop()
             webView.runJavaScript("window.setTravelArea(null)")
             webView.runJavaScript("window.setTravelArea(null,null,'road')")
             webView.runJavaScript("window.setTravelArea(null,null,'road-circle')")
@@ -362,6 +420,13 @@ Rectangle {
             if (root.travelController && root.travelEnabled && root.visible)
                 root.calculateTravel()
         }
+    }
+
+    Timer {
+        id: travelDistrictSuggestionTimer
+        interval: 250
+        repeat: false
+        onTriggered: root.requestTravelDistrictSuggestions()
     }
 
     Timer {
@@ -419,6 +484,9 @@ Rectangle {
         }
 
         function setTravelOriginFromWeb(latitude, longitude, districtName) {
+            root.travelSuggestionHandled = false
+            root.findingTravelDistricts = false
+            travelDistrictSuggestionTimer.stop()
             root.travelLatitude = Number(latitude)
             root.travelLongitude = Number(longitude)
             root.travelOriginDistrict = String(districtName || "")
@@ -440,8 +508,60 @@ Rectangle {
 
         function reportTravelError(message) {
             root.waitingForTravelOrigin = false
+            root.findingTravelDistricts = false
             root.travelError = String(message)
             travelPopup.open()
+        }
+
+        function reportTravelDistrictSuggestionsFromWeb(suggestionsJson) {
+            root.findingTravelDistricts = false
+            var rawSuggestions
+            try {
+                rawSuggestions = JSON.parse(suggestionsJson)
+            } catch (error) {
+                reportTravelError("La lista de distritos sugeridos no es válida.")
+                return
+            }
+            if (!Array.isArray(rawSuggestions)) {
+                reportTravelError("La lista de distritos sugeridos no es válida.")
+                return
+            }
+            var suggestions = []
+            for (var index = 0; index < rawSuggestions.length; index++) {
+                var suggestion = rawSuggestions[index]
+                var code = suggestion ? String(suggestion.code) : ""
+                var latitude = suggestion ? Number(suggestion.latitude) : NaN
+                var longitude = suggestion ? Number(suggestion.longitude) : NaN
+                if (root.districtCodes.indexOf(code) < 0) {
+                    reportTravelError(
+                        "El área sugirió un código de distrito desconocido: " + code + "."
+                    )
+                    return
+                }
+                if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+                        || latitude < -90 || latitude > 90
+                        || longitude < -180 || longitude > 180) {
+                    reportTravelError(
+                        "El distrito " + code + " no tiene un punto representativo válido."
+                    )
+                    return
+                }
+                if (!suggestions.some(item => item.code === code))
+                    suggestions.push({code, latitude, longitude})
+            }
+            root.travelError = ""
+            travelPopup.close()
+            root.districtsSuggested(
+                suggestions,
+                {
+                    originLatitude: root.travelLatitude,
+                    originLongitude: root.travelLongitude,
+                    transport: travelTransport.currentIndex === 0
+                        ? "auto" : "pedestrian",
+                    speed: travelSpeed.value
+                },
+                root.travelController
+            )
         }
 
         function reportTravelAreaRendered(requestId, seconds, error) {
@@ -592,7 +712,7 @@ Rectangle {
             radius: EduStyle.Style.controlRadius
             color: EduStyle.Style.surfaceColor
             border.color: EduStyle.Style.borderColor
-            visible: root.schoolMode || root.schoolOverlay
+            visible: root.schoolMode || root.schoolOverlayControl
             z: 4
 
             Flow {
@@ -603,20 +723,27 @@ Rectangle {
 
                 StyledCheckBox {
                     id: schoolVisibilityCheckBox
-                    objectName: "liveSchoolVisibilityCheckBox"
-                    visible: root.schoolMode
-                    checked: true
+                    objectName: root.schoolMode
+                        ? "liveSchoolVisibilityCheckBox" : "offlineSchoolVisibilityCheckBox"
+                    visible: root.schoolMode || root.schoolOverlayControl
+                    checked: root.schoolLocationsVisible
                     enabled: root.mapReady
-                    text: "Mostrar colegios"
+                    text: root.schoolMode
+                        ? "Mostrar colegios" : "Mostrar colegios de la base offline"
                     Accessible.name: text
-                    onCheckedChanged: root.syncSchoolsVisible()
+                    onCheckedChanged: {
+                        root.schoolLocationsVisible = checked
+                        root.syncSchoolsVisible()
+                        if (root.schoolOverlayControl)
+                            root.offlineSchoolVisibilityChanged(checked)
+                    }
                 }
 
                 StyledCheckBox {
                     id: schoolClusterCheckBox
                     objectName: root.schoolMode ? "liveSchoolClusterCheckBox" : "selectionSchoolClusterCheckBox"
                     checked: false
-                    enabled: root.mapReady && (!root.schoolMode || schoolVisibilityCheckBox.checked)
+                    enabled: root.mapReady && root.schoolLocationsVisible
                     text: "Agrupar colegios"
                     Accessible.name: text
                     onCheckedChanged: root.syncSchoolClustering()
@@ -883,6 +1010,18 @@ Rectangle {
                                     + " s · dibujo " + drawing
                                     + ". La lectura de la red también puede ocurrir durante el cálculo."
                             }
+                        }
+                        StyledButton {
+                            objectName: "suggestTravelDistrictsButton"
+                            Layout.fillWidth: true
+                            visible: root.autoSuggestTravelDistricts
+                                && root.travelController && root.travelController.hasArea
+                            enabled: root.travelController
+                                && !root.travelController.busy
+                                && !root.findingTravelDistricts
+                            text: root.findingTravelDistricts
+                                ? "Identificando distritos..." : "Elegir distritos dentro del área"
+                            onClicked: root.requestTravelDistrictSuggestions()
                         }
                         StyledButton {
                             Layout.fillWidth: true

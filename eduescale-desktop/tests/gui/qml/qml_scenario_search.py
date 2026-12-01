@@ -66,6 +66,9 @@ from eduescale.gui.adapters import travel_time as travel_time_adapter
 
 
 def run():
+    district_map.setProperty("autoSuggestTravelDistricts", False)
+    live_schools_map.setProperty("autoSuggestTravelDistricts", False)
+
     def wait_for_web_check(script):
         previous_district = live_schools_map.property("travelOriginDistrict")
         marker = "__web_check_complete__"

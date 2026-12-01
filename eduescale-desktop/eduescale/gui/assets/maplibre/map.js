@@ -36,6 +36,7 @@
         pickTravelOrigin: travelLayer.pickTravelOrigin,
         setTravelEnabled: travelLayer.setTravelEnabled,
         setTravelArea: travelLayer.setTravelArea,
+        suggestDistrictsWithinTravelArea: travelLayer.suggestDistrictsWithinTravelArea,
         resizeMap() { if (map) map.resize(); }
     });
 
