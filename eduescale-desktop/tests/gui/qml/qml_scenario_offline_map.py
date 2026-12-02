@@ -10,7 +10,9 @@ from PySide6.QtCore import (
     Q_ARG,
     QMetaObject,
     QObject,
+    QPoint,
     QPointF,
+    Qt,
     QUrl,
 )
 from PySide6.QtTest import QTest
@@ -20,8 +22,6 @@ from qml_smoke_common import (
     child,
     district_map,
     live_schools_map,
-    map_advance_button,
-    map_back_button,
     qml_value,
     qml_warnings,
     school_record,
@@ -74,7 +74,7 @@ def run():
         application.processEvents()
         time.sleep(0.025)
     assert district_map.property("mapReady"), district_map.property("loadingError")
-    wait_for_map_count(district_map, 25)
+    wait_for_map_count(district_map, len(qml_value(view_model, "districtCodes")))
 
     view_model.setDataSource("offline")
     application.processEvents()
@@ -115,6 +115,8 @@ def run():
     offline_map_checkbox = child("offlineSchoolVisibilityCheckBox")
     assert offline_map_checkbox.property("visible")
     assert offline_map_checkbox.property("checked")
+    maximize_button = child("selectionMapMaximizeButton")
+    travel_button = child("selectionTravelButton")
     window.resize(560, 600)
     application.processEvents()
     map_surface = district_map.property("mapSurfaceItem")
@@ -125,6 +127,12 @@ def run():
         ).y()
         <= map_surface.height()
     )
+    maximize_top_left = maximize_button.mapToItem(map_surface, QPointF(0, 0))
+    assert maximize_top_left.y() >= 0
+    assert maximize_top_left.y() + maximize_button.height() <= map_surface.height()
+    assert maximize_top_left.x() + maximize_button.width() <= map_surface.width()
+    assert travel_button.property("visible")
+    assert travel_button.mapToItem(map_surface, QPointF(0, 0)).y() >= 0
     assert district_map.property("height") >= 250
     window.resize(1280, 720)
     application.processEvents()
@@ -178,7 +186,7 @@ def run():
             " if (!map.queryRenderedFeatures(point, {layers: ['school-points']}).length)"
             "   bridge.reportMapError('No se dibujó el colegio para la prueba');"
             " const boundaries = map.queryRenderedFeatures(point, {layers: ['boundary-fill']});"
-            " if (!boundaries.length || featureCode(boundaries[0]) !== '15')"
+            " if (!boundaries.length || featureCode(boundaries[0]) !== '150101')"
             "   bridge.reportMapError('El colegio no está sobre Lima en la prueba');"
             " map.fire('click', {point: point, lngLat: map.unproject(point),"
             " originalEvent: {target: map.getCanvas()}});"
@@ -299,7 +307,7 @@ def run():
             "(function() {"
             " const point = map.project([-76.9, -12.05]);"
             " const boundaries = map.queryRenderedFeatures(point, {layers: ['boundary-fill']});"
-            " if (!boundaries.length || featureCode(boundaries[0]) !== '15')"
+            " if (!boundaries.length || featureCode(boundaries[0]) !== '150103')"
             "   bridge.reportMapError('No se encontró el límite de Lima para la prueba');"
             " map.fire('click', {point: point, lngLat: map.unproject(point),"
             " originalEvent: {target: map.getCanvas()}});"
@@ -308,12 +316,12 @@ def run():
     )
     deadline = time.monotonic() + 5
     while (
-        qml_value(district_map, "selectedCodes") != ["15"]
+        qml_value(district_map, "selectedCodes") != ["150103"]
         and time.monotonic() < deadline
     ):
         application.processEvents()
         time.sleep(0.025)
-    assert qml_value(district_map, "selectedCodes") == ["15"]
+    assert qml_value(district_map, "selectedCodes") == ["150103"]
     assert QMetaObject.invokeMethod(
         district_webview,
         "runJavaScript",
@@ -324,7 +332,7 @@ def run():
         ),
     )
     assert QMetaObject.invokeMethod(
-        district_webview, "runJavaScript", Q_ARG(str, "window.selectBoundary('15')")
+        district_webview, "runJavaScript", Q_ARG(str, "window.selectBoundary('150103')")
     )
     deadline = time.monotonic() + 5
     while qml_value(district_map, "selectedCodes") and time.monotonic() < deadline:
@@ -425,23 +433,8 @@ def run():
     assert not district_map.property("loadingError"), district_map.property(
         "loadingError"
     )
-    select_map_codes(district_webview, district_map, ["15"])
-    assert district_map.property("travelEnabled")
-    map_advance_button.click()
-    wait_for_map_count(
-        district_map,
-        sum(
-            province["departmentCode"] == "15"
-            for province in qml_value(view_model, "mapProvinceMetadata").values()
-        ),
-    )
-    select_map_codes(district_webview, district_map, ["1501"])
-    map_advance_button.click()
-    wait_for_map_count(
-        district_map,
-        sum(code[:4] == "1501" for code in qml_value(view_model, "districtCodes")),
-    )
     select_map_codes(district_webview, district_map, ["150101"])
+    assert district_map.property("travelEnabled")
     deadline = time.monotonic() + 5
     while not district_map.property("travelHasOrigin") and time.monotonic() < deadline:
         application.processEvents()
@@ -525,16 +518,10 @@ def run():
         district_map.property("travelLatitude"),
         district_map.property("travelLongitude"),
     )
-    map_back_button.click()
-    wait_for_map_count(
-        district_map,
-        sum(
-            province["departmentCode"] == "15"
-            for province in qml_value(view_model, "mapProvinceMetadata").values()
-        ),
+    assert qml_value(window, "mapLevel") == "district"
+    assert district_map.property("renderedFeatureCount") == len(
+        qml_value(view_model, "districtCodes")
     )
-    map_back_button.click()
-    wait_for_map_count(district_map, 25)
     assert QMetaObject.invokeMethod(
         district_webview,
         "runJavaScript",
@@ -945,7 +932,7 @@ def run():
     )
     QTest.qWait(250)
     assert not district_map.property("loadingError")
-    assert qml_value(district_map, "selectedCodes") == ["15"]
+    assert qml_value(district_map, "selectedCodes") == ["150101"]
     assert qml_value(window, "selectedOfflineSchoolDetails") == {}
 
     road_graph = view_model._travel_times._graph
@@ -959,7 +946,7 @@ def run():
         application.processEvents()
         time.sleep(0.025)
     assert suggestions_dialog.property("visible")
-    suggestion_model = child("travelDistrictSuggestionModel")
+    suggestion_model = view_model.travelDistrictSuggestionModel
     assert suggestion_model.property("count") > 0, suggestions_dialog.property(
         "errorMessage"
     )
@@ -977,17 +964,98 @@ def run():
     first_metrics = next(iter(metrics.values()))
     assert first_metrics["straight"]["state"] == "ready"
     assert first_metrics["road"]["state"] == "error"
+    dialog_header = child("travelDistrictSuggestionsDialogDragHeader")
+    original_dialog_position = (
+        suggestions_dialog.property("x"),
+        suggestions_dialog.property("y"),
+    )
+    header_center = dialog_header.mapToItem(
+        window.contentItem(),
+        QPointF(dialog_header.width() / 2, dialog_header.height() / 2),
+    )
+    drag_start = QPoint(round(header_center.x()), round(header_center.y()))
+    drag_end = drag_start + QPoint(40, 30)
+    QTest.mousePress(
+        window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, drag_start
+    )
+    QTest.mouseMove(window, drag_end, 100)
+    QTest.mouseRelease(
+        window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, drag_end
+    )
+    application.processEvents()
+    assert suggestions_dialog.property("x") > original_dialog_position[0]
+    assert suggestions_dialog.property("y") > original_dialog_position[1]
     assert child("travelDistrictSuggestionTableHeader").property("visible")
     suggestion_list = child("travelDistrictSuggestionList")
     assert suggestion_list.property("count") == suggestion_model.property("count")
     assert suggestion_list.property("height") > 0
     assert "Descarga la red vial" in child("travelDistrictMetricsInfo").property("text")
+    role_ids = {
+        bytes(role_name).decode(): role_id
+        for role_id, role_name in suggestion_model.roleNames().items()
+    }
+
+    def model_values(role_name):
+        return [
+            suggestion_model.data(suggestion_model.index(index, 0), role_ids[role_name])
+            for index in range(suggestion_model.property("count"))
+        ]
+
+    original_codes = model_values("code")
+    for code, distance, duration in zip(
+        original_codes,
+        model_values("straightDistanceSortValue"),
+        model_values("straightDurationSortValue"),
+        strict=True,
+    ):
+        assert distance == metrics[code]["straight"]["distanceKm"], (
+            code,
+            distance,
+            metrics[code]["straight"]["distanceKm"],
+            type(distance),
+        )
+        assert duration == metrics[code]["straight"]["seconds"], (
+            code,
+            duration,
+            metrics[code]["straight"]["seconds"],
+            type(duration),
+        )
+
+    sort_headers = (
+        (
+            "straightDistanceSortValue",
+            "travelDistrictSortStraightDistance",
+            True,
+        ),
+        (
+            "straightDurationSortValue",
+            "travelDistrictSortStraightDuration",
+            True,
+        ),
+        ("roadDistanceSortValue", "travelDistrictSortRoadDistance", False),
+        ("roadDurationSortValue", "travelDistrictSortRoadDuration", False),
+    )
+    for sort_role, header_name, metrics_available in sort_headers:
+        original_values = model_values(sort_role)
+        header = child(header_name)
+        header.click()
+        application.processEvents()
+        assert qml_value(window, "travelDistrictSortKey") == sort_role
+        assert qml_value(window, "travelDistrictSortAscending")
+        if metrics_available:
+            assert model_values(sort_role) == sorted(original_values)
+        header.click()
+        application.processEvents()
+        assert not qml_value(window, "travelDistrictSortAscending")
+        if metrics_available:
+            assert model_values(sort_role) == sorted(original_values, reverse=True)
+
     suggestions_dialog.findChild(
         QObject, "travelDistrictSuggestionDismissButton"
     ).click()
     QTest.qWait(250)
     assert not suggestions_dialog.property("visible")
-    assert qml_value(district_map, "selectedCodes") == ["15"]
+    assert qml_value(district_map, "selectedCodes") == ["150101"]
 
     offline_map_checkbox.click()
     deadline = time.monotonic() + 10
@@ -998,7 +1066,7 @@ def run():
         time.sleep(0.025)
     assert district_map.property("schoolPointCount") == 2, view_model_errors
     assert district_map.property("schoolOverlay")
-    assert qml_value(district_map, "selectedCodes") == ["15"]
+    assert qml_value(district_map, "selectedCodes") == ["150101"]
     view_model.setDataSource("online")
     application.processEvents()
     assert district_map.property("schoolPointCount") == 0
@@ -1012,15 +1080,55 @@ def run():
     assert not district_map.findChild(QObject, "downloadRoadGraphButton").property(
         "enabled"
     )
-    assert view_model.mapDistrictProperties("150101")
-    assert view_model.mapDistrictProperties("150102")
+    suggested_codes = [
+        "150807",
+        "150801",
+        "150802",
+        "150803",
+        "150804",
+        "150805",
+        "150806",
+        "150808",
+    ]
+    suggestions = [
+        {"code": code, "latitude": -11.1, "longitude": -77.6}
+        for code in suggested_codes
+    ]
     assert QMetaObject.invokeMethod(
-        child("filterScrollView"),
-        "applySuggestedDistricts",
-        Q_ARG("QVariant", ["150101", "150102"]),
+        window,
+        "showTravelDistrictSuggestions",
+        Q_ARG("QVariant", suggestions),
+        Q_ARG("QVariant", None),
+        Q_ARG("QVariant", None),
     )
+    assert suggestions_dialog.property("visible")
+    assert suggestions_dialog.property("selectedDistrictCount") == len(suggested_codes)
+    child("travelDistrictSortStraightDistance").click()
+    application.processEvents()
+    assert suggestions_dialog.property("selectedDistrictCount") == len(suggested_codes)
+    assert QMetaObject.invokeMethod(
+        child("applyTravelDistrictSuggestionsButton"), "click"
+    )
+    application.processEvents()
     assert window.property("mapLevel") == "district"
-    assert qml_value(window, "selectedDistrictCodes") == ["150101", "150102"]
+    assert set(qml_value(window, "selectedDistrictCodes")) == set(suggested_codes)
+    assert QMetaObject.invokeMethod(
+        district_webview,
+        "runJavaScript",
+        Q_ARG(
+            str,
+            "if (!map.getFeatureState({source: 'boundaries', id: '150801'}).selected)"
+            " bridge.reportMapError('Huacho no quedó resaltado en el mapa');"
+            "const layerIds = map.getStyle().layers.map(layer => layer.id);"
+            "if (layerIds.indexOf('travel-area-fill') > layerIds.indexOf('boundary-fill')"
+            " || layerIds.indexOf('travel-road-area-fill') > layerIds.indexOf('boundary-fill'))"
+            " bridge.reportMapError('Las áreas de alcance ocultan los distritos seleccionados');",
+        ),
+    )
+    QTest.qWait(250)
+    assert not district_map.property("loadingError"), district_map.property(
+        "loadingError"
+    )
 
 
 if __name__ == "__main__":

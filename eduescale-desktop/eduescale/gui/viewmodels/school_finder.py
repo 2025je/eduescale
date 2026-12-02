@@ -44,6 +44,9 @@ from eduescale.gui.viewmodels.locations import LocationSelectionViewModel
 from eduescale.gui.viewmodels.log_viewer import LogViewerViewModel
 from eduescale.gui.viewmodels.offline_map import OfflineMapViewModel
 from eduescale.gui.viewmodels.search_operations import SearchOperationsViewModel
+from eduescale.gui.viewmodels.travel_district_suggestion_model import (
+    TravelDistrictSuggestionModel,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -98,6 +101,7 @@ class SchoolFinderViewModel(QObject):
         self._offline_map.detailsChanged.connect(self.offlineMapDetailsChanged.emit)
         self._offline_map.errorRaised.connect(self.errorRaised.emit)
         self._travel_times = travel_times
+        self._travel_district_suggestion_model = TravelDistrictSuggestionModel(self)
         self._district_map_catalog = district_map_catalog
         self._data_directory = data_directory
         self._log_viewer = LogViewerViewModel(data_directory / "logs", self)
@@ -193,6 +197,10 @@ class SchoolFinderViewModel(QObject):
     @Property(QObject, constant=True)
     def travelTimes(self) -> QObject:
         return self._travel_times
+
+    @Property(QObject, constant=True)
+    def travelDistrictSuggestionModel(self) -> QObject:
+        return self._travel_district_suggestion_model
 
     @Property(int, constant=True)
     def eduEscaleFormatVersion(self) -> int:

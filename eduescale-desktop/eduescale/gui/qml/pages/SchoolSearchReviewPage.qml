@@ -13,7 +13,7 @@ Item {
     anchors.right: parent.right
     anchors.bottom: parent.bottom
     anchors.top: parent.top
-    anchors.topMargin: root.window.dashboardHeaderBottom + 8
+    anchors.topMargin: root.window.workflowNavigationBottom + 8
     z: 10
     visible: window.workflowStep === 1
 

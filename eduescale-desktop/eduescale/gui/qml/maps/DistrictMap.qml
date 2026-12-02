@@ -74,6 +74,8 @@ Rectangle {
             }
             return count
         }
+        if (parentCodes.length === 0)
+            return districtCodes.length
         for (var parentIndex = 0; parentIndex < parentCodes.length; parentIndex++) {
             var selectedProvince = provinceMetadata[parentCodes[parentIndex]]
             if (selectedProvince)
@@ -85,8 +87,8 @@ Rectangle {
     signal schoolSelected(string schoolId)
     signal schoolLocationsBatchSent(int count)
 
-    function syncMapView() {
-        if (!mapReady)
+    function syncMapView(force) {
+        if (!mapReady && !force)
             return
         selectedCodes = selectionCodes.slice()
         mapRequestId++
@@ -371,7 +373,6 @@ Rectangle {
             scheduleTravel()
     }
     onMapReadyChanged: {
-        syncMapView()
         syncSchoolMode()
         syncSchoolOverlay()
         syncSchoolsVisible()
@@ -439,6 +440,10 @@ Rectangle {
     QtObject {
         id: mapBridge
         objectName: root.schoolMode ? "liveMapBridge" : "mapBridge"
+
+        function initializeMapView() {
+            root.syncMapView(true)
+        }
 
         function setSelectionFromWeb(level, codesJson) {
             var codes
@@ -573,7 +578,8 @@ Rectangle {
             if (Number(requestId) !== root.mapRequestId
                     || String(level) !== root.mapLevel)
                 return
-            if (Number(count) !== root.expectedFeatureCount) {
+            if (Number(count) <= 0
+                    || Number(count) > root.expectedFeatureCount) {
                 root.loadingError = "La capa geográfica está incompleta o no es válida."
                 return
             }
@@ -583,6 +589,18 @@ Rectangle {
             root.mapMinimumZoom = Number(minZoom)
             root.loadingError = ""
             root.mapReady = true
+        }
+
+        function reportMapProgress(level, count, requestId) {
+            if (Number(requestId) !== root.mapRequestId
+                    || String(level) !== root.mapLevel)
+                return
+            if (Number(count) < 0
+                    || Number(count) > root.expectedFeatureCount) {
+                root.loadingError = "El progreso de la capa geográfica no es válido."
+                return
+            }
+            root.renderedFeatureCount = Number(count)
         }
 
         function reportMapError(message) {
@@ -687,13 +705,18 @@ Rectangle {
         StyledButton {
             id: maximizeButton
             objectName: root.schoolMode ? "liveMapMaximizeButton" : "selectionMapMaximizeButton"
-            anchors.bottom: parent.bottom
-            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.right: parent.right
             anchors.margins: 12
             z: 4
             enabled: root.mapReady
-            text: root.maximized ? "Restaurar mapa" : "Maximizar mapa"
-            Accessible.name: text
+            text: mapSurface.width < 420
+                ? "" : root.maximized ? "Restaurar mapa" : "Maximizar mapa"
+            iconName: root.maximized ? "close_fullscreen" : "open_in_full"
+            variant: "map"
+            implicitHeight: 48
+            width: mapSurface.width < 420 ? 48 : implicitWidth
+            Accessible.name: root.maximized ? "Restaurar mapa" : "Maximizar mapa"
             onClicked: {
                 if (root.maximized)
                     fullscreenPopup.close()
@@ -703,13 +726,14 @@ Rectangle {
         }
 
         Rectangle {
-            anchors.bottom: maximizeButton.top
+            id: schoolOptionsSurface
+            anchors.top: mapStyleSelector.bottom
             anchors.left: parent.left
             anchors.leftMargin: 12
-            anchors.bottomMargin: 8
+            anchors.topMargin: 8
             width: Math.min(mapSurface.width - 24, schoolOptions.implicitWidth + 16)
             height: schoolOptions.implicitHeight + 8
-            radius: EduStyle.Style.controlRadius
+            radius: EduStyle.Style.cardRadius
             color: EduStyle.Style.surfaceColor
             border.color: EduStyle.Style.borderColor
             visible: root.schoolMode || root.schoolOverlayControl
@@ -760,7 +784,7 @@ Rectangle {
             anchors.margins: 12
             width: EduStyle.Style.mapStyleSelectorWidth
             implicitHeight: EduStyle.Style.mapStyleSelectorHeight
-            z: 2
+            z: 4
             enabled: root.mapReady
             textRole: "label"
             valueRole: "styleKey"
@@ -774,52 +798,63 @@ Rectangle {
                 ListElement { label: "Topográfico"; styleKey: "topographic" }
                 ListElement { label: "Satélite"; styleKey: "satellite" }
             }
-
-            StyledButton {
-                id: travelButton
-                objectName: root.schoolMode ? "liveTravelButton" : "selectionTravelButton"
-                anchors.top: mapStyleSelector.bottom
-                anchors.left: parent.left
-                anchors.leftMargin: 12
-                anchors.topMargin: 8
-                z: 2
-                visible: root.travelEnabled
-                enabled: root.mapReady
-                text: "Tiempo de viaje"
-                onClicked: travelPopup.open()
+            onActivated: function(index) {
+                webView.runJavaScript(
+                    "window.setMapStyle("
+                        + JSON.stringify(model.get(index).styleKey) + ")"
+                )
             }
+        }
 
-            Label {
-                anchors.top: travelButton.bottom
-                anchors.left: parent.left
-                anchors.margins: 12
-                z: 2
-                visible: root.waitingForTravelOrigin
-                text: "Haz clic en el mapa para elegir el origen."
-                color: EduStyle.Style.textColor
+        StyledButton {
+            id: travelButton
+            objectName: root.schoolMode ? "liveTravelButton" : "selectionTravelButton"
+            anchors.top: schoolOptionsSurface.visible
+                ? schoolOptionsSurface.bottom : mapStyleSelector.bottom
+            anchors.left: parent.left
+            anchors.leftMargin: 12
+            anchors.topMargin: 8
+            z: 4
+            visible: root.travelEnabled
+            enabled: root.mapReady
+            text: "Tiempo de viaje"
+            iconName: "schedule"
+            variant: "map"
+            implicitHeight: 48
+            onClicked: travelPopup.open()
+        }
+
+        Label {
+            anchors.top: travelButton.bottom
+            anchors.left: parent.left
+            anchors.margins: 12
+            z: 4
+            visible: root.waitingForTravelOrigin
+            text: "Haz clic en el mapa para elegir el origen."
+            color: EduStyle.Style.textColor
+        }
+
+        Popup {
+            id: travelPopup
+            objectName: "travelTimePopup"
+            x: 12
+            y: Math.min(travelButton.y + travelButton.height + 4, mapSurface.height - 100)
+            width: Math.min(380, mapSurface.width - 24)
+            height: Math.min(520, mapSurface.height - y - 8)
+            padding: 10
+            clip: true
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+            background: Rectangle {
+                radius: EduStyle.Style.cardRadius
+                color: EduStyle.Style.surfaceColor
+                border.color: EduStyle.Style.borderColor
             }
-
-            Popup {
-                id: travelPopup
-                objectName: "travelTimePopup"
-                x: 12
-                y: Math.min(travelButton.y + travelButton.height + 4, mapSurface.height - 100)
-                width: Math.min(380, mapSurface.width - 24)
-                height: Math.min(520, mapSurface.height - y - 8)
-                padding: 10
+            contentItem: ScrollView {
                 clip: true
-                closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-                background: Rectangle {
-                    radius: EduStyle.Style.cardRadius
-                    color: EduStyle.Style.surfaceColor
-                    border.color: EduStyle.Style.borderColor
-                }
-                contentItem: ScrollView {
-                    clip: true
-                    contentWidth: availableWidth
-                    ColumnLayout {
-                        width: parent.width
-                        spacing: 8
+                contentWidth: availableWidth
+                ColumnLayout {
+                    width: parent.width
+                    spacing: 8
                         Label {
                             text: "Área de alcance por tiempo"
                             font.bold: true
@@ -1030,14 +1065,7 @@ Rectangle {
                             text: "Quitar área de alcance"
                             onClicked: root.invalidateTravel()
                         }
-                    }
                 }
-            }
-            onActivated: function(index) {
-                webView.runJavaScript(
-                    "window.setMapStyle("
-                        + JSON.stringify(model.get(index).styleKey) + ")"
-                )
             }
         }
 
@@ -1057,7 +1085,10 @@ Rectangle {
             anchors.centerIn: parent
             width: parent.width - 32
             visible: !root.mapReady && !root.loadingError.length
-            text: "Cargando mapa..."
+            text: root.renderedFeatureCount > 0
+                ? "Cargando distritos... " + root.renderedFeatureCount
+                    + " de " + root.expectedFeatureCount
+                : "Cargando mapa..."
             color: EduStyle.Style.mutedTextColor
             horizontalAlignment: Text.AlignHCenter
         }

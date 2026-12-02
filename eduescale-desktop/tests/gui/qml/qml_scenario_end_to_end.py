@@ -1,4 +1,5 @@
 import sys
+import time
 from pathlib import Path
 
 from PySide6.QtCore import Q_ARG, QMetaObject
@@ -7,6 +8,7 @@ from qml_smoke_common import (
     child,
     export_runner,
     live_map_bridge,
+    qml_value,
     school_locations,
     school_record,
     scrape_runner,
@@ -16,12 +18,29 @@ from qml_smoke_common import (
 
 
 def run():
-    child("comboLocationTab").click()
+    child("locationTabs").setProperty("currentIndex", 1)
     application.processEvents()
-    for name in ("departmentCombo", "provinceCombo", "districtCombo"):
+    assert child("locationTabs").property("currentIndex") == 1
+    for name, options_name, code in (
+        ("departmentCombo", "regions", "15"),
+        ("provinceCombo", "provinces", "1501"),
+        ("districtCombo", "districts", "150101"),
+    ):
         combo = child(name)
-        combo.setProperty("currentIndex", 1)
-        assert QMetaObject.invokeMethod(combo, "activated", Q_ARG(int, 1))
+        deadline = time.monotonic() + 5
+        options = qml_value(view_model, options_name)
+        while (
+            not any(option["code"] == code for option in options)
+            and time.monotonic() < deadline
+        ):
+            application.processEvents()
+            time.sleep(0.025)
+            options = qml_value(view_model, options_name)
+        index = next(
+            index for index, option in enumerate(options) if option["code"] == code
+        )
+        combo.setProperty("currentIndex", index)
+        assert QMetaObject.invokeMethod(combo, "activated", Q_ARG(int, index))
         application.processEvents()
 
     child("publicManagement").setProperty("checked", True)

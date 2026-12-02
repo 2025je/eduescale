@@ -110,7 +110,8 @@ window.createSchoolLayer = function(getMap, getBridge) {
         for (const layerId of [
             "boundary-fill",
             "boundary-outline",
-            "boundary-labels"
+            "boundary-labels",
+            "boundary-district-labels"
         ]) {
             getMap().setLayoutProperty(
                 layerId,

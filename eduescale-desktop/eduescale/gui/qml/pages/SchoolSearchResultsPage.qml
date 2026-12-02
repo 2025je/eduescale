@@ -15,7 +15,7 @@ Item {
     anchors.right: parent.right
     anchors.bottom: parent.bottom
     anchors.top: parent.top
-    anchors.topMargin: window.dashboardHeaderBottom + 8
+    anchors.topMargin: window.workflowNavigationBottom + 8
     z: 10
     visible: window.workflowStep >= 2
 

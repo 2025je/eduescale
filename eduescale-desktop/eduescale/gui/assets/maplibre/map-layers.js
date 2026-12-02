@@ -70,6 +70,7 @@ function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
         id: "boundary-labels",
         type: "symbol",
         source: "boundaries",
+        filter: ["!=", ["get", "mapLevel"], "district"],
         layout: {
             "symbol-placement": "point",
             "text-field": ["get", "mapLabel"],
@@ -83,6 +84,29 @@ function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
                 11,
                 9
             ],
+            "text-anchor": "center",
+            "text-max-width": 9,
+            "text-allow-overlap": true,
+            "text-ignore-placement": true
+        },
+        paint: {
+            "text-color": "#123B2E",
+            "text-halo-color": "#FFFFFF",
+            "text-halo-width": 2,
+            "text-halo-blur": 0.2
+        }
+    });
+    map.addLayer({
+        id: "boundary-district-labels",
+        type: "symbol",
+        source: "boundaries",
+        minzoom: 7,
+        filter: ["==", ["get", "mapLevel"], "district"],
+        layout: {
+            "symbol-placement": "point",
+            "text-field": ["get", "mapLabel"],
+            "text-font": ["Noto Sans Regular"],
+            "text-size": 9,
             "text-anchor": "center",
             "text-max-width": 9,
             "text-allow-overlap": true,
@@ -261,6 +285,8 @@ function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
             "text-halo-width": 0.6
         }
     });
+    map.moveLayer("travel-area-fill", "boundary-fill");
+    map.moveLayer("travel-road-area-fill", "boundary-fill");
     schoolLayer.markReady();
 }
 

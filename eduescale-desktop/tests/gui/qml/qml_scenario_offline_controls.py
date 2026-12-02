@@ -9,7 +9,7 @@ from PySide6.QtCore import (
 from qml_smoke_common import (
     application,
     child,
-    clear_all_filters_button,
+    clear_saved_searches_button,
     filter_sets,
     progress_indicator,
     qml_value,
@@ -159,10 +159,8 @@ def run():
     source_top = source_bar.mapToItem(window_content, QPointF(0, 0)).y()
     assert source_bar.parentItem() == child("searchSidebar")
     assert (
-        source_top
-        >= searches_card.mapToItem(
-            window_content, QPointF(0, searches_card.height())
-        ).y()
+        source_top + source_bar.height()
+        <= searches_card.mapToItem(window_content, QPointF(0, 0)).y() + 1
     )
     assert scroll_view.property("height") >= online_scroll_heights[1280, 720] - 1
     assert (
@@ -172,11 +170,11 @@ def run():
         <= scroll_view.property("contentHeight") + 1
     )
     assert not child("scrapeButton").property("enabled")
-    assert clear_all_filters_button.property("enabled")
-    clear_all_filters_button.click()
+    assert clear_saved_searches_button.property("enabled")
+    clear_saved_searches_button.click()
     application.processEvents()
     assert filter_sets.property("count") == 0
-    assert window.property("mapLevel") == "department"
+    assert window.property("mapLevel") == "district"
     assert qml_value(window, "selectedDepartmentCodes") == []
     assert qml_value(window, "selectedProvinceCodes") == []
     assert qml_value(window, "selectedDistrictCodes") == []
@@ -191,7 +189,7 @@ def run():
     assert child("departmentCombo").property("currentIndex") == 0
     assert child("provinceCombo").property("currentIndex") == 0
     assert child("districtCombo").property("currentIndex") == 0
-    assert not clear_all_filters_button.property("enabled")
+    assert not clear_saved_searches_button.property("enabled")
 
 
 if __name__ == "__main__":

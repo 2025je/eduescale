@@ -1,5 +1,6 @@
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 
 from eduescale.gui.viewmodels.log_viewer import (
     LINE_LOOKAHEAD_BYTES,
@@ -36,6 +37,78 @@ def test_refreshes_selected_file_and_tracks_rotation(tmp_path):
     assert viewer.error == ""
     viewer.selectFile(0)
     assert viewer.content == "after rotation\n"
+
+
+def test_clear_logs_truncates_active_file_and_removes_rotated_files(tmp_path):
+    log_path = tmp_path / "eduescale.log"
+    handler = RotatingFileHandler(log_path, backupCount=3, encoding="utf-8")
+    logger = logging.getLogger("eduescale")
+    previous_level = logger.level
+    logger.setLevel(logging.INFO)
+    logger.addHandler(handler)
+    try:
+        logger.info("active log")
+        for index in range(1, 4):
+            (tmp_path / f"eduescale.log.{index}").write_text(
+                f"backup {index}", encoding="utf-8"
+            )
+        viewer = LogViewerViewModel(tmp_path)
+        viewer.refresh()
+        assert viewer.content.endswith("active log\n")
+
+        viewer.clearLogs()
+
+        assert log_path.read_text(encoding="utf-8") == ""
+        assert not any(
+            (tmp_path / f"eduescale.log.{index}").exists() for index in range(1, 4)
+        )
+        assert viewer.content == ""
+        assert viewer.error == ""
+        assert viewer.pageNumber == 1
+        assert viewer.pageCount == 1
+        logger.info("new log")
+        handler.flush()
+        assert log_path.read_text(encoding="utf-8").endswith("new log\n")
+    finally:
+        logger.removeHandler(handler)
+        handler.close()
+        logger.setLevel(previous_level)
+
+
+def test_log_level_filter_spans_all_pages(tmp_path):
+    log_path = tmp_path / "eduescale.log"
+    records = [
+        json.dumps(
+            {
+                "level": "error" if index % 2 == 0 else "info",
+                "event": f"entry {index} " + "detail " * 8,
+            }
+        )
+        for index in range(1000)
+    ]
+    records.append("2026-11-13 11:06:47 ERROR eduescale.gui: legacy failure")
+    log_path.write_text("\n".join(records) + "\n", encoding="utf-8")
+    viewer = LogViewerViewModel(tmp_path)
+
+    viewer.setLogLevelFilter("error")
+
+    assert viewer.pageCount > 1
+    filtered_pages = [viewer.rawContent]
+    while viewer.canPrevious:
+        viewer.previousPage()
+        filtered_pages.append(viewer.rawContent)
+    filtered_lines = "".join(reversed(filtered_pages)).splitlines()
+    parsed_records = [
+        json.loads(line) for line in filtered_lines if line.startswith("{")
+    ]
+    assert len(parsed_records) == 500
+    assert all(record["level"] == "error" for record in parsed_records)
+    assert any("legacy failure" in line for line in filtered_lines)
+    assert not any('"level": "info"' in line for line in filtered_lines)
+
+    viewer.setLogLevelFilter("all")
+    assert viewer.pageCount > 1
+    assert viewer.rawContent.endswith("\n")
 
 
 def test_read_error_is_visible_logged_once_and_recovers(tmp_path, mocker, caplog):

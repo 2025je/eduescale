@@ -3,9 +3,27 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
     let districtFeaturesPromise = null;
     let currentLevel = "department";
     let currentFeatures = [];
+    let currentLoadedFeatures = [];
     let selectedCodes = new Set();
+    let appliedSelectedCodes = new Set();
+    let loadedFeatureCodes = new Set();
     let currentRequestId = 0;
     let currentSelectionCodes = [];
+    let sourceLoadHandler = null;
+    let districtBatchFrame = null;
+    const districtBatchSize = 100;
+
+    function cancelSourceLoading() {
+        const map = getMap();
+        if (map && sourceLoadHandler) {
+            map.off("sourcedata", sourceLoadHandler);
+            sourceLoadHandler = null;
+        }
+        if (districtBatchFrame !== null) {
+            cancelAnimationFrame(districtBatchFrame);
+            districtBatchFrame = null;
+        }
+    }
 
     function featureCode(feature) {
         return String(feature.properties.mapId);
@@ -73,7 +91,8 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
             return districtFeaturesPromise.then(features =>
                 normalizeFeatures(
                     features.filter(feature =>
-                        provinces.has(String(feature.properties.ubigeo).slice(0, 4))
+                        provinces.size === 0
+                            || provinces.has(String(feature.properties.ubigeo).slice(0, 4))
                     ),
                     level
                 )
@@ -290,25 +309,113 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
     }
 
     function applySelection(codes) {
-        const visibleCodes = new Set(currentFeatures.map(featureCode));
+        const availableCodes = new Set(currentFeatures.map(featureCode));
         const nextCodes = new Set(
-            codes.map(String).filter(code => visibleCodes.has(code))
+            codes.map(String).filter(code => availableCodes.has(code))
         );
-        for (const code of selectedCodes) {
+        const nextAppliedCodes = new Set(
+            Array.from(nextCodes).filter(code => loadedFeatureCodes.has(code))
+        );
+        for (const code of appliedSelectedCodes) {
             if (!nextCodes.has(code))
                 getMap().setFeatureState(
                     {source: "boundaries", id: code},
                     {selected: false}
                 );
         }
-        for (const code of nextCodes) {
-            if (!selectedCodes.has(code))
+        for (const code of nextAppliedCodes) {
+            if (!appliedSelectedCodes.has(code))
                 getMap().setFeatureState(
                     {source: "boundaries", id: code},
                     {selected: true}
                 );
         }
         selectedCodes = nextCodes;
+        appliedSelectedCodes = nextAppliedCodes;
+    }
+
+    function reportMapReady(requestId) {
+        if (currentRequestId !== requestId)
+            return;
+        getBridge().reportMapReady(
+            currentLevel,
+            currentLoadedFeatures.length,
+            requestId,
+            getMap().getZoom(),
+            JSON.stringify(getMap().getBounds().toArray()),
+            getMap().getMinZoom()
+        );
+    }
+
+    function loadDistrictFeaturesInBatches(features, requestId) {
+        const map = getMap();
+        const source = map.getSource("boundaries");
+        let nextFeature = 0;
+        let batch = [];
+        let waitingForClear = true;
+        let fitStarted = false;
+        let readyReported = false;
+
+        currentLoadedFeatures = [];
+        appliedSelectedCodes = new Set();
+        loadedFeatureCodes = new Set();
+
+        const appendNextBatch = () => {
+            if (currentRequestId !== requestId)
+                return;
+            batch = features.slice(nextFeature, nextFeature + districtBatchSize);
+            nextFeature += batch.length;
+            source.updateData({add: batch});
+        };
+
+        sourceLoadHandler = event => {
+            if (event.sourceId !== "boundaries" || !event.isSourceLoaded
+                    || currentRequestId !== requestId)
+                return;
+
+            if (waitingForClear) {
+                waitingForClear = false;
+                appendNextBatch();
+                return;
+            }
+
+            currentLoadedFeatures.push(...batch);
+            for (const feature of batch)
+                loadedFeatureCodes.add(featureCode(feature));
+            applySelection(currentSelectionCodes);
+
+            if (!fitStarted) {
+                fitStarted = true;
+                getBridge().reportMapProgress(
+                    currentLevel, currentLoadedFeatures.length, requestId
+                );
+                map.once("moveend", () => {
+                    if (currentRequestId !== requestId)
+                        return;
+                    readyReported = true;
+                    reportMapReady(requestId);
+                });
+                fitFeatures(features);
+            } else if (!readyReported) {
+                getBridge().reportMapProgress(
+                    currentLevel, currentLoadedFeatures.length, requestId
+                );
+            } else if (readyReported) {
+                reportMapReady(requestId);
+            }
+
+            if (nextFeature < features.length) {
+                districtBatchFrame = requestAnimationFrame(() => {
+                    districtBatchFrame = null;
+                    appendNextBatch();
+                });
+            } else {
+                map.off("sourcedata", sourceLoadHandler);
+                sourceLoadHandler = null;
+            }
+        };
+        map.on("sourcedata", sourceLoadHandler);
+        source.setData({type: "FeatureCollection", features: []});
     }
 
     function setSelectedCodes(codes) {
@@ -325,6 +432,7 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
     function setMapView(level, parentCodes, codes, requestId) {
         if (!getMap())
             return;
+        cancelSourceLoading();
         currentLevel = String(level);
         currentSelectionCodes = codes.map(String);
         currentRequestId = Number(requestId);
@@ -334,9 +442,16 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
                     return;
                 currentFeatures = features;
                 selectedCodes = new Set();
+                appliedSelectedCodes = new Set();
                 const source = getMap().getSource("boundaries");
                 if (!source)
                     return;
+                if (currentLevel === "district" && features.length > districtBatchSize) {
+                    loadDistrictFeaturesInBatches(features, currentRequestId);
+                    return;
+                }
+                currentLoadedFeatures = features;
+                loadedFeatureCodes = new Set(features.map(featureCode));
                 const onBoundarySourceLoaded = event => {
                     if (event.sourceId !== "boundaries" || !event.isSourceLoaded)
                         return;
@@ -347,17 +462,11 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
                     getMap().once("moveend", () => {
                         if (currentRequestId !== Number(requestId))
                             return;
-                        getBridge().reportMapReady(
-                            currentLevel,
-                            features.length,
-                            currentRequestId,
-                            getMap().getZoom(),
-                            JSON.stringify(getMap().getBounds().toArray()),
-                            getMap().getMinZoom()
-                        );
+                        reportMapReady(currentRequestId);
                     });
                     fitFeatures(features);
                 }
+                sourceLoadHandler = onBoundarySourceLoaded;
                 getMap().on("sourcedata", onBoundarySourceLoaded);
                 source.setData({
                     type: "FeatureCollection",
@@ -400,8 +509,16 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
 
     function restoreAfterStyle(isCurrent) {
         selectedCodes = new Set();
+        appliedSelectedCodes = new Set();
         const map = getMap();
+        cancelSourceLoading();
+        if (currentLevel === "district") {
+            loadDistrictFeaturesInBatches(currentFeatures, currentRequestId);
+            return;
+        }
         const source = map.getSource("boundaries");
+        currentLoadedFeatures = currentFeatures.slice();
+        loadedFeatureCodes = new Set(currentLoadedFeatures.map(featureCode));
         const restoreSelection = event => {
             if (event.sourceId !== "boundaries" || !event.isSourceLoaded)
                 return;

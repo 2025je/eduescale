@@ -10,6 +10,7 @@ StyledDialog {
 
     required property var viewModel
     readonly property bool available: !!viewModel
+    readonly property bool compactPagination: width < 700
 
     title: "Registros de diagnóstico"
     modal: true
@@ -68,16 +69,42 @@ StyledDialog {
             wrapMode: Text.WordWrap
         }
 
-        StyledComboBox {
-            id: logFileSelector
-            objectName: "logFileSelector"
+        RowLayout {
             Layout.fillWidth: true
-            Accessible.name: "Archivo de registros"
-            enabled: root.available
-            model: root.available ? root.viewModel.files : []
-            onActivated: index => {
-                if (root.available)
-                    root.viewModel.selectFile(index)
+
+            StyledComboBox {
+                id: logFileSelector
+                objectName: "logFileSelector"
+                Layout.fillWidth: true
+                Accessible.name: "Archivo de registros"
+                enabled: root.available
+                model: root.available ? root.viewModel.files : []
+                onActivated: index => {
+                    if (root.available)
+                        root.viewModel.selectFile(index)
+                }
+            }
+
+            StyledComboBox {
+                id: logLevelSelector
+                objectName: "logLevelSelector"
+                Layout.fillWidth: true
+                Accessible.name: "Filtrar registros por nivel"
+                enabled: root.available
+                textRole: "label"
+                valueRole: "level"
+                model: ListModel {
+                    ListElement { label: "Todos los niveles"; level: "all" }
+                    ListElement { label: "Depuración"; level: "debug" }
+                    ListElement { label: "Información"; level: "info" }
+                    ListElement { label: "Advertencia"; level: "warning" }
+                    ListElement { label: "Error"; level: "error" }
+                    ListElement { label: "Crítico"; level: "critical" }
+                }
+                onActivated: function(index) {
+                    if (root.available)
+                        root.viewModel.setLogLevelFilter(currentValue)
+                }
             }
         }
 
@@ -110,7 +137,9 @@ StyledDialog {
                 objectName: "logViewerContent"
                 text: !root.available ? "" : rawLogToggle.checked
                     ? root.viewModel.rawContent : root.viewModel.content
-                placeholderText: "No hay registros en este archivo."
+                placeholderText: logLevelSelector.currentValue === "all"
+                    ? "No hay registros en este archivo."
+                    : "No hay registros con este nivel en el archivo."
                 readOnly: true
                 selectByMouse: true
                 textFormat: TextEdit.PlainText
@@ -123,7 +152,9 @@ StyledDialog {
 
             StyledButton {
                 objectName: "firstLogPageButton"
-                text: "Primero"
+                text: root.compactPagination ? "" : "Primero"
+                iconName: "first_page"
+                Accessible.name: "Ir al primer bloque de registros"
                 enabled: root.available && root.viewModel.canPrevious
                 onClicked: {
                     if (root.available)
@@ -133,7 +164,9 @@ StyledDialog {
 
             StyledButton {
                 objectName: "previousLogPageButton"
-                text: "Anterior"
+                text: root.compactPagination ? "" : "Anterior"
+                iconName: "chevron_left"
+                Accessible.name: "Ir al bloque anterior de registros"
                 enabled: root.available && root.viewModel.canPrevious
                 onClicked: {
                     if (root.available)
@@ -144,11 +177,12 @@ StyledDialog {
             Label {
                 text: "Bloque"
                 color: EduStyle.Style.mutedTextColor
+                visible: !root.compactPagination
             }
 
             SpinBox {
                 objectName: "logPageSelector"
-                Layout.preferredWidth: 105
+                Layout.preferredWidth: root.compactPagination ? 84 : 105
                 from: 1
                 to: root.available ? root.viewModel.pageCount : 1
                 value: root.available ? root.viewModel.pageNumber : 1
@@ -169,7 +203,9 @@ StyledDialog {
 
             StyledButton {
                 objectName: "nextLogPageButton"
-                text: "Siguiente"
+                text: root.compactPagination ? "" : "Siguiente"
+                iconName: "chevron_right"
+                Accessible.name: "Ir al siguiente bloque de registros"
                 enabled: root.available && root.viewModel.canNext
                 onClicked: {
                     if (root.available)
@@ -179,7 +215,9 @@ StyledDialog {
 
             StyledButton {
                 objectName: "lastLogPageButton"
-                text: "Último"
+                text: root.compactPagination ? "" : "Último"
+                iconName: "last_page"
+                Accessible.name: "Ir al último bloque de registros"
                 enabled: root.available && root.viewModel.canNext
                 onClicked: {
                     if (root.available)
@@ -188,12 +226,32 @@ StyledDialog {
             }
         }
 
-        StyledButton {
-            objectName: "closeLogsButton"
-            Layout.alignment: Qt.AlignRight
-            text: "Cerrar"
-            Accessible.name: "Cerrar registros de diagnóstico"
-            onClicked: root.close()
+        RowLayout {
+            Layout.fillWidth: true
+
+            StyledButton {
+                objectName: "clearAllLogsButton"
+                text: "Borrar todos los logs"
+                iconName: "delete_sweep"
+                variant: "quiet"
+                enabled: root.available
+                Accessible.name: "Borrar todos los registros de diagnóstico"
+                onClicked: {
+                    if (root.available && root.viewModel.clearLogs())
+                        logFileSelector.currentIndex = 0
+                }
+            }
+
+            Item {
+                Layout.fillWidth: true
+            }
+
+            StyledButton {
+                objectName: "closeLogsButton"
+                text: "Cerrar"
+                Accessible.name: "Cerrar registros de diagnóstico"
+                onClicked: root.close()
+            }
         }
     }
 }

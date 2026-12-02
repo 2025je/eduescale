@@ -20,17 +20,21 @@ ColumnLayout {
         id: actionSurface
         objectName: "actionSurface"
         Layout.fillWidth: true
+        Layout.leftMargin: 12
+        Layout.rightMargin: 12
+        Layout.topMargin: 4
         implicitHeight: actionContent.implicitHeight
             + actionContent.anchors.topMargin + actionContent.anchors.bottomMargin
         color: EduStyle.Style.surfaceColor
         border.color: EduStyle.Style.borderColor
+        radius: EduStyle.Style.cardRadius
 
         ColumnLayout {
             id: actionContent
             anchors.fill: parent
-            anchors.leftMargin: 24
-            anchors.rightMargin: 24
-            anchors.topMargin: 8
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
+            anchors.topMargin: 10
             anchors.bottomMargin: 24
             spacing: 4
 
@@ -55,6 +59,7 @@ ColumnLayout {
                     font.pixelSize: EduStyle.Style.smallFontSize
                     wrapMode: Text.WordWrap
                 }
+
             }
 
             StyledProgressBar {

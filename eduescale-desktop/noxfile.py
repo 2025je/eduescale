@@ -115,3 +115,16 @@ def build(session: Session) -> None:
         str(PROJECT_ROOT / "installer" / "eduescale.iss"),
         external=True,
     )
+
+
+@session(uv_groups=["build"], default=False)
+def update_maplibre(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    session.run("python", "scripts/update_maplibre.py")
+    session.run(
+        "pyside6-rcc",
+        "--binary",
+        "eduescale/gui/resources.qrc",
+        "-o",
+        "eduescale/gui/resources.rcc",
+    )

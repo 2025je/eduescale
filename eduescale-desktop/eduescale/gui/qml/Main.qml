@@ -65,6 +65,8 @@ ApplicationWindow {
     property string schoolWizardErrorDetails: ""
     readonly property real dashboardHeaderBottom:
         dashboardHeader.y + dashboardHeader.height
+    readonly property real workflowNavigationBottom:
+        wizardStepHeader.y + wizardStepHeader.height
 
     Universal.theme: viewModel.themeMode === "system"
         ? Universal.System
@@ -79,10 +81,11 @@ ApplicationWindow {
         value: window.viewModel.darkTheme
     }
 
-    ListModel {
-        id: travelDistrictSuggestionModel
-        objectName: "travelDistrictSuggestionModel"
-    }
+    readonly property var travelDistrictSuggestionModel:
+        viewModel.travelDistrictSuggestionModel
+
+    property string travelDistrictSortKey: ""
+    property bool travelDistrictSortAscending: true
 
     onClosing: {
         viewModel.saveWindowSize(width, height)
@@ -90,13 +93,9 @@ ApplicationWindow {
     }
 
     function effectiveDistrictCodes() { return searchConfiguration.effectiveDistrictCodes() }
-    function advanceMapLevel() { searchConfiguration.advanceMapLevel() }
-    function goBackMapLevel() { searchConfiguration.goBackMapLevel() }
     function updateMapSelection(level, codes) { searchConfiguration.updateMapSelection(level, codes) }
     function clearMapSelection() { searchConfiguration.clearMapSelection() }
     function clearLocationSelection() { searchConfiguration.clearLocationSelection() }
-    function hasActiveFilters() { return searchConfiguration.hasActiveFilters() }
-    function clearAllFilters() { searchConfiguration.clearAllFilters() }
     function selectedManagement() { return searchConfiguration.selectedManagement() }
     function selectedLevels() { return searchConfiguration.selectedLevels() }
     function addFilterSet() { searchConfiguration.addFilterSet() }
@@ -134,6 +133,37 @@ ApplicationWindow {
             : hours + " h";
     }
 
+    function districtMetricSortValue(metric, propertyName) {
+        if (!metric || metric.state !== "ready")
+            return Number.MAX_VALUE;
+        var value = Number(metric[propertyName]);
+        return Number.isFinite(value) && value >= 0 ? value : Number.MAX_VALUE;
+    }
+
+    function applyTravelDistrictSort() {
+        if (!travelDistrictSortKey.length)
+            return;
+        travelDistrictSuggestionModel.sortRows(
+            travelDistrictSortKey, travelDistrictSortAscending
+        );
+    }
+
+    function sortTravelDistrictSuggestions(sortKey) {
+        if (travelDistrictSortKey === sortKey)
+            travelDistrictSortAscending = !travelDistrictSortAscending;
+        else {
+            travelDistrictSortKey = sortKey;
+            travelDistrictSortAscending = true;
+        }
+        applyTravelDistrictSort();
+    }
+
+    function travelDistrictSortHeaderText(label, sortKey) {
+        if (travelDistrictSortKey !== sortKey)
+            return label;
+        return label + (travelDistrictSortAscending ? " ↑" : " ↓");
+    }
+
     function syncTravelDistrictMetrics() {
         var controller = travelDistrictSuggestionsDialog.metricsController;
         if (!controller)
@@ -142,28 +172,47 @@ ApplicationWindow {
         for (var index = 0; index < travelDistrictSuggestionModel.count; index++) {
             var code = travelDistrictSuggestionModel.get(index).code;
             var districtMetrics = metrics[code] || {};
-            travelDistrictSuggestionModel.setProperty(
+            travelDistrictSuggestionModel.setRoleData(
+                index, "straightDistanceSortValue",
+                districtMetricSortValue(districtMetrics.straight, "distanceKm")
+            );
+            travelDistrictSuggestionModel.setRoleData(
+                index, "straightDurationSortValue",
+                districtMetricSortValue(districtMetrics.straight, "seconds")
+            );
+            travelDistrictSuggestionModel.setRoleData(
+                index, "roadDistanceSortValue",
+                districtMetricSortValue(districtMetrics.road, "distanceKm")
+            );
+            travelDistrictSuggestionModel.setRoleData(
+                index, "roadDurationSortValue",
+                districtMetricSortValue(districtMetrics.road, "seconds")
+            );
+            travelDistrictSuggestionModel.setRoleData(
                 index, "straightDistanceText",
                 formatDistrictDistance(districtMetrics.straight)
             );
-            travelDistrictSuggestionModel.setProperty(
+            travelDistrictSuggestionModel.setRoleData(
                 index, "straightDurationText",
                 formatDistrictDuration(districtMetrics.straight)
             );
-            travelDistrictSuggestionModel.setProperty(
+            travelDistrictSuggestionModel.setRoleData(
                 index, "roadDistanceText",
                 formatDistrictDistance(districtMetrics.road)
             );
-            travelDistrictSuggestionModel.setProperty(
+            travelDistrictSuggestionModel.setRoleData(
                 index, "roadDurationText",
                 formatDistrictDuration(districtMetrics.road)
             );
         }
+        applyTravelDistrictSort();
         travelDistrictSuggestionsDialog.metricsError = controller.districtMetricsError;
     }
 
     function showTravelDistrictSuggestions(suggestions, parameters, controller) {
         travelDistrictSuggestionModel.clear();
+        travelDistrictSortKey = "";
+        travelDistrictSortAscending = true;
         travelDistrictSuggestionsDialog.errorMessage = "";
         travelDistrictSuggestionsDialog.metricsError = "";
         if (travelDistrictSuggestionsDialog.metricsController)
@@ -210,6 +259,10 @@ ApplicationWindow {
                 code: code,
                 label: label,
                 selected: true,
+                straightDistanceSortValue: Number.MAX_VALUE,
+                straightDurationSortValue: Number.MAX_VALUE,
+                roadDistanceSortValue: Number.MAX_VALUE,
+                roadDurationSortValue: Number.MAX_VALUE,
                 straightDistanceText: "Calculando…",
                 straightDurationText: "Calculando…",
                 roadDistanceText: "Calculando…",
@@ -306,10 +359,10 @@ ApplicationWindow {
         DashboardHeader {
             id: dashboardHeader
             Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
             Layout.topMargin: 4
-            Layout.bottomMargin: 4
+            Layout.bottomMargin: 0
             viewModel: window.viewModel
             onLogsRequested: logViewerDialog.open()
             onHistoryRequested: exportHistoryDialog.open()
@@ -321,21 +374,70 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.leftMargin: 12
             Layout.rightMargin: 12
-            Layout.bottomMargin: 0
-            visible: window.workflowStep === 0
-            padding: 10
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            visible: true
+            padding: 4
             background: Rectangle {
-                radius: window.controlRadius
-                color: window.primarySubtleColor
-                border.color: window.primaryBorderColor
+                radius: window.cardRadius
+                color: "transparent"
             }
 
-            Label {
+            RowLayout {
+                id: workflowNavigation
+                objectName: "workflowNavigation"
                 anchors.fill: parent
-                text: "Paso 1 de 4 · Configura la búsqueda y agrega los filtros que necesites."
-                color: window.primaryEmphasisColor
-                wrapMode: Text.WordWrap
-                verticalAlignment: Text.AlignVCenter
+                spacing: 4
+
+                Repeater {
+                    model: [
+                        { label: "Configurar", icon: "tune" },
+                        { label: "Revisar", icon: "checklist" },
+                        { label: "En curso", icon: "sync" },
+                        { label: "Resultados", icon: "map" }
+                    ]
+
+                    delegate: Rectangle {
+                        required property int index
+                        required property var modelData
+
+                        objectName: "workflowStep" + index
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        implicitHeight: 36
+                        radius: height / 2
+                        color: index === window.workflowStep
+                            ? window.primarySubtleColor : "transparent"
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            spacing: 6
+
+                            MaterialSymbol {
+                                symbolName: index < window.workflowStep
+                                    ? "check_circle" : modelData.icon
+                                symbolSize: 18
+                                symbolColor: index <= window.workflowStep
+                                    ? window.primaryColor
+                                    : window.mutedTextColor
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: modelData.label
+                                elide: Text.ElideRight
+                                color: index <= window.workflowStep
+                                    ? window.primaryEmphasisColor
+                                    : window.mutedTextColor
+                                font.pixelSize: window.smallFontSize
+                                font.weight: index === window.workflowStep
+                                    ? Font.DemiBold : Font.Normal
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -370,6 +472,9 @@ ApplicationWindow {
         property string errorMessage: ""
         property string metricsError: ""
         property var metricsController: null
+        property point dragStartGlobal: Qt.point(0, 0)
+        property real dragStartX: 0
+        property real dragStartY: 0
         readonly property int selectedDistrictCount: {
             var count = 0;
             for (var index = 0; index < travelDistrictSuggestionModel.count; index++) {
@@ -380,10 +485,83 @@ ApplicationWindow {
         }
         title: "Distritos dentro del área de alcance"
         modal: true
-        anchors.centerIn: parent
         width: Math.min(window.width - 40, 760)
         height: Math.min(window.height - 40, 620)
+        x: Math.max(0, (parent.width - width) / 2)
+        y: Math.max(0, (parent.height - height) / 2)
         standardButtons: Dialog.NoButton
+        header: Rectangle {
+            objectName: "travelDistrictSuggestionsDialogDragHeader"
+            implicitHeight: 48
+            color: window.subtleSurfaceColor
+
+            Label {
+                anchors.fill: parent
+                anchors.leftMargin: 16
+                text: travelDistrictSuggestionsDialog.title
+                color: window.textColor
+                font.pixelSize: window.sectionTitleFontSize
+                font.weight: Font.DemiBold
+                verticalAlignment: Text.AlignVCenter
+            }
+
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: window.borderColor
+            }
+
+            MouseArea {
+                id: travelDistrictDialogDragHandle
+                anchors.fill: parent
+                cursorShape: pressed
+                    ? Qt.ClosedHandCursor
+                    : containsMouse ? Qt.OpenHandCursor : Qt.ArrowCursor
+                onPressed: function(mouse) {
+                    travelDistrictSuggestionsDialog.dragStartX =
+                        travelDistrictSuggestionsDialog.x;
+                    travelDistrictSuggestionsDialog.dragStartY =
+                        travelDistrictSuggestionsDialog.y;
+                    travelDistrictSuggestionsDialog.dragStartGlobal =
+                        mapToGlobal(Qt.point(mouse.x, mouse.y));
+                }
+                onPositionChanged: function(mouse) {
+                    if (!pressed)
+                        return;
+                    var pointer = mapToGlobal(Qt.point(mouse.x, mouse.y));
+                    var maximumX = Math.max(
+                        0,
+                        travelDistrictSuggestionsDialog.parent.width
+                            - travelDistrictSuggestionsDialog.width
+                    );
+                    var maximumY = Math.max(
+                        0,
+                        travelDistrictSuggestionsDialog.parent.height
+                            - travelDistrictSuggestionsDialog.height
+                    );
+                    travelDistrictSuggestionsDialog.x = Math.max(
+                        0,
+                        Math.min(
+                            maximumX,
+                            travelDistrictSuggestionsDialog.dragStartX
+                                + pointer.x
+                                - travelDistrictSuggestionsDialog.dragStartGlobal.x
+                        )
+                    );
+                    travelDistrictSuggestionsDialog.y = Math.max(
+                        0,
+                        Math.min(
+                            maximumY,
+                            travelDistrictSuggestionsDialog.dragStartY
+                                + pointer.y
+                                - travelDistrictSuggestionsDialog.dragStartGlobal.y
+                        )
+                    );
+                }
+            }
+        }
         onClosed: {
             if (metricsController)
                 metricsController.cancelDistrictMetrics();
@@ -450,7 +628,7 @@ ApplicationWindow {
                     text: "Seleccionar todos"
                     onClicked: {
                         for (var index = 0; index < travelDistrictSuggestionModel.count; index++)
-                            travelDistrictSuggestionModel.setProperty(index, "selected", true);
+                            travelDistrictSuggestionModel.setRoleData(index, "selected", true);
                     }
                 }
 
@@ -459,7 +637,7 @@ ApplicationWindow {
                     text: "Deseleccionar todos"
                     onClicked: {
                         for (var index = 0; index < travelDistrictSuggestionModel.count; index++)
-                            travelDistrictSuggestionModel.setProperty(index, "selected", false);
+                            travelDistrictSuggestionModel.setRoleData(index, "selected", false);
                     }
                 }
 
@@ -485,44 +663,97 @@ ApplicationWindow {
                     font.weight: Font.DemiBold
                     color: window.mutedTextColor
                 }
-                Label {
-                    objectName: "travelDistrictSuggestionStraightDuration"
+                Button {
+                    objectName: "travelDistrictSortStraightDistance"
                     Layout.minimumWidth: 58
                     Layout.preferredWidth: 72
-                    text: "Recta\nkm"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    font.weight: Font.DemiBold
-                    color: window.mutedTextColor
+                    flat: true
+                    padding: 0
+                    text: window.travelDistrictSortHeaderText(
+                        "Recta\nkm", "straightDistanceSortValue"
+                    )
+                    Accessible.name: "Ordenar por distancia en línea recta"
+                    contentItem: Label {
+                        text: parent.text
+                        color: window.mutedTextColor
+                        font.pixelSize: window.bodyFontSize
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                    }
+                    onClicked: window.sortTravelDistrictSuggestions(
+                        "straightDistanceSortValue"
+                    )
                 }
-                Label {
-                    objectName: "travelDistrictSuggestionRoadDistance"
+                Button {
+                    objectName: "travelDistrictSortStraightDuration"
                     Layout.minimumWidth: 58
                     Layout.preferredWidth: 72
-                    text: "Recta\ntiempo"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    font.weight: Font.DemiBold
-                    color: window.mutedTextColor
+                    flat: true
+                    padding: 0
+                    text: window.travelDistrictSortHeaderText(
+                        "Recta\ntiempo", "straightDurationSortValue"
+                    )
+                    Accessible.name: "Ordenar por tiempo en línea recta"
+                    contentItem: Label {
+                        text: parent.text
+                        color: window.mutedTextColor
+                        font.pixelSize: window.bodyFontSize
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                    }
+                    onClicked: window.sortTravelDistrictSuggestions(
+                        "straightDurationSortValue"
+                    )
                 }
-                Label {
-                    objectName: "travelDistrictSuggestionRoadDuration"
+                Button {
+                    objectName: "travelDistrictSortRoadDistance"
                     Layout.minimumWidth: 58
                     Layout.preferredWidth: 82
-                    text: "Carretera\nkm"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    font.weight: Font.DemiBold
-                    color: window.mutedTextColor
+                    flat: true
+                    padding: 0
+                    text: window.travelDistrictSortHeaderText(
+                        "Carretera\nkm", "roadDistanceSortValue"
+                    )
+                    Accessible.name: "Ordenar por distancia por carretera"
+                    contentItem: Label {
+                        text: parent.text
+                        color: window.mutedTextColor
+                        font.pixelSize: window.bodyFontSize
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                    }
+                    onClicked: window.sortTravelDistrictSuggestions(
+                        "roadDistanceSortValue"
+                    )
                 }
-                Label {
+                Button {
+                    objectName: "travelDistrictSortRoadDuration"
                     Layout.minimumWidth: 58
                     Layout.preferredWidth: 82
-                    text: "Carretera\ntiempo"
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    font.weight: Font.DemiBold
-                    color: window.mutedTextColor
+                    flat: true
+                    padding: 0
+                    text: window.travelDistrictSortHeaderText(
+                        "Carretera\ntiempo", "roadDurationSortValue"
+                    )
+                    Accessible.name: "Ordenar por tiempo por carretera"
+                    contentItem: Label {
+                        text: parent.text
+                        color: window.mutedTextColor
+                        font.pixelSize: window.bodyFontSize
+                        font.weight: Font.DemiBold
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        wrapMode: Text.WordWrap
+                    }
+                    onClicked: window.sortTravelDistrictSuggestions(
+                        "roadDurationSortValue"
+                    )
                 }
             }
 
@@ -546,7 +777,7 @@ ApplicationWindow {
                         Layout.preferredWidth: 240
                         text: model.label
                         checked: model.selected
-                        onToggled: travelDistrictSuggestionModel.setProperty(
+                        onToggled: travelDistrictSuggestionModel.setRoleData(
                             index, "selected", checked
                         )
                     }
@@ -592,6 +823,7 @@ ApplicationWindow {
                     onClicked: travelDistrictSuggestionsDialog.close()
                 }
                 StyledButton {
+                    objectName: "applyTravelDistrictSuggestionsButton"
                     variant: "primary"
                     text: "Usar distritos seleccionados"
                     enabled: travelDistrictSuggestionsDialog.selectedDistrictCount > 0

@@ -30,6 +30,7 @@ def run():
     logs_button = child("openLogsButton")
     logs_dialog = child("logViewerDialog")
     log_selector = child("logFileSelector")
+    level_selector = child("logLevelSelector")
     log_content = child("logViewerContent")
     assert not logs_dialog.property("visible")
     logs_button.click()
@@ -44,6 +45,7 @@ def run():
     assert log_content.property("readOnly")
     assert log_content.property("selectByMouse")
     assert log_content.property("text") == "primer mensaje\n"
+    assert level_selector.property("currentText") == "Todos los niveles"
     active_log.write_text("mensaje actualizado\n", encoding="utf-8")
     deadline = time.monotonic() + 5
     while (
@@ -190,8 +192,30 @@ def run():
     ]
     assert None not in dark_colors and len(set(dark_colors)) == 5
     assert all(light != dark for light, dark in zip(light_colors, dark_colors))
+    level_selector.setProperty("currentIndex", 4)
+    assert QMetaObject.invokeMethod(level_selector, "activated", Q_ARG(int, 4))
+    application.processEvents()
+    assert "ERROR" in log_content.property("text")
+    assert all(
+        level not in log_content.property("text")
+        for level in ("DEBUG", "INFO", "WARNING", "CRITICAL")
+    )
+    level_selector.setProperty("currentIndex", 0)
+    assert QMetaObject.invokeMethod(level_selector, "activated", Q_ARG(int, 0))
+    application.processEvents()
+    assert all(
+        level in log_content.property("text")
+        for level in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+    )
     view_model.setThemeMode("system")
     application.processEvents()
+    child("clearAllLogsButton").click()
+    application.processEvents()
+    assert log_selector.property("currentIndex") == 0
+    assert log_content.property("text") == ""
+    assert active_log.read_text(encoding="utf-8") == ""
+    assert not backup_log.exists()
+    assert child("logViewerError").property("text") == ""
     child("closeLogsButton").click()
     application.processEvents()
     assert not logs_dialog.property("visible")

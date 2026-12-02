@@ -3,7 +3,7 @@ import sys
 from collections.abc import Callable
 
 from dependency_injector import containers, providers
-from PySide6.QtCore import QSettings, qInstallMessageHandler
+from PySide6.QtCore import QSettings, qInstallMessageHandler, qSetMessagePattern
 from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
@@ -17,7 +17,10 @@ from eduescale.gui.adapters.export_runner import ExportRunner
 from eduescale.gui.adapters.local_database import LocalDatabaseSearchRunner
 from eduescale.gui.adapters.location_service import LocationService
 from eduescale.gui.adapters.offline_map import OfflineMapRunner
-from eduescale.gui.adapters.qt_logging import log_qt_message
+from eduescale.gui.adapters.qt_logging import (
+    QT_MESSAGE_PATTERN,
+    log_qt_message,
+)
 from eduescale.gui.adapters.resources import resource_path, resource_url
 from eduescale.gui.adapters.scrape_runner import ScrapeRunner
 from eduescale.gui.adapters.travel_time import TravelTimes
@@ -159,20 +162,6 @@ class ApplicationContainer(containers.DeclarativeContainer):
 
 
 def configure_application_font(application: QGuiApplication) -> bool:
-    available_families = set(QFontDatabase.families())
-    fluent_font = next(
-        (
-            family
-            for family in ("Segoe UI Variable", "Segoe UI")
-            if family in available_families
-        ),
-        None,
-    )
-    if fluent_font is not None:
-        application.setFont(QFont(fluent_font))
-        LOGGER.info("Using Fluent UI system font %s.", fluent_font)
-        return True
-
     font_path = resource_path("fonts/Roboto-Variable.ttf")
     font_id = QFontDatabase.addApplicationFont(font_path)
     if font_id < 0:
@@ -291,6 +280,7 @@ def main(
 ) -> int:
     log_path = configure_logging()
     LOGGER.info("Starting EduEscale; log file: %s", log_path)
+    qSetMessagePattern(QT_MESSAGE_PATTERN)
     previous_qt_handler = qInstallMessageHandler(log_qt_message)
     try:
         QtWebEngineQuick.initialize()

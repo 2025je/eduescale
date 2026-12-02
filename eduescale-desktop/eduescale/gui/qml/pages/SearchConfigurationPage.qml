@@ -34,26 +34,44 @@ ScrollView {
         id: mapSelection
     }
 
-    function effectiveDistrictCodes() {
-        if (locationTabs.currentIndex === 1) {
-            return viewModel.effectiveDistrictCodes(departmentCombo.currentValue ? [String(departmentCombo.currentValue)] : [], provinceCombo.currentValue ? [String(provinceCombo.currentValue)] : [], districtCombo.currentValue ? [String(districtCombo.currentValue)] : []);
+    function codeList(values) {
+        if (!Array.isArray(values))
+            return [];
+        var result = [];
+        for (var index = 0; index < values.length; index++) {
+            if (values[index] !== undefined && values[index] !== null)
+                result.push(String(values[index]));
         }
-        return viewModel.effectiveDistrictCodes(selectedDepartmentCodes, selectedProvinceCodes, selectedDistrictCodes);
+        return result;
     }
 
-    function advanceMapLevel() {
-        if (mapSelection.advance())
-            filterNotice = "";
+    function selectedComboCodes(combo) {
+        if (!combo || combo.currentValue === undefined
+                || combo.currentValue === null || combo.currentValue === "")
+            return [];
+        return [String(combo.currentValue)];
     }
 
-    function goBackMapLevel() {
-        mapSelection.goBack();
-        filterNotice = "";
+    function effectiveDistrictCodes() {
+        if (!viewModel || typeof viewModel.effectiveDistrictCodes !== "function")
+            return [];
+        if (locationTabs && locationTabs.currentIndex === 1) {
+            return viewModel.effectiveDistrictCodes(
+                selectedComboCodes(departmentCombo),
+                selectedComboCodes(provinceCombo),
+                selectedComboCodes(districtCombo)
+            );
+        }
+        return viewModel.effectiveDistrictCodes(
+            codeList(selectedDepartmentCodes),
+            codeList(selectedProvinceCodes),
+            codeList(selectedDistrictCodes)
+        );
     }
 
     function updateMapSelection(level, codes) {
         if (!mapSelection.update(level, codes)) {
-            filterNotice = "La selección del mapa no coincide con el nivel actual.";
+            filterNotice = "El mapa solo permite seleccionar distritos.";
             return;
         }
         filterNotice = "";
@@ -78,8 +96,6 @@ ScrollView {
             return false;
         }
         var uniqueCodes = [];
-        var departmentCodes = [];
-        var provinceCodes = [];
         for (var index = 0; index < codes.length; index++) {
             var code = String(codes[index]);
             var properties = viewModel.mapDistrictProperties(code);
@@ -89,20 +105,12 @@ ScrollView {
             }
             if (uniqueCodes.indexOf(code) < 0) {
                 uniqueCodes.push(code);
-                if (departmentCodes.indexOf(properties.departmentCode) < 0)
-                    departmentCodes.push(properties.departmentCode);
-                if (provinceCodes.indexOf(properties.provinceCode) < 0)
-                    provinceCodes.push(properties.provinceCode);
             }
         }
 
         locationTabs.currentIndex = 0;
         clearLocationSelection();
-        if (!mapSelection.update("department", departmentCodes)
-                || !mapSelection.advance()
-                || !mapSelection.update("province", provinceCodes)
-                || !mapSelection.advance()
-                || !mapSelection.update("district", uniqueCodes)) {
+        if (!mapSelection.update("district", uniqueCodes)) {
             clearMapSelection();
             filterNotice = "No se pudo aplicar la selección de distritos sugeridos.";
             return false;
@@ -111,13 +119,7 @@ ScrollView {
         return true;
     }
 
-    function hasActiveFilters() {
-        return filterSetsModel.count > 0 || mapLevel !== "department" || selectedDepartmentCodes.length > 0 || selectedProvinceCodes.length > 0 || selectedDistrictCodes.length > 0 || departmentCombo.currentValue || provinceCombo.currentValue || districtCombo.currentValue || publicManagement.checked || publicConventionManagement.checked || privateManagement.checked || initialLevel.checked || primaryLevel.checked || secondaryLevel.checked || alternativeLevel.checked || specialLevel.checked || pedagogicalLevel.checked || artisticLevel.checked || technologicalLevel.checked || cetproLevel.checked;
-    }
-
-    function clearAllFilters() {
-        filterSetsModel.clear();
-        clearLocationSelection();
+    function clearCriteriaSelection() {
         publicManagement.checked = false;
         publicConventionManagement.checked = false;
         privateManagement.checked = false;
@@ -131,6 +133,10 @@ ScrollView {
         technologicalLevel.checked = false;
         cetproLevel.checked = false;
         filterNotice = "";
+    }
+
+    function clearSavedSearches() {
+        filterSetsModel.clear();
     }
 
     function selectedManagement() {
@@ -260,11 +266,14 @@ ScrollView {
     Layout.leftMargin: 12
     Layout.rightMargin: 12
     Layout.bottomMargin: 8
-    Layout.preferredHeight: Math.min(pageContent.implicitHeight + padding * 2, Math.max(160, window.contentItem.height - headerHeight - stepHeaderHeight - stepHeaderBottomMargin - 20 - actionBarHeight - 8))
+    Layout.preferredHeight: Math.max(
+        160,
+        window.contentItem.height - headerHeight - stepHeaderHeight
+            - stepHeaderBottomMargin - 20 - actionBarHeight - 8
+    )
     padding: 8
     clip: true
     contentWidth: availableWidth
-    contentHeight: pageContent.height
     ScrollBar.vertical: StyledScrollBar {
         objectName: "pageVerticalScrollBar"
         anchors.right: parent.right
@@ -277,14 +286,12 @@ ScrollView {
     ColumnLayout {
         id: pageContent
         width: filterScrollView.availableWidth
-        height: Math.max(implicitHeight, filterScrollView.availableHeight)
         spacing: 10
 
         GridLayout {
             id: searchWorkspace
             objectName: "searchWorkspace"
             Layout.fillWidth: true
-            Layout.fillHeight: true
             columns: window.width < 1100 ? 1 : 2
             columnSpacing: 12
             rowSpacing: 12
@@ -390,30 +397,7 @@ ScrollView {
                                             Layout.fillWidth: true
                                             color: window.textColor
                                             font.weight: Font.DemiBold
-                                            text: filterScrollView.mapLevel === "department" ? "Paso 1 de 3 · Departamentos" : filterScrollView.mapLevel === "province" ? "Paso 2 de 3 · Provincias" : "Paso 3 de 3 · Distritos"
-                                        }
-                                        StyledButton {
-                                            objectName: "mapBackButton"
-                                            variant: "secondary"
-                                            text: "Volver"
-                                            implicitHeight: window.compactButtonHeight
-                                            font.pixelSize: window.bodyFontSize
-                                            padding: 6
-                                            visible: filterScrollView.mapLevel !== "department"
-                                            enabled: !viewModel.scrapeRunning
-                                            onClicked: filterScrollView.goBackMapLevel()
-                                        }
-                                        StyledButton {
-                                            objectName: "mapAdvanceButton"
-                                            labelObjectName: "mapAdvanceButtonLabel"
-                                            variant: "secondary"
-                                            text: filterScrollView.mapLevel === "department" ? "Ver provincias" : "Ver distritos"
-                                            implicitHeight: window.compactButtonHeight
-                                            font.pixelSize: window.bodyFontSize
-                                            padding: 6
-                                            visible: filterScrollView.mapLevel !== "district"
-                                            enabled: !viewModel.scrapeRunning && (filterScrollView.mapLevel === "department" ? filterScrollView.selectedDepartmentCodes.length > 0 : filterScrollView.selectedProvinceCodes.length > 0)
-                                            onClicked: filterScrollView.advanceMapLevel()
+                                            text: "Selecciona distritos en el mapa"
                                         }
                                     }
 
@@ -432,8 +416,8 @@ ScrollView {
                                         Layout.preferredHeight: 300
                                         enabled: !viewModel.scrapeRunning
                                         mapLevel: filterScrollView.mapLevel
-                                        parentCodes: filterScrollView.mapLevel === "province" ? filterScrollView.selectedDepartmentCodes : filterScrollView.mapLevel === "district" ? filterScrollView.selectedProvinceCodes : []
-                                        selectionCodes: filterScrollView.mapLevel === "department" ? filterScrollView.selectedDepartmentCodes : filterScrollView.mapLevel === "province" ? filterScrollView.selectedProvinceCodes : filterScrollView.selectedDistrictCodes
+                                        parentCodes: []
+                                        selectionCodes: filterScrollView.selectedDistrictCodes
                                         departmentMetadata: viewModel.mapDepartmentMetadata
                                         provinceMetadata: viewModel.mapProvinceMetadata
                                         districtCodes: viewModel.districtCodes
@@ -556,20 +540,6 @@ ScrollView {
                                     var count = filterScrollView.effectiveDistrictCodes().length;
                                     return count ? count + " distritos" : "Todo el Perú";
                                 }
-                            }
-                            StyledButton {
-                                id: mapClearButton
-                                objectName: "mapClearButton"
-                                labelObjectName: "mapClearButtonLabel"
-                                variant: "secondary"
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: filterGrid.columns === 2 ? 260 : 16777215
-                                implicitHeight: window.compactButtonHeight
-                                font.pixelSize: window.bodyFontSize
-                                padding: 6
-                                text: "Limpiar selección"
-                                enabled: (filterScrollView.mapLevel !== "department" || filterScrollView.selectedDepartmentCodes.length > 0 || filterScrollView.selectedProvinceCodes.length > 0 || filterScrollView.selectedDistrictCodes.length > 0 || departmentCombo.currentValue || provinceCombo.currentValue || districtCombo.currentValue) && !viewModel.scrapeRunning
-                                onClicked: filterScrollView.clearLocationSelection()
                             }
 
                             Label {
@@ -697,34 +667,46 @@ ScrollView {
                                 font.pixelSize: window.smallFontSize
                             }
 
-                            StyledButton {
-                                id: addFilterSetButton
-                                objectName: "addFilterSetButton"
-                                labelObjectName: "addFilterSetButtonLabel"
-                                variant: "primary"
+                            RowLayout {
                                 Layout.fillWidth: true
                                 Layout.maximumWidth: filterGrid.columns === 2 ? 260 : 16777215
-                                implicitHeight: window.actionButtonHeight
-                                font.pixelSize: window.bodyFontSize
-                                padding: 8
-                                text: "Agregar búsqueda"
-                                enabled: !viewModel.scrapeRunning && filterScrollView.selectedManagement().length > 0 && filterScrollView.selectedLevels().length > 0
-                                onClicked: filterScrollView.addFilterSet()
+                                spacing: 8
+
+                                StyledButton {
+                                    id: addFilterSetButton
+                                    objectName: "addFilterSetButton"
+                                    labelObjectName: "addFilterSetButtonLabel"
+                                    variant: "primary"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    implicitHeight: window.actionButtonHeight
+                                    font.pixelSize: window.bodyFontSize
+                                    padding: 8
+                                    text: "Agregar búsqueda"
+                                    enabled: !viewModel.scrapeRunning && filterScrollView.selectedManagement().length > 0 && filterScrollView.selectedLevels().length > 0
+                                    onClicked: filterScrollView.addFilterSet()
+                                }
+
+                                StyledButton {
+                                    objectName: "clearCriteriaSelectionButton"
+                                    variant: "secondary"
+                                    Layout.preferredWidth: 120
+                                    Layout.minimumWidth: 110
+                                    Layout.maximumWidth: 128
+                                    implicitHeight: window.actionButtonHeight
+                                    font.pixelSize: window.captionFontSize
+                                    padding: 4
+                                    text: "Limpiar selección"
+                                    Accessible.name: "Limpiar selección de tipo de colegio y nivel educativo"
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: Accessible.name
+                                    enabled: !viewModel.scrapeRunning
+                                        && (filterScrollView.selectedManagement().length > 0
+                                            || filterScrollView.selectedLevels().length > 0)
+                                    onClicked: filterScrollView.clearCriteriaSelection()
+                                }
                             }
 
-                            StyledButton {
-                                objectName: "clearAllFiltersButton"
-                                variant: "secondary"
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: filterGrid.columns === 2 ? 260 : 16777215
-                                implicitHeight: window.actionButtonHeight
-                                font.pixelSize: window.bodyFontSize
-                                padding: 8
-                                text: "Limpiar todos los filtros"
-                                Accessible.name: "Limpiar todos los filtros"
-                                enabled: !viewModel.scrapeRunning && filterScrollView.hasActiveFilters()
-                                onClicked: filterScrollView.clearAllFilters()
-                            }
                         }
                     }
                 }
@@ -738,25 +720,28 @@ ScrollView {
                 Layout.preferredWidth: searchWorkspace.columns === 2 ? filterScrollView.availableWidth * 0.34 : filterScrollView.availableWidth
                 spacing: 8
 
+                DataSourcePanel {
+                    Layout.fillWidth: true
+                    viewModel: filterScrollView.viewModel
+                    windowWidth: window.width
+                    workflowStep: window.workflowStep
+                    onSelectOfflineDatabaseRequested: filterScrollView.selectOfflineDatabaseRequested()
+                    onSaveOfflineDatabaseRequested: filterScrollView.saveOfflineDatabaseRequested()
+                }
+
                 SavedSearchesPanel {
                     id: searchesCard
                     Layout.fillWidth: true
                     viewModel: window.viewModel
                     searchModel: filterSetsModel
+                    windowWidth: window.width
                     windowHeight: window.height
                     scrapeRunning: window.viewModel ? window.viewModel.scrapeRunning : false
                     filterNotice: filterScrollView.filterNotice
+                    onClearSavedSearchesRequested: filterScrollView.clearSavedSearches()
                 }
             }
         }
-    }
-    DataSourcePanel {
-        parent: searchSidebar
-        viewModel: filterScrollView.viewModel
-        windowWidth: window.width
-        workflowStep: window.workflowStep
-        onSelectOfflineDatabaseRequested: filterScrollView.selectOfflineDatabaseRequested()
-        onSaveOfflineDatabaseRequested: filterScrollView.saveOfflineDatabaseRequested()
     }
 
     Connections {

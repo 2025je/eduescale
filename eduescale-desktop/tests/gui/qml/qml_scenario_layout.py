@@ -19,7 +19,7 @@ from qml_smoke_common import (
     brand_logo,
     brand_title,
     child,
-    clear_all_filters_button,
+    clear_criteria_selection_button,
     combo_location_tab,
     combo_location_tab_indicator,
     combo_location_tab_label,
@@ -42,11 +42,6 @@ from qml_smoke_common import (
     live_map_style_selector,
     location_tabs,
     logs_button,
-    map_advance_button,
-    map_advance_button_label,
-    map_back_button,
-    map_clear_button,
-    map_clear_button_label,
     map_level_label,
     map_location_tab,
     map_location_tab_indicator,
@@ -103,6 +98,11 @@ def run():
         district_webview.property("loading"),
         district_webview.property("loadProgress"),
     )
+    assert (
+        0
+        < district_map.property("renderedFeatureCount")
+        < district_map.property("expectedFeatureCount")
+    )
     assert map_profile.property("storageName") == "eduescale-map"
     assert map_profile.property("httpUserAgent") == (
         "EduEscaleDesktop/1.0 (+https://github.com/2025je/eduescale)"
@@ -122,58 +122,60 @@ def run():
     ):
         popup = window.findChild(QObject, popup_name)
         assert popup is not None
-        assert popup.property("background").property("color").name() == "#ffffff"
-        assert popup.property("background").property("radius") == 8
+        assert popup.property("background").property("color").name() == "#fffefc"
+        assert popup.property("background").property("radius") == 16
     map_style_popup = window.findChild(QObject, "mapStyleSelectorPopup")
     assert QMetaObject.invokeMethod(map_style_popup, "open")
     application.processEvents()
     assert map_style_popup.property("visible")
     assert QMetaObject.invokeMethod(map_style_popup, "close")
     application.processEvents()
-    hierarchy_path = Path(sys.argv[3]) / "districts_map_hierarchy.json"
-    department_features = json.loads(hierarchy_path.read_text(encoding="utf-8"))[
-        "departments"
-    ]["features"]
-    department_coordinates = []
+    district_features_path = Path(sys.argv[3]) / "districts_map.json"
+    district_features = json.loads(district_features_path.read_text(encoding="utf-8"))[
+        "features"
+    ]
+    district_coordinates = []
 
     def collect_coordinates(value):
         if isinstance(value[0], (int, float)):
-            department_coordinates.append(value)
+            district_coordinates.append(value)
             return
         for coordinate in value:
             collect_coordinates(coordinate)
 
-    for feature in department_features:
+    for feature in district_features:
         collect_coordinates(feature["geometry"]["coordinates"])
-    department_bounds = (
-        min(point[0] for point in department_coordinates),
-        min(point[1] for point in department_coordinates),
-        max(point[0] for point in department_coordinates),
-        max(point[1] for point in department_coordinates),
+    district_bounds = (
+        min(point[0] for point in district_coordinates),
+        min(point[1] for point in district_coordinates),
+        max(point[0] for point in district_coordinates),
+        max(point[1] for point in district_coordinates),
     )
     map_bounds = json.loads(district_map.property("mapBoundsJson"))
     assert district_map.property("mapZoom") <= 4, district_map.property("mapZoom")
     assert district_map.property("mapMinimumZoom") == 1
-    assert map_bounds[0][0] <= department_bounds[0], (map_bounds, department_bounds)
-    assert map_bounds[0][1] <= department_bounds[1], (map_bounds, department_bounds)
-    assert map_bounds[1][0] >= department_bounds[2], (map_bounds, department_bounds)
-    assert map_bounds[1][1] >= department_bounds[3], (map_bounds, department_bounds)
+    assert map_bounds[0][0] <= district_bounds[0], (map_bounds, district_bounds)
+    assert map_bounds[0][1] <= district_bounds[1], (map_bounds, district_bounds)
+    assert map_bounds[1][0] >= district_bounds[2], (map_bounds, district_bounds)
+    assert map_bounds[1][1] >= district_bounds[3], (map_bounds, district_bounds)
     assert len(qml_value(view_model, "mapDepartmentMetadata")) == 25
     assert len(qml_value(view_model, "mapProvinceMetadata")) == 196
-    assert qml_value(window, "mapLevel") == "department"
-    assert map_level_label.property("text") == "Paso 1 de 3 · Departamentos"
-    wait_for_map_count(district_map, 25)
+    expected_district_count = len(qml_value(view_model, "districtCodes"))
+    assert qml_value(window, "mapLevel") == "district"
+    assert map_level_label.property("text") == "Selecciona distritos en el mapa"
+    assert window.findChild(QObject, "mapAdvanceButton") is None
+    assert window.findChild(QObject, "mapBackButton") is None
+    wait_for_map_count(district_map, expected_district_count)
     assert location_tabs.property("currentIndex") == 0
     assert map_location_tab.property("text") == "Mapa"
     assert combo_location_tab.property("text") == "Por ubicación"
     assert map_location_tab_indicator.property("visible")
     assert not combo_location_tab_indicator.property("visible")
-    assert map_location_tab_label.property("color").name() == "#174c39"
-    assert combo_location_tab_label.property("color").name() == "#1a1a1a"
-    assert map_advance_button_label.property("color").name() == "#4d5852"
-    assert map_clear_button_label.property("color").name() == "#4d5852"
-    assert add_filter_button_label.property("color").name() == "#4d5852"
-    assert scrape_button_label.property("color").name() == "#4d5852"
+    assert map_location_tab_label.property("color").name() == "#002114"
+    assert combo_location_tab_label.property("color").name() == "#1a1c1a"
+    assert clear_criteria_selection_button.property("text") == "Limpiar selección"
+    assert add_filter_button_label.property("color").name() == "#68736c"
+    assert scrape_button_label.property("color").name() == "#68736c"
     assert department_combo.property("enabled")
     assert department_combo.property("count") == 3
 
@@ -182,8 +184,8 @@ def run():
     assert location_tabs.property("currentIndex") == 1
     assert not map_location_tab_indicator.property("visible")
     assert combo_location_tab_indicator.property("visible")
-    assert map_location_tab_label.property("color").name() == "#1a1a1a"
-    assert combo_location_tab_label.property("color").name() == "#174c39"
+    assert map_location_tab_label.property("color").name() == "#1a1c1a"
+    assert combo_location_tab_label.property("color").name() == "#002114"
     department_combo.setProperty("currentIndex", 1)
     assert QMetaObject.invokeMethod(department_combo, "activated", Q_ARG(int, 1))
     application.processEvents()
@@ -204,54 +206,26 @@ def run():
     assert location_tabs.property("currentIndex") == 0
     assert selected_district_count.property("text") == "Todo el Perú"
 
-    select_map_codes(district_webview, district_map, ("15", "13"))
-    assert qml_value(window, "selectedDepartmentCodes") == ["15", "13"]
-    assert qml_value(district_map, "selectedCodes") == ["15", "13"]
+    select_map_codes(district_webview, district_map, ("150101", "130112"))
+    assert qml_value(window, "selectedDepartmentCodes") == []
+    assert qml_value(window, "selectedProvinceCodes") == []
+    assert qml_value(window, "selectedDistrictCodes") == ["150101", "130112"]
+    assert qml_value(district_map, "selectedCodes") == ["150101", "130112"]
     assert QMetaObject.invokeMethod(
         window,
         "updateMapSelection",
         Q_ARG("QVariant", "province"),
         Q_ARG("QVariant", ["1501"]),
     )
-    assert qml_value(window, "selectedDepartmentCodes") == ["15", "13"]
-    assert window.property("filterNotice") == (
-        "La selección del mapa no coincide con el nivel actual."
-    )
-    assert map_advance_button.property("enabled")
-    map_advance_button.click()
-    application.processEvents()
-    expected_province_count = sum(
-        province["departmentCode"] in {"13", "15"}
-        for province in qml_value(view_model, "mapProvinceMetadata").values()
-    )
-    wait_for_map_count(district_map, expected_province_count)
-    assert qml_value(window, "mapLevel") == "province"
-
-    select_map_codes(district_webview, district_map, ("1501", "1301"))
-    assert qml_value(window, "selectedProvinceCodes") == ["1501", "1301"]
-    map_advance_button.click()
-    application.processEvents()
-    expected_district_count = sum(
-        code[:4] in {"1301", "1501"} for code in qml_value(view_model, "districtCodes")
-    )
-    wait_for_map_count(district_map, expected_district_count)
-    select_map_codes(district_webview, district_map, ("150101", "130112"))
     assert qml_value(window, "selectedDistrictCodes") == ["150101", "130112"]
-    assert qml_value(district_map, "selectedCodes") == ["150101", "130112"]
+    assert (
+        window.property("filterNotice") == "El mapa solo permite seleccionar distritos."
+    )
 
-    map_back_button.click()
-    application.processEvents()
-    wait_for_map_count(district_map, expected_province_count)
-    assert qml_value(district_map, "selectedCodes") == ["1501", "1301"]
-    map_advance_button.click()
+    assert QMetaObject.invokeMethod(window, "clearLocationSelection")
     application.processEvents()
     wait_for_map_count(district_map, expected_district_count)
-    assert qml_value(district_map, "selectedCodes") == ["150101", "130112"]
-
-    map_clear_button.click()
-    application.processEvents()
-    wait_for_map_count(district_map, 25)
-    assert qml_value(window, "mapLevel") == "department"
+    assert qml_value(window, "mapLevel") == "district"
     assert qml_value(window, "selectedDepartmentCodes") == []
     assert qml_value(window, "selectedProvinceCodes") == []
     assert qml_value(window, "selectedDistrictCodes") == []
@@ -343,6 +317,11 @@ def run():
         assert help_text.property("width") <= filter_grid.property("width") + 1
         criteria_top = criteria_card.mapToItem(search_workspace, QPointF(0, 0))
         searches_top = searches_card.mapToItem(search_workspace, QPointF(0, 0))
+        source_top = source_bar.mapToItem(search_workspace, QPointF(0, 0))
+        source_bottom = source_bar.mapToItem(
+            search_workspace,
+            QPointF(0, source_bar.property("height")),
+        ).y()
         criteria_bottom = criteria_card.mapToItem(
             search_workspace,
             QPointF(0, criteria_card.property("height")),
@@ -352,10 +331,11 @@ def run():
             QPointF(criteria_card.property("width"), 0),
         ).x()
         if expected_workspace_columns == 2:
-            assert abs(criteria_top.y() - searches_top.y()) <= 1
-            assert criteria_right <= searches_top.x() + 1
+            assert abs(criteria_top.y() - source_top.y()) <= 1
+            assert criteria_right <= source_top.x() + 1
         else:
-            assert criteria_bottom.y() <= searches_top.y() + 1
+            assert criteria_bottom.y() <= source_top.y() + 1
+        assert source_bottom <= searches_top.y() + 1
         assert empty_state.property("visible")
         window_content = window.contentItem()
         scroll_top = scroll_view.mapToItem(window_content, QPointF(0, 0)).y()
@@ -411,7 +391,7 @@ def run():
         for button in (download_button,):
             assert button.property("visible")
             assert button.property("height") >= 40
-            assert button.property("height") <= 44, (
+            assert button.property("height") <= 50, (
                 button.objectName(),
                 button.property("height"),
             )
@@ -450,11 +430,7 @@ def run():
             ).x()
             assert map_right <= controls_left + 1
             assert controls_right <= filter_grid.property("width") + 1
-            for control in (
-                map_clear_button,
-                child("addFilterSetButton"),
-                clear_all_filters_button,
-            ):
+            for control in (child("addFilterSetButton"),):
                 control_right = control.mapToItem(
                     selection_controls,
                     QPointF(control.property("width"), 0),
@@ -469,7 +445,6 @@ def run():
             viewport_height = scroll_view.property("availableHeight")
             visible_controls = (
                 map_level_label,
-                map_advance_button,
                 child("publicManagement"),
                 child("publicConventionManagement"),
                 child("privateManagement"),
@@ -483,7 +458,6 @@ def run():
                 child("technologicalLevel"),
                 child("cetproLevel"),
                 child("addFilterSetButton"),
-                clear_all_filters_button,
             )
             map_bottom = district_map.mapToItem(
                 viewport,
@@ -504,14 +478,6 @@ def run():
                     bottom,
                     scroll_view.property("contentHeight"),
                 )
-    select_map_codes(district_webview, district_map, ("15", "13"))
-    map_advance_button.click()
-    application.processEvents()
-    wait_for_map_count(district_map, expected_province_count)
-    select_map_codes(district_webview, district_map, ("1501", "1301"))
-    map_advance_button.click()
-    application.processEvents()
-    wait_for_map_count(district_map, expected_district_count)
     select_map_codes(district_webview, district_map, ("150101", "130112"))
     assert qml_value(district_map, "selectedCodes") == ["150101", "130112"]
     child("publicManagement").setProperty("checked", True)
@@ -524,16 +490,26 @@ def run():
     assert child("technologicalLevel")
     child("primaryLevel").setProperty("checked", True)
     child("cetproLevel").setProperty("checked", True)
-    assert add_filter_button_label.property("color").name() == "#ffffff"
+    assert add_filter_button_label.property("color").name() == "#fffefc"
     assert QMetaObject.invokeMethod(window, "addFilterSet")
+    assert filter_sets.property("count") == 2
+    selected_codes_before_criteria_clear = qml_value(window, "selectedDistrictCodes")
+    clear_criteria_selection_button.click()
+    application.processEvents()
+    assert not child("publicManagement").property("checked")
+    assert not child("initialLevel").property("checked")
+    assert not child("primaryLevel").property("checked")
+    assert not child("cetproLevel").property("checked")
+    assert (
+        qml_value(window, "selectedDistrictCodes")
+        == selected_codes_before_criteria_clear
+    )
     assert filter_sets.property("count") == 2
     window.resize(560, 600)
     application.processEvents()
+    assert clear_criteria_selection_button.property("visible")
     subtitle = child("brandSubtitle")
-    assert (
-        subtitle.mapToItem(dashboard_header, QPointF(subtitle.width(), 0)).x()
-        <= logs_button.mapToItem(dashboard_header, QPointF(0, 0)).x()
-    )
+    assert not subtitle.property("visible")
     assert (
         logs_button.mapToItem(dashboard_header, QPointF(logs_button.width(), 0)).x()
         <= theme_selector.mapToItem(dashboard_header, QPointF(0, 0)).x()

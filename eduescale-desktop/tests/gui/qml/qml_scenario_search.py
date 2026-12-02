@@ -21,6 +21,7 @@ from qml_smoke_common import (
     assert_map_maximizes,
     assert_persistent_header,
     child,
+    clear_saved_searches_button,
     district_map,
     district_webview,
     download_button,
@@ -32,7 +33,6 @@ from qml_smoke_common import (
     live_map_bridge,
     live_schools_map,
     logs_button,
-    map_advance_button,
     pdf_dialog,
     qml_value,
     qml_warnings,
@@ -56,6 +56,7 @@ from qml_smoke_common import (
     select_map_codes,
     set_origin_and_wait,
     settings,
+    show_all_saved_searches_button,
     view_model,
     view_model_errors,
     wait_for_map_count,
@@ -132,26 +133,11 @@ def run():
         application.processEvents()
         time.sleep(0.025)
     assert district_map.property("mapReady"), district_map.property("loadingError")
-    wait_for_map_count(district_map, 25)
-
-    expected_province_count = sum(
-        province["departmentCode"] in {"13", "15"}
-        for province in qml_value(view_model, "mapProvinceMetadata").values()
-    )
-    expected_district_count = sum(
-        code[:4] in {"1301", "1501"} for code in qml_value(view_model, "districtCodes")
-    )
+    expected_district_count = len(qml_value(view_model, "districtCodes"))
+    wait_for_map_count(district_map, expected_district_count)
     window.resize(1920, 1080)
     application.processEvents()
     window_content = window.contentItem()
-    select_map_codes(district_webview, district_map, ("15", "13"))
-    map_advance_button.click()
-    application.processEvents()
-    wait_for_map_count(district_map, expected_province_count)
-    select_map_codes(district_webview, district_map, ("1501", "1301"))
-    map_advance_button.click()
-    application.processEvents()
-    wait_for_map_count(district_map, expected_district_count)
     select_map_codes(district_webview, district_map, ("150101", "130112"))
     assert qml_value(district_map, "selectedCodes") == ["150101", "130112"]
     child("publicManagement").setProperty("checked", True)
@@ -164,13 +150,13 @@ def run():
     assert child("technologicalLevel")
     child("primaryLevel").setProperty("checked", True)
     child("cetproLevel").setProperty("checked", True)
-    assert add_filter_button_label.property("color").name() == "#ffffff"
+    assert add_filter_button_label.property("color").name() == "#fffefc"
     assert QMetaObject.invokeMethod(window, "addFilterSet")
     assert filter_sets.property("count") == 2
     assert QMetaObject.invokeMethod(window, "addFilterSet")
     assert filter_sets.property("count") == 2
     assert "ya está en Mis búsquedas" in help_text.property("text")
-    assert scrape_button_label.property("color").name() == "#ffffff"
+    assert scrape_button_label.property("color").name() == "#fffefc"
     download_button.click()
     application.processEvents()
     confirmation_dialog = child("exportConfirmationDialog")
@@ -192,7 +178,7 @@ def run():
     review_frame = child("searchReviewFrame")
     for width, theme, thumb_color in (
         (560, "dark", "#78d9b2"),
-        (1280, "light", "#0f6b4e"),
+        (1280, "light", "#176b50"),
     ):
         view_model.setThemeMode(theme)
         window.resize(width, 600)
@@ -358,6 +344,7 @@ def run():
     assert live_visibility_checkbox.property("checked")
     options_container = live_visibility_checkbox.parentItem().parentItem()
     map_surface = live_schools_map.property("mapSurfaceItem")
+    map_style_selector = child("liveMapStyleSelector")
     for width in (560, 1280):
         window.resize(width, 600)
         application.processEvents()
@@ -365,11 +352,13 @@ def run():
         bottom = options_container.mapToItem(
             map_surface, QPointF(0, options_container.height())
         ).y()
-        travel_button = child("liveTravelButton")
-        travel_bottom = travel_button.mapToItem(
-            map_surface, QPointF(0, travel_button.height())
+        style_bottom = map_style_selector.mapToItem(
+            map_surface, QPointF(0, map_style_selector.height())
         ).y()
-        assert top >= travel_bottom, (width, top, travel_bottom)
+        travel_button = child("liveTravelButton")
+        travel_top = travel_button.mapToItem(map_surface, QPointF(0, 0)).y()
+        assert top >= style_bottom, (width, top, style_bottom)
+        assert bottom <= travel_top, (width, bottom, travel_top)
         assert bottom <= map_surface.height(), (width, bottom, map_surface.height())
     assert live_cluster_checkbox.property("visible")
     assert not live_cluster_checkbox.property("checked")
@@ -1039,24 +1028,48 @@ def run():
             assert QMetaObject.invokeMethod(window, "addFilterSet")
     application.processEvents()
     assert filter_sets.property("count") >= 20
+    assert show_all_saved_searches_button.property("enabled")
+    show_all_saved_searches_button.click()
+    all_searches_dialog = child("allSavedSearchesDialog")
+    all_searches_list = child("allSavedSearchesListView")
+    all_searches_scrollbar = child("allSavedSearchesScrollBar")
+    application.processEvents()
+    assert all_searches_dialog.property("visible")
+    assert all_searches_list.property("count") == filter_sets.property("count")
+    assert all_searches_list.property("contentHeight") > all_searches_list.property(
+        "height"
+    )
+    assert all_searches_scrollbar.property("visible")
+    child("closeAllSavedSearchesDialogButton").click()
+    application.processEvents()
+    assert not all_searches_dialog.property("visible")
     assert search_list_view.property("contentHeight") > search_list_view.property(
         "height"
     )
-    search_list_view.setProperty(
-        "contentY",
-        search_list_view.property("contentHeight")
-        - search_list_view.property("height"),
-    )
-    application.processEvents()
+    for _ in range(20):
+        search_list_view.setProperty(
+            "contentY", search_list_view.property("contentHeight")
+        )
+        application.processEvents()
+        if (
+            search_list_view.property("contentY") + search_list_view.property("height")
+            >= search_list_view.property("contentHeight") - 1
+        ):
+            break
     assert search_list_view.property("contentY") > 0
     assert (
         search_list_view.property("contentY") + search_list_view.property("height")
         >= search_list_view.property("contentHeight") - 1
+    ), (
+        search_list_view.property("contentY"),
+        search_list_view.property("height"),
+        search_list_view.property("contentHeight"),
     )
     assert search_list_scrollbar.property("position") >= (
         1 - search_list_scrollbar.property("size") - 0.01
     )
     assert search_list_scrollbar.property("visible")
+    assert search_list_scrollbar.property("active")
 
     page_flickable = scroll_view.property("contentItem")
     action_bar_y = action_bar.mapToItem(window_content, QPointF(0, 0)).y()
@@ -1091,6 +1104,33 @@ def run():
     assert view_model.darkTheme is False
     assert theme_selector.property("currentText") == "Claro"
     assert view_model.themeMode == "light"
+    criteria_before_search_clear = {
+        name: child(name).property("checked")
+        for name in (
+            "publicManagement",
+            "publicConventionManagement",
+            "privateManagement",
+            "initialLevel",
+            "primaryLevel",
+            "secondaryLevel",
+            "alternativeLevel",
+            "specialLevel",
+            "pedagogicalLevel",
+            "artisticLevel",
+            "technologicalLevel",
+            "cetproLevel",
+        )
+    }
+    districts_before_search_clear = qml_value(window, "selectedDistrictCodes")
+    clear_saved_searches_button.click()
+    application.processEvents()
+    assert filter_sets.property("count") == 0
+    assert not clear_saved_searches_button.property("enabled")
+    assert not show_all_saved_searches_button.property("enabled")
+    assert qml_value(window, "selectedDistrictCodes") == districts_before_search_clear
+    assert {
+        name: child(name).property("checked") for name in criteria_before_search_clear
+    } == criteria_before_search_clear
 
 
 if __name__ == "__main__":

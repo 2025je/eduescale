@@ -25,10 +25,10 @@ uv run eduescale-gui
 Se abrirá una ventana con diseño Fluent para crear combinaciones de ubicación,
 gestión y nivel educativo. La ubicación se puede seleccionar desde la pestaña
 «Mapa» o desde «Por ubicación», que contiene combobox encadenados de departamento,
-provincia y distrito. En el mapa, selecciona uno o varios departamentos y pulsa
-«Ver provincias»; después elige provincias y pulsa «Ver distritos». Puedes
-volver a un nivel anterior sin perder las selecciones. Arrastra el mapa para
-moverlo y usa la rueda del ratón para acercar o alejar. La búsqueda usa la
+provincia y distrito. El mapa muestra todos los distritos y añade sus geometrías
+progresivamente en lotes para quedar interactivo antes de completar la carga.
+Haz clic en los que quieras incluir. Arrastra el mapa para moverlo y usa la rueda
+del ratón para acercar o alejar. La búsqueda usa la
 pestaña activa; si no seleccionas una ubicación, cubre todo el país. Cada distrito
 seleccionado se consulta por separado y los colegios repetidos se guardan una
 sola vez. La extracción se ejecuta en
@@ -99,7 +99,7 @@ el HTML: los controladores de navegación, colegios y alcance mantienen su
 estado por instancia y reciben explícitamente sus dependencias. El puente
 público conserva las operaciones que utiliza QML.
 Los archivos de MapLibre GL JS, CSS y su licencia se encuentran en
-`eduescale/gui/assets/maplibre/3rdparty/`.
+`eduescale/gui/assets/maplibre/vendor/`.
 La interfaz, el mapa, sus datos, las
 imágenes y la fuente se compilan en `eduescale/gui/resources.rcc` a partir del manifiesto
 `eduescale/gui/resources.qrc`. Para regenerarlo desde `eduescale-desktop`,
@@ -336,8 +336,17 @@ Este comando también genera `colegios_escale.eduescale` en la misma carpeta.
 
 ### Límites del mapa
 
-El mapa usa MapLibre GL JS 5.24.0 y las capas GeoJSON incluidas localmente. Como
-fondo, ambos mapas muestran por defecto el mapa estándar de OpenStreetMap, con
+La versión de MapLibre GL JS está fijada en `package.json` para que Dependabot
+pueda avisar de nuevos releases. Ese manifiesto solo gestiona la dependencia:
+la compilación de la GUI no usa Node. Como el bundle está vendorizado, actualiza
+juntos JavaScript, CSS y licencia al atender una actualización. Desde
+`eduescale-desktop`, ejecuta
+`uv run --group nox --group build nox -f noxfile.py -s update_maplibre` para
+descargar y verificar el release fijado, sincronizar esos archivos y regenerar
+`resources.rcc`. La prueba `tests/gui/test_vendor_assets.py` comprueba que la
+versión fijada coincida con el bundle.
+Las capas GeoJSON están incluidas localmente. Como fondo, ambos mapas muestran
+por defecto el mapa estándar de OpenStreetMap, con
 calles y etiquetas, y requieren conexión a Internet. El relleno de los límites
 GeoJSON es transparente; los contornos y etiquetas se mantienen para facilitar
 la selección.
@@ -351,7 +360,7 @@ ocultan las etiquetas del mapa base; los fondos raster conservan las etiquetas
 integradas por su proveedor. Los nombres de los elementos GeoJSON se muestran
 centrados sobre sus límites. La atribución de los datos del mapa permanece
 visible. MapLibre se distribuye bajo BSD-3-Clause; su licencia está en
-`eduescale/gui/assets/maplibre/3rdparty/LICENSE.txt`.
+`eduescale/gui/assets/maplibre/vendor/LICENSE.txt`.
 
 El mapa permite acercarse hasta el nivel 19. En la vista de colegios, los
 puedes agrupar los puntos cercanos con un contador para mantener legible el mapa

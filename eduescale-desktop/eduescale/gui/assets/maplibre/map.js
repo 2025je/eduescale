@@ -95,7 +95,7 @@
 
         map.on("load", () => {
             addBoundaryLayers(map, boundaryController, schoolLayer, travelLayer);
-            boundaryController.setMapView("department", [], [], 0);
+            bridge.initializeMapView();
         });
 
         map.on("click", event => {

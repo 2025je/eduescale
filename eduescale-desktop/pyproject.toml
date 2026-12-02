@@ -116,9 +116,9 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 "eduescale/gui/assets/maplibre/map-schools.js" = "eduescale/gui/assets/maplibre/map-schools.js"
 "eduescale/gui/assets/maplibre/map-travel.js" = "eduescale/gui/assets/maplibre/map-travel.js"
 "eduescale/gui/assets/maplibre/map.js" = "eduescale/gui/assets/maplibre/map.js"
-"eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.js" = "eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.js"
-"eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.css" = "eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.css"
-"eduescale/gui/assets/maplibre/3rdparty/LICENSE.txt" = "eduescale/gui/assets/maplibre/3rdparty/LICENSE.txt"
+"eduescale/gui/assets/maplibre/vendor/maplibre-gl.js" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl.js"
+"eduescale/gui/assets/maplibre/vendor/maplibre-gl.css" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl.css"
+"eduescale/gui/assets/maplibre/vendor/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/LICENSE.txt"
 "eduescale/gui/fonts/Roboto-Variable.ttf" = "eduescale/gui/fonts/Roboto-Variable.ttf"
 "eduescale/gui/fonts/OFL.txt" = "eduescale/gui/fonts/OFL.txt"
 

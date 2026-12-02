@@ -79,9 +79,9 @@ jobs:
           if not QResource.registerResource(str(resource_path.resolve())):
               raise SystemExit(f"Could not load {resource_path}")
           resources = (
-              ":/eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.js",
-              ":/eduescale/gui/assets/maplibre/3rdparty/maplibre-gl.css",
-              ":/eduescale/gui/assets/maplibre/3rdparty/LICENSE.txt",
+              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl.js",
+              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl.css",
+              ":/eduescale/gui/assets/maplibre/vendor/LICENSE.txt",
               ":/eduescale/gui/assets/maplibre/map.html",
               ":/eduescale/gui/assets/maplibre/map-styles.js",
               ":/eduescale/gui/assets/maplibre/map-boundaries.js",

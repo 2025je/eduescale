@@ -11,10 +11,13 @@ Frame {
 
     required property var viewModel
     required property var searchModel
+    required property int windowWidth
     required property int windowHeight
     property bool scrapeRunning: false
     property string filterNotice: ""
     property string fileNotice: ""
+
+    signal clearSavedSearchesRequested()
 
     padding: 14
 
@@ -85,23 +88,19 @@ Frame {
                 font.weight: Font.DemiBold
             }
 
-            Rectangle {
-                implicitWidth: countLabel.implicitWidth + 20
+            StyledButton {
+                objectName: "showAllSavedSearchesButton"
+                labelObjectName: "searchCountLabel"
+                implicitWidth: 138
                 implicitHeight: 34
-                radius: height / 2
-                color: EduStyle.Style.primarySubtleColor
-                border.width: 1
-                border.color: EduStyle.Style.primaryBorderColor
-
-                Label {
-                    id: countLabel
-                    objectName: "searchCountLabel"
-                    anchors.centerIn: parent
-                    text: searchModel.count + " filtros"
-                    color: EduStyle.Style.primaryEmphasisColor
-                    font.pixelSize: EduStyle.Style.bodyFontSize
-                    font.weight: Font.DemiBold
-                }
+                padding: 6
+                iconName: "list"
+                text: "Ver todas (" + searchModel.count + ")"
+                font.pixelSize: EduStyle.Style.smallFontSize
+                variant: "secondary"
+                enabled: searchModel.count > 0
+                Accessible.name: "Ver todas las búsquedas (" + searchModel.count + ")"
+                onClicked: allSavedSearchesDialog.open()
             }
         }
 
@@ -127,6 +126,24 @@ Frame {
                 enabled: searchModel.count > 0
                 onClicked: exportSavedSearchesDialog.open()
             }
+
+            StyledButton {
+                objectName: "clearSavedSearchesButton"
+                Layout.preferredWidth: 96
+                Layout.minimumWidth: 88
+                Layout.maximumWidth: 104
+                implicitHeight: 40
+                padding: 4
+                font.pixelSize: EduStyle.Style.smallFontSize
+                iconName: "delete_sweep"
+                text: "Limpiar"
+                variant: "quiet"
+                enabled: searchModel.count > 0 && !scrapeRunning
+                Accessible.name: "Limpiar todas las búsquedas"
+                ToolTip.visible: hovered
+                ToolTip.text: Accessible.name
+                onClicked: root.clearSavedSearchesRequested()
+            }
         }
 
         Label {
@@ -149,6 +166,7 @@ Frame {
                 Math.max(searchListView.contentHeight, emptySearchState.implicitHeight),
                 Math.max(180, windowHeight * 0.45)
             )
+            Layout.maximumHeight: Math.max(180, windowHeight * 0.45)
             clip: true
 
             ListView {
@@ -244,6 +262,7 @@ Frame {
                     policy: ScrollBar.AsNeeded
                     visible: searchListView.contentHeight
                         > searchListView.height + 1
+                    active: visible
                     interactive: true
                     width: EduStyle.Style.scrollBarWidth
                 }
@@ -271,6 +290,131 @@ Frame {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
                 }
+            }
+        }
+    }
+
+    Dialog {
+        id: allSavedSearchesDialog
+        objectName: "allSavedSearchesDialog"
+        title: "Todas las búsquedas"
+        modal: true
+        width: Math.min(Math.max(280, root.windowWidth - 32), 760)
+        height: Math.min(Math.max(260, root.windowHeight - 96), 720)
+        anchors.centerIn: Overlay.overlay
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        padding: 12
+
+        contentItem: ColumnLayout {
+            spacing: 10
+
+            ListView {
+                id: allSavedSearchesList
+                objectName: "allSavedSearchesListView"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 180
+                clip: true
+                model: searchModel
+                spacing: 6
+
+                delegate: Frame {
+                    required property int index
+                    required property string name
+                    required property string regionLabel
+                    required property string provinceLabel
+                    required property string districtLabel
+                    required property string districtCode
+                    required property string management
+                    required property string level
+                    width: allSavedSearchesList.width
+                        - allSavedSearchesScrollBar.width
+                    padding: 12
+
+                    background: Rectangle {
+                        radius: EduStyle.Style.controlRadius
+                        color: EduStyle.Style.subtleSurfaceColor
+                        border.width: 1
+                        border.color: EduStyle.Style.borderColor
+                    }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        spacing: 10
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: name
+                                wrapMode: Text.WordWrap
+                                color: EduStyle.Style.textColor
+                                font.weight: Font.DemiBold
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: {
+                                    var location = []
+                                    if (regionLabel)
+                                        location.push(regionLabel)
+                                    if (provinceLabel)
+                                        location.push(provinceLabel)
+                                    if (districtCode)
+                                        location.push(districtLabel)
+                                    return location.length
+                                        ? location.join(" / ")
+                                        : "Todo el Perú"
+                                }
+                                color: EduStyle.Style.textColor
+                                font.weight: Font.DemiBold
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                text: "Gestión: " + management.replace(/,/g, ", ")
+                                    + " · Nivel: " + level.replace(/,/g, ", ")
+                                color: EduStyle.Style.mutedTextColor
+                                font.pixelSize: EduStyle.Style.bodyFontSize
+                            }
+                        }
+
+                        StyledButton {
+                            text: "Quitar"
+                            variant: "quiet"
+                            implicitHeight: 32
+                            font.pixelSize: EduStyle.Style.smallFontSize
+                            padding: 4
+                            enabled: !scrapeRunning
+                            Accessible.name: "Quitar búsqueda " + name
+                            onClicked: searchModel.remove(index)
+                        }
+                    }
+                }
+
+                ScrollBar.vertical: StyledScrollBar {
+                    id: allSavedSearchesScrollBar
+                    objectName: "allSavedSearchesScrollBar"
+                    anchors.right: parent.right
+                    policy: ScrollBar.AsNeeded
+                    visible: allSavedSearchesList.contentHeight
+                        > allSavedSearchesList.height + 1
+                    active: visible
+                    interactive: true
+                    width: EduStyle.Style.scrollBarWidth
+                }
+            }
+
+            StyledButton {
+                objectName: "closeAllSavedSearchesDialogButton"
+                Layout.alignment: Qt.AlignRight
+                text: "Cerrar"
+                variant: "secondary"
+                onClicked: allSavedSearchesDialog.close()
             }
         }
     }
