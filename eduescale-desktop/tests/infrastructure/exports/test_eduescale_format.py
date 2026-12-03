@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import sqlite3
+import tempfile
 import zipfile
 import zlib
 from contextlib import closing
@@ -10,6 +11,8 @@ from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from hypothesis import given, settings
+from hypothesis import strategies as st
 from jsonschema import Draft202012Validator, FormatChecker
 
 from eduescale.application.export_policy import (
@@ -17,6 +20,7 @@ from eduescale.application.export_policy import (
     eduescale_application_version,
 )
 from eduescale.infrastructure.exports.eduescale import export_eduescale
+from eduescale.infrastructure.exports.eduescale_schema import ANDROID_FIELDS
 from eduescale.infrastructure.exports.encryption import HEADER, MAGIC
 from scripts.generate_format_contract_fixtures import generate_fixtures
 
@@ -213,6 +217,79 @@ def test_encrypted_export_requires_a_minimum_password(tmp_path):
 
     with pytest.raises(ValueError, match="al menos 8 caracteres"):
         export_eduescale(database_path, output_path, password="corta")
+
+
+_text = st.text(max_size=20)
+_coordinate = st.one_of(
+    st.none(), st.floats(allow_nan=False, allow_infinity=False, width=64)
+)
+_school = st.fixed_dictionaries(
+    {"departamento": _text, "provincia": _text, "distrito": _text},
+    optional={
+        "nombre": _text,
+        "direccion": _text,
+        "codigo_local": _text,
+        "alumnos": st.integers(min_value=0, max_value=10_000),
+        "longitud": _coordinate,
+        "latitud": _coordinate,
+        "gestion_dependencia": _text,
+    },
+)
+
+
+def _expected_record(school: dict) -> dict:
+    record = {key: school[key] for key in ("departamento", "provincia", "distrito")}
+    record.update({field: school.get(field) for field in ANDROID_FIELDS})
+    if "gestion_dependencia" in school:
+        record["gestion_dependencia"] = school["gestion_dependencia"]
+    return record
+
+
+def _canonical(records: list[dict]) -> list[str]:
+    return sorted(json.dumps(record, sort_keys=True) for record in records)
+
+
+@settings(max_examples=60, deadline=None)
+@given(schools=st.lists(_school, max_size=8), compressed=st.booleans())
+def test_export_round_trips_every_school(schools, compressed):
+    with tempfile.TemporaryDirectory() as directory:
+        database_path = Path(directory) / "schools.sqlite3"
+        output_path = Path(directory) / "schools.eduescale"
+        with closing(sqlite3.connect(database_path)) as database, database:
+            database.execute(
+                "CREATE TABLE records "
+                "(region TEXT, province TEXT, district TEXT, payload TEXT)"
+            )
+            for school in schools:
+                payload = {
+                    key: value
+                    for key, value in school.items()
+                    if key not in ("departamento", "provincia", "distrito")
+                }
+                database.execute(
+                    "INSERT INTO records VALUES (?, ?, ?, ?)",
+                    (
+                        school["departamento"],
+                        school["provincia"],
+                        school["distrito"],
+                        json.dumps(payload),
+                    ),
+                )
+
+        export_eduescale(database_path, output_path, compressed=compressed)
+
+        if compressed:
+            with zipfile.ZipFile(output_path) as archive:
+                contents = archive.read("colegios.json")
+        else:
+            contents = output_path.read_bytes()
+        document = json.loads(contents)
+
+    assert document["formato"] == "eduescale"
+    assert document["metadatos"]["cantidad_colegios"] == len(schools)
+    assert _canonical(document["colegios"]) == _canonical(
+        [_expected_record(school) for school in schools]
+    )
 
     assert not output_path.exists()
 

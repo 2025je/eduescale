@@ -58,12 +58,19 @@ test("map instance stays private while the latest style restores its layers", as
     };
     context.fetch = async () => ({
         ok: true,
+        arrayBuffer: async () => new ArrayBuffer(0),
         json: async () => ({
-            metadata: { department_count: 25, province_count: 196 },
+            metadata: { department_count: 25, province_count: 196, district_count: 1892 },
             departments: { features: Array(25).fill({}) },
             provinces: { features: Array(196).fill({}) },
+            districts: { features: Array(1892).fill({}) },
         }),
     });
+    context.maplibregl.addProtocol = () => {};
+    context.pmtiles = {
+        Protocol: class { constructor() { this.tile = () => {}; } add() {} },
+        PMTiles: class {},
+    };
     loadScripts(context, "map.js");
     await new Promise(resolve => setImmediate(resolve));
 

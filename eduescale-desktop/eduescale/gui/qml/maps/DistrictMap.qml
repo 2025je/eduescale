@@ -24,6 +24,9 @@ Rectangle {
     property bool schoolOverlayControl: false
     property bool schoolLocationsVisible: true
     property var travelController: null
+    property var basemapController: null
+    property string appliedBasemapUrl: ""
+    readonly property int baseMapStyleCount: 8
     property bool travelEnabled: false
     property bool autoSuggestTravelDistricts: false
     property bool travelSuggestionHandled: false
@@ -175,6 +178,14 @@ Rectangle {
         webView.runJavaScript("window.fitSchoolFeatures()")
     }
 
+    function focusSchool(longitude, latitude) {
+        if (mapReady)
+            webView.runJavaScript(
+                "window.focusSchool(" + Number(longitude) + ","
+                    + Number(latitude) + ")"
+            )
+    }
+
     function clearSchoolLocations() {
         schoolBatchTimer.stop()
         pendingSchoolBatches = []
@@ -211,6 +222,38 @@ Rectangle {
         if (mapReady)
             webView.runJavaScript("window.setSchoolsVisible("
                 + JSON.stringify(schoolLocationsVisible) + ")")
+    }
+
+    readonly property var offlineStyles: [
+        {label: "Offline · Claro", styleKey: "pm-light"},
+        {label: "Offline · Oscuro", styleKey: "pm-dark"},
+        {label: "Offline · Grises", styleKey: "pm-grayscale"}
+    ]
+
+    function selectMapStyle(styleKey) {
+        var index = mapStyleSelector.indexOfValue(styleKey)
+        if (index < 0)
+            return
+        mapStyleSelector.currentIndex = index
+        webView.runJavaScript("window.setMapStyle(" + JSON.stringify(styleKey) + ")")
+    }
+
+    function syncOfflineBasemap() {
+        var baseUrl = mapReady && basemapController ? basemapController.baseUrl : ""
+        if (!mapReady || baseUrl === appliedBasemapUrl)
+            return
+        appliedBasemapUrl = baseUrl
+        var hasOffline = mapStyleModel.count > baseMapStyleCount
+        if (baseUrl && !hasOffline) {
+            for (var i = 0; i < offlineStyles.length; ++i)
+                mapStyleModel.append(offlineStyles[i])
+        } else if (!baseUrl && hasOffline) {
+            var wasOffline = String(mapStyleSelector.currentValue).indexOf("pm-") === 0
+            mapStyleModel.remove(baseMapStyleCount, offlineStyles.length)
+            if (wasOffline)
+                selectMapStyle("liberty")
+        }
+        webView.runJavaScript("window.setOfflineMapBase(" + JSON.stringify(baseUrl) + ")")
     }
 
     function syncTravelEnabled() {
@@ -373,6 +416,7 @@ Rectangle {
             scheduleTravel()
     }
     onMapReadyChanged: {
+        syncOfflineBasemap()
         syncSchoolMode()
         syncSchoolOverlay()
         syncSchoolsVisible()
@@ -380,6 +424,17 @@ Rectangle {
         syncTravelEnabled()
         flushSchoolLocations()
         scheduleTravelDistrictSuggestions()
+    }
+
+    Connections {
+        target: root.basemapController
+        function onStateChanged() {
+            root.syncOfflineBasemap()
+        }
+        function onDownloadCompleted() {
+            root.syncOfflineBasemap()
+            root.selectMapStyle("pm-light")
+        }
     }
 
     Connections {
@@ -699,6 +754,8 @@ Rectangle {
             profile.httpUserAgent =
                 "EduEscaleDesktop/1.0 (+https://github.com/2025je/eduescale)"
             webView.profile = profile
+            if (root.basemapController)
+                root.basemapController.installOn(profile)
             webView.url = Qt.resolvedUrl("qrc:/eduescale/gui/assets/maplibre/map.html")
         }
 
@@ -789,6 +846,7 @@ Rectangle {
             textRole: "label"
             valueRole: "styleKey"
             model: ListModel {
+                id: mapStyleModel
                 ListElement { label: "Estándar OSM"; styleKey: "osm" }
                 ListElement { label: "Liberty"; styleKey: "liberty" }
                 ListElement { label: "Bright"; styleKey: "bright" }
@@ -803,6 +861,105 @@ Rectangle {
                     "window.setMapStyle("
                         + JSON.stringify(model.get(index).styleKey) + ")"
                 )
+            }
+        }
+
+        StyledButton {
+            id: offlineMapButton
+            objectName: root.schoolMode ? "liveOfflineMapButton" : "selectionOfflineMapButton"
+            anchors.top: mapStyleSelector.top
+            anchors.left: mapStyleSelector.right
+            anchors.leftMargin: 8
+            z: 4
+            visible: root.basemapController !== null
+            enabled: root.mapReady
+            text: mapSurface.width < 640 ? "" : "Mapa offline"
+            iconName: "download"
+            variant: "map"
+            implicitHeight: EduStyle.Style.mapStyleSelectorHeight
+            width: mapSurface.width < 640 ? implicitHeight : implicitWidth
+            Accessible.name: "Mapa offline"
+            onClicked: offlineMapPopup.open()
+        }
+
+        Popup {
+            id: offlineMapPopup
+            objectName: root.schoolMode ? "liveOfflineMapPopup" : "selectionOfflineMapPopup"
+            x: 12
+            y: Math.min(offlineMapButton.y + offlineMapButton.height + 4, mapSurface.height - 100)
+            width: Math.min(380, mapSurface.width - 24)
+            padding: 12
+            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+            background: Rectangle {
+                radius: EduStyle.Style.cardRadius
+                color: EduStyle.Style.surfaceColor
+                border.color: EduStyle.Style.borderColor
+            }
+            contentItem: ColumnLayout {
+                spacing: 8
+                Label {
+                    text: "Mapa offline de Perú"
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: "Descarga el mapa base de Perú (Protomaps / OpenStreetMap) en un solo archivo para usarlo sin internet. Aparecerán los estilos «Offline». OSM, Liberty, Topográfico y Satélite siguen requiriendo conexión."
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: root.basemapController !== null && !root.basemapController.busy
+                    Label {
+                        text: "Zoom máximo"
+                        Layout.fillWidth: true
+                    }
+                    SpinBox {
+                        id: offlineMaxZoom
+                        objectName: "offlineMapMaxZoomSpinBox"
+                        from: root.basemapController ? root.basemapController.minMaxZoom : 4
+                        to: root.basemapController ? root.basemapController.maxMaxZoom : 14
+                        value: root.basemapController ? root.basemapController.defaultMaxZoom : 10
+                        editable: true
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    visible: root.basemapController !== null && !root.basemapController.busy
+                    text: "Tamaño aproximado: zoom 8 ≈ 5 MB, 10 ≈ 25 MB, 12 ≈ 110 MB, 14 ≈ 450 MB. Por encima del zoom elegido el mapa solo se amplía."
+                }
+                StyledButton {
+                    objectName: "downloadOfflineMapButton"
+                    Layout.fillWidth: true
+                    visible: root.basemapController !== null
+                    enabled: root.basemapController !== null && !root.basemapController.busy
+                    text: root.basemapController && root.basemapController.busy
+                        ? "Descargando mapa..."
+                        : root.basemapController && root.basemapController.available
+                            ? "Descargar de nuevo con este zoom" : "Descargar mapa de Perú"
+                    onClicked: root.basemapController.download(offlineMaxZoom.value)
+                }
+                StyledButton {
+                    objectName: "cancelOfflineMapDownloadButton"
+                    Layout.fillWidth: true
+                    visible: root.basemapController !== null && root.basemapController.busy
+                    text: "Cancelar descarga"
+                    onClicked: root.basemapController.cancel()
+                }
+                ProgressBar {
+                    Layout.fillWidth: true
+                    visible: root.basemapController !== null && root.basemapController.busy
+                    indeterminate: root.basemapController !== null && root.basemapController.indeterminate
+                    value: root.basemapController ? root.basemapController.progress : 0
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    visible: root.basemapController !== null && root.basemapController.error.length > 0
+                    text: root.basemapController ? root.basemapController.error : ""
+                    color: EduStyle.Style.dangerColor
+                }
             }
         }
 

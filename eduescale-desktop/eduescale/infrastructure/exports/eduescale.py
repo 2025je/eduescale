@@ -10,23 +10,12 @@ from eduescale.application.export_policy import (
     EDUESCALE_FORMAT_VERSION,
     eduescale_application_version,
 )
+from eduescale.infrastructure.exports.eduescale_schema import (
+    EduescaleMetadata,
+    school_record,
+)
 from eduescale.infrastructure.exports.encryption import encrypt_file
 from eduescale.infrastructure.exports.files import create_temporary_export_path
-
-ANDROID_FIELDS = (
-    "nombre",
-    "direccion",
-    "localidad",
-    "cp",
-    "turno",
-    "alumnos",
-    "secciones",
-    "gestion",
-    "nivel",
-    "codigo_local",
-    "longitud",
-    "latitud",
-)
 
 
 def export_eduescale(
@@ -79,13 +68,11 @@ def export_eduescale(
                     '"metadatos":'
                 )
                 json.dump(
-                    {
-                        "generado_en": generated_at,
-                        "cantidad_colegios": record_count,
-                        "crs": "EPSG:4326",
-                        "aplicacion": "EduEscale Desktop",
-                        "version_aplicacion": eduescale_application_version(),
-                    },
+                    EduescaleMetadata(
+                        generado_en=generated_at,
+                        cantidad_colegios=record_count,
+                        version_aplicacion=eduescale_application_version(),
+                    ).model_dump(),
                     output_file,
                     ensure_ascii=False,
                     separators=(",", ":"),
@@ -93,15 +80,9 @@ def export_eduescale(
                 output_file.write(',"colegios":[')
                 first_record = True
                 for region, province, district, payload in cursor:
-                    item = json.loads(payload)
-                    record = {
-                        "departamento": region,
-                        "provincia": province,
-                        "distrito": district,
-                        **{field: item.get(field) for field in ANDROID_FIELDS},
-                    }
-                    if item.get("gestion_dependencia") is not None:
-                        record["gestion_dependencia"] = item["gestion_dependencia"]
+                    record = school_record(
+                        region, province, district, json.loads(payload)
+                    )
                     if not first_record:
                         output_file.write(",")
                     json.dump(

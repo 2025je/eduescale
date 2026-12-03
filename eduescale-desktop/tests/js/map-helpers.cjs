@@ -12,6 +12,7 @@ function createMapContext(...scripts) {
         setTimeout,
     });
     context.window = context;
+    loadScripts(context, "vendor/turf/eduescale-geo.js");
     loadScripts(context, ...scripts);
     context.testState = { map: null, bridge: null, hierarchy: null };
     if (context.createBoundaryController) {

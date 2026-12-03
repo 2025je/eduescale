@@ -42,12 +42,41 @@ const MAP_STYLES = {
         ],
         attribution:
             'Source: <a href="https://goto.arcgisonline.com/maps/World_Imagery">Esri</a>, Vantor, Earthstar Geographics, and the GIS User Community'
-    }
+    },
+    "pm-light": {type: "protomaps", flavor: "light"},
+    "pm-dark": {type: "protomaps", flavor: "dark"},
+    "pm-grayscale": {type: "protomaps", flavor: "grayscale"}
 };
 
+let offlineMapBase = "";
+
+function setOfflineMapBaseUrl(baseUrl) {
+    offlineMapBase = String(baseUrl || "").replace(/\/+$/, "");
+}
+
+function protomapsStyle(flavor) {
+    return {
+        version: 8,
+        glyphs: offlineMapBase + "/fonts/{fontstack}/{range}.pbf",
+        sprite: offlineMapBase + "/sprites/v4/" + flavor,
+        sources: {
+            protomaps: {
+                type: "vector",
+                url: "pmtiles://" + offlineMapBase + "/peru.pmtiles",
+                attribution:
+                    '<a href="https://protomaps.com">Protomaps</a> © <a href="https://openstreetmap.org">OpenStreetMap</a>'
+            }
+        },
+        layers: basemaps.layers("protomaps", basemaps.namedFlavor(flavor), {lang: "es"})
+    };
+}
+
 function mapStyleDefinition(styleConfig) {
+    if (styleConfig.type === "protomaps")
+        return protomapsStyle(styleConfig.flavor);
     if (styleConfig.type === "style")
         return styleConfig.url;
+
     return {
         version: 8,
         sources: {

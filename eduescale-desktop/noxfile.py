@@ -64,6 +64,19 @@ def lint(session: Session) -> None:
     session.run("ruff", "check", ".")
     session.run("ruff", "format", "--check", ".")
     session.run("mypy", "eduescale")
+    _lint_javascript(session)
+
+
+def _lint_javascript(session: Session) -> None:
+    npm = shutil.which("npm")
+    if npm is None:
+        if os.environ.get("CI"):
+            session.error("npm is required to lint JavaScript with ESLint.")
+        session.warn("npm no está instalado; se omite ESLint.")
+        return
+    if not (PROJECT_ROOT / "node_modules" / "eslint").is_dir():
+        session.run(npm, "ci", external=True)
+    session.run(npm, "run", "lint:js", external=True)
 
 
 @session(uv_groups=["lint"])

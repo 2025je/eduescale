@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, QUrl, Signal, Slot
 from eduescale.application.errors import DataAccessError
 from eduescale.gui.contracts.ports import DataSource, OfflineMapRunnerPort
 from eduescale.gui.models.school_map import SchoolMapState
+from eduescale.gui.models.school_table import SchoolTableModel
 from eduescale.gui.services.offline_database_update import (
     OfflineDatabaseUpdateServicePort,
 )
@@ -57,6 +58,7 @@ class SearchOperationsViewModel(QObject):
         self.cancel_requested = False
         self._school_search_active = False
         self._school_map = SchoolMapState()
+        self.school_table = SchoolTableModel(self)
         self._database_update_target: Path | None = None
         workflow.started.connect(self._started)
         workflow.progressChanged.connect(self._progress)
@@ -100,6 +102,7 @@ class SearchOperationsViewModel(QObject):
         self.cancel_requested = False
         self._school_search_active = True
         self._school_map.clear()
+        self.school_table.clear()
         self._database_update_target = None
         self.running = True
         self.progress_visible = True
@@ -200,6 +203,7 @@ class SearchOperationsViewModel(QObject):
                 "No se pudieron mostrar colegios en el mapa", str(error)
             )
             return
+        self.school_table.upsert(self._school_map.changed_schools)
         if new_points:
             self.schoolLocationsReceived.emit(new_points)
 

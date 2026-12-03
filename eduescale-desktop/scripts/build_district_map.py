@@ -2,8 +2,9 @@ import argparse
 import json
 import math
 import sqlite3
-import struct
 from pathlib import Path
+
+import shapely
 
 from eduescale.domain.location_names import canonical_department_name
 
@@ -72,40 +73,8 @@ ALTO_TRUJILLO_UTM = (
 )
 
 
-def _read_uint32(data: bytes, offset: int, byte_order: str) -> tuple[int, int]:
-    return struct.unpack_from(f"{byte_order}I", data, offset)[0], offset + 4
-
-
-def _read_wkb(
-    data: bytes, offset: int
-) -> tuple[list[list[list[tuple[float, float]]]], int]:
-    byte_order = "<" if data[offset] == 1 else ">"
-    offset += 1
-    geometry_type, offset = _read_uint32(data, offset, byte_order)
-    geometry_type &= 0xFF
-
-    if geometry_type == 6:
-        polygon_count, offset = _read_uint32(data, offset, byte_order)
-        polygons = []
-        for _ in range(polygon_count):
-            polygon, offset = _read_wkb(data, offset)
-            polygons.extend(polygon)
-        return polygons, offset
-
-    if geometry_type != 3:
-        raise ValueError(f"Tipo WKB no admitido: {geometry_type}")
-
-    ring_count, offset = _read_uint32(data, offset, byte_order)
-    rings = []
-    for _ in range(ring_count):
-        point_count, offset = _read_uint32(data, offset, byte_order)
-        ring = []
-        for _ in range(point_count):
-            longitude, latitude = struct.unpack_from(f"{byte_order}dd", data, offset)
-            offset += 16
-            ring.append((longitude, latitude))
-        rings.append(ring)
-    return [rings], offset
+def _ring_points(ring) -> list[tuple[float, float]]:
+    return [(x, y) for x, y, *_ in ring.coords]
 
 
 def read_geopackage_geometry(blob: bytes) -> list[list[list[tuple[float, float]]]]:
@@ -120,8 +89,17 @@ def read_geopackage_geometry(blob: bytes) -> list[list[list[tuple[float, float]]
         raise ValueError(
             f"Tipo de envolvente GeoPackage no admitido: {envelope_type}"
         ) from error
-    polygons, _ = _read_wkb(blob, 8 + envelope_size)
-    return polygons
+    geometry = shapely.from_wkb(blob[8 + envelope_size :])
+    if geometry.geom_type == "Polygon":
+        parts = [geometry]
+    elif geometry.geom_type == "MultiPolygon":
+        parts = list(geometry.geoms)
+    else:
+        raise ValueError(f"Tipo WKB no admitido: {geometry.geom_type}")
+    return [
+        [_ring_points(part.exterior), *(_ring_points(ring) for ring in part.interiors)]
+        for part in parts
+    ]
 
 
 def _point_segment_distance_squared(

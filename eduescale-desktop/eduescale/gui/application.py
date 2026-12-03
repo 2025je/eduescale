@@ -13,6 +13,8 @@ from eduescale.application.use_cases.export_data import ExportData
 from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
+from eduescale.gui.adapters.basemap import BasemapManager
+from eduescale.gui.adapters.basemap_scheme import register_basemap_scheme
 from eduescale.gui.adapters.export_runner import ExportRunner
 from eduescale.gui.adapters.local_database import LocalDatabaseSearchRunner
 from eduescale.gui.adapters.location_service import LocationService
@@ -118,6 +120,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     data_directory = providers.Callable(application_data_directory)
     travel_times = providers.Factory(TravelTimes, data_directory=data_directory)
+    basemap = providers.Factory(BasemapManager, data_directory=data_directory)
     export_history_store = providers.Factory(
         QSettingsExportHistoryStore,
         settings=settings,
@@ -158,6 +161,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         export_request_service=export_request_service,
         data_directory=data_directory,
         travel_times=travel_times,
+        basemap=basemap,
     )
 
 
@@ -283,6 +287,7 @@ def main(
     qSetMessagePattern(QT_MESSAGE_PATTERN)
     previous_qt_handler = qInstallMessageHandler(log_qt_message)
     try:
+        register_basemap_scheme()
         QtWebEngineQuick.initialize()
         QQuickStyle.setStyle("Universal")
         application = QGuiApplication(sys.argv)

@@ -3,18 +3,21 @@ function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
         if (layer.type === "symbol")
             map.setLayoutProperty(layer.id, "visibility", "none");
     }
+    const initialFilter = [
+        "in", ["get", "mapId"],
+        ["literal", boundaries.departmentFeatures().map(boundaries.featureCode)]
+    ];
     map.addSource("boundaries", {
-        type: "geojson",
-        data: {
-            type: "FeatureCollection",
-            features: boundaries.departmentFeatures()
-        },
-        promoteId: "mapId"
+        type: "vector",
+        url: "pmtiles://limites",
+        promoteId: {boundaries: "mapId"}
     });
     map.addLayer({
         id: "boundary-fill",
         type: "fill",
         source: "boundaries",
+        "source-layer": "boundaries",
+        filter: initialFilter,
         paint: {
             "fill-color": [
                 "case",
@@ -36,6 +39,8 @@ function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
         id: "boundary-outline",
         type: "line",
         source: "boundaries",
+        "source-layer": "boundaries",
+        filter: initialFilter,
         paint: {
             "line-color": [
                 "case",
@@ -70,7 +75,8 @@ function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
         id: "boundary-labels",
         type: "symbol",
         source: "boundaries",
-        filter: ["!=", ["get", "mapLevel"], "district"],
+        "source-layer": "labels",
+        filter: ["all", initialFilter, ["!=", ["get", "mapLevel"], "district"]],
         layout: {
             "symbol-placement": "point",
             "text-field": ["get", "mapLabel"],
@@ -100,8 +106,9 @@ function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
         id: "boundary-district-labels",
         type: "symbol",
         source: "boundaries",
+        "source-layer": "labels",
         minzoom: 7,
-        filter: ["==", ["get", "mapLevel"], "district"],
+        filter: ["all", initialFilter, ["==", ["get", "mapLevel"], "district"]],
         layout: {
             "symbol-placement": "point",
             "text-field": ["get", "mapLabel"],

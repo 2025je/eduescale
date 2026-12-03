@@ -5,6 +5,7 @@ import json
 import os
 import tarfile
 import tempfile
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -12,18 +13,38 @@ from urllib.request import Request, urlopen
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PACKAGE_MANIFEST = PROJECT_ROOT / "package.json"
-VENDOR_DIRECTORY = PROJECT_ROOT / "eduescale" / "gui" / "assets" / "maplibre" / "vendor"
-PACKAGE_NAME = "maplibre-gl"
+VENDOR_ROOT = PROJECT_ROOT / "eduescale" / "gui" / "assets" / "maplibre" / "vendor"
 REGISTRY_URL = "https://registry.npmjs.org"
-ASSET_MEMBERS = {
-    "maplibre-gl.js": "package/dist/maplibre-gl.js",
-    "maplibre-gl.css": "package/dist/maplibre-gl.css",
-    "LICENSE.txt": "package/LICENSE.txt",
-}
+
+
+@dataclass(frozen=True)
+class VendoredPackage:
+    name: str
+    directory: str
+    members: dict[str, str]
+
+
+PACKAGES = (
+    VendoredPackage(
+        "maplibre-gl",
+        "maplibre-gl-js",
+        {
+            "maplibre-gl.js": "package/dist/maplibre-gl.js",
+            "maplibre-gl.css": "package/dist/maplibre-gl.css",
+            "LICENSE.txt": "package/LICENSE.txt",
+        },
+    ),
+    VendoredPackage("pmtiles", "pmtiles", {"pmtiles.js": "package/dist/pmtiles.js"}),
+    VendoredPackage(
+        "@protomaps/basemaps",
+        "protomaps-basemaps",
+        {"basemaps.js": "package/dist/basemaps.js"},
+    ),
+)
 
 
 def _download(url: str) -> bytes:
-    request = Request(url, headers={"User-Agent": "eduescale-maplibre-updater"})
+    request = Request(url, headers={"User-Agent": "eduescale-vendor-updater"})
     with urlopen(request, timeout=60) as response:
         return response.read()
 
@@ -40,13 +61,15 @@ def _verify_integrity(tarball: bytes, integrity: str) -> None:
 
     actual = base64.b64encode(hashlib.sha512(tarball).digest()).decode("ascii")
     if not hmac.compare_digest(actual, expected):
-        raise ValueError("The downloaded MapLibre archive failed its SHA-512 check.")
+        raise ValueError("The downloaded npm archive failed its SHA-512 check.")
 
 
-def _read_assets(tarball: bytes, version: str) -> dict[str, bytes]:
+def _read_assets(
+    package: VendoredPackage, tarball: bytes, version: str
+) -> dict[str, bytes]:
     assets: dict[str, bytes] = {}
     with tarfile.open(fileobj=BytesIO(tarball), mode="r:gz") as archive:
-        for filename, member_name in ASSET_MEMBERS.items():
+        for filename, member_name in package.members.items():
             member = archive.getmember(member_name)
             if not member.isfile():
                 raise ValueError(
@@ -59,20 +82,24 @@ def _read_assets(tarball: bytes, version: str) -> dict[str, bytes]:
                 )
             assets[filename] = contents.read()
 
-    expected_header = f"blob/v{version}/LICENSE.txt".encode()
-    if expected_header not in assets["maplibre-gl.js"][:300]:
-        raise ValueError(
-            f"The downloaded JavaScript bundle does not identify MapLibre {version}."
-        )
+    if package.name == "maplibre-gl":
+        expected_header = f"blob/v{version}/LICENSE.txt".encode()
+        if expected_header not in assets["maplibre-gl.js"][:300]:
+            raise ValueError(
+                f"The downloaded JavaScript bundle does not identify MapLibre {version}."
+            )
     return assets
 
 
-def _replace_assets(assets: dict[str, bytes]) -> None:
-    with tempfile.TemporaryDirectory(dir=VENDOR_DIRECTORY) as temporary_directory:
+def _replace_assets(directory: Path, assets: dict[str, bytes]) -> None:
+    directory.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=directory) as temporary_directory:
         staged_files = []
         for filename, contents in assets.items():
-            target_path = VENDOR_DIRECTORY / filename
-            existing_contents = target_path.read_bytes()
+            target_path = directory / filename
+            existing_contents = (
+                target_path.read_bytes() if target_path.exists() else b""
+            )
             line_ending = b"\r\n" if b"\r\n" in existing_contents else b"\n"
             contents = contents.replace(b"\r\n", b"\n").replace(b"\n", line_ending)
             staged_path = Path(temporary_directory) / filename
@@ -83,14 +110,12 @@ def _replace_assets(assets: dict[str, bytes]) -> None:
             os.replace(staged_path, target_path)
 
 
-def main() -> None:
-    manifest = json.loads(PACKAGE_MANIFEST.read_text(encoding="utf-8"))
-    version = manifest["devDependencies"][PACKAGE_NAME]
-    metadata_url = f"{REGISTRY_URL}/{quote(PACKAGE_NAME)}/{quote(version)}"
+def update_package(package: VendoredPackage, version: str) -> None:
+    metadata_url = f"{REGISTRY_URL}/{quote(package.name, safe='@')}/{quote(version)}"
     metadata = json.loads(_download(metadata_url))
-    if metadata.get("name") != PACKAGE_NAME or metadata.get("version") != version:
+    if metadata.get("name") != package.name or metadata.get("version") != version:
         raise ValueError(
-            f"npm returned unexpected metadata for {PACKAGE_NAME}@{version}."
+            f"npm returned unexpected metadata for {package.name}@{version}."
         )
 
     distribution = metadata["dist"]
@@ -103,9 +128,15 @@ def main() -> None:
 
     tarball = _download(tarball_url)
     _verify_integrity(tarball, distribution["integrity"])
-    assets = _read_assets(tarball, version)
-    _replace_assets(assets)
-    print(f"Updated vendored {PACKAGE_NAME} assets to {version}.")
+    assets = _read_assets(package, tarball, version)
+    _replace_assets(VENDOR_ROOT / package.directory, assets)
+    print(f"Updated vendored {package.name} assets to {version}.")
+
+
+def main() -> None:
+    manifest = json.loads(PACKAGE_MANIFEST.read_text(encoding="utf-8"))
+    for package in PACKAGES:
+        update_package(package, manifest["devDependencies"][package.name])
 
 
 if __name__ == "__main__":

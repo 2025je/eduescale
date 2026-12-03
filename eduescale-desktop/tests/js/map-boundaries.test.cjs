@@ -51,40 +51,26 @@ test("visible provinces are filtered by their selected departments", async () =>
     await assert.rejects(context.getVisibleFeatures("unknown", []), /desconocido/);
 });
 
-test("district loading is shared and a failed fetch can be retried", async () => {
+test("district features come from the shared index and are filtered by province", async () => {
     const context = createMapContext("map-boundaries.js");
-    let calls = 0;
-    context.fetch = async () => {
-        calls++;
-        if (calls === 1)
-            return { ok: false };
-        return {
-            ok: true,
-            json: async () => ({
-                type: "FeatureCollection",
-                features: Array.from({ length: 1892 }, (_, index) => ({
-                    properties: {
-                        ubigeo: index === 0 ? "010101" : "020101",
-                        district: "Distrito",
-                    },
-                })),
-            }),
-        };
-    };
-    await assert.rejects(context.getVisibleFeatures("district", ["0101"]), /leer/);
-    const [first, second] = await Promise.all([
-        context.getVisibleFeatures("district", ["0101"]),
-        context.getVisibleFeatures("district", ["0101"]),
-    ]);
-    assert.equal(calls, 2);
-    assert.equal(first.length, 1);
-    assert.equal(second[0].properties.mapId, "010101");
+    bind(context, {
+        hierarchy: {
+            districts: {
+                features: [
+                    { properties: { ubigeo: "010101", district: "Distrito" } },
+                    { properties: { ubigeo: "020101", district: "Otro" } },
+                ],
+            },
+        },
+    });
+    const features = await context.getVisibleFeatures("district", ["0101"]);
+    assert.equal(features.length, 1);
+    assert.equal(features[0].properties.mapId, "010101");
+    assert.equal((await context.getVisibleFeatures("district", [])).length, 2);
 });
 
 test("navigation controllers isolate hierarchy, selections, requests and style restoration", async () => {
     const context = createMapContext("map-boundaries.js");
-    let resolveDistricts;
-    context.fetch = () => new Promise(resolve => { resolveDistricts = resolve; });
     context.maplibregl = {
         LngLatBounds: class {
             extend() {}
@@ -97,16 +83,18 @@ test("navigation controllers isolate hierarchy, selections, requests and style r
     });
     function fixture(code) {
         const events = new EventEmitter();
-        const data = [];
+        const filters = [];
         const states = [];
         const selections = [];
         const ready = [];
-        const source = { setData(value) { data.push(value); } };
         const map = {
             on: events.on.bind(events),
             off: events.off.bind(events),
             once: events.once.bind(events),
-            getSource: () => source,
+            getSource: () => ({}),
+            getLayer: () => ({}),
+            setFilter: (id, filter) => filters.push([id, filter]),
+            removeFeatureState() {},
             setFeatureState: (id, state) => states.push([id.id, state.selected]),
             resize() {},
             cameraForBounds: () => ({ zoom: 3 }),
@@ -126,35 +114,22 @@ test("navigation controllers isolate hierarchy, selections, requests and style r
         controller.setHierarchy({
             departments: { features: [feature(code)] },
             provinces: { features: [] },
+            districts: { features: [] },
         });
-        return { controller, events, data, states, selections, ready };
+        return { controller, filters, states, selections, ready };
     }
     const first = fixture("01");
     const second = fixture("02");
     const flush = () => new Promise(resolve => setImmediate(resolve));
-    const loaded = target => target.events.emit("sourcedata", {
-        sourceId: "boundaries", isSourceLoaded: true,
-    });
 
     first.controller.setMapView("district", ["0101"], [], 1);
     first.controller.setMapView("department", [], ["01"], 2);
     second.controller.setMapView("department", [], ["02"], 1);
     await flush();
-    loaded(first);
-    loaded(second);
-    resolveDistricts({
-        ok: true,
-        json: async () => ({
-            type: "FeatureCollection",
-            features: Array.from({ length: 1892 }, () => ({
-                properties: { ubigeo: "010101", district: "Distrito" },
-            })),
-        }),
-    });
-    await flush();
 
-    assert.deepEqual(first.data.map(value => value.features[0].properties.mapId), ["01"]);
-    assert.deepEqual(second.data.map(value => value.features[0].properties.mapId), ["02"]);
+    assert.equal(JSON.stringify(first.filters[0][1]), '["in",["get","mapId"],["literal",["01"]]]');
+    assert.equal(JSON.stringify(second.filters[0][1]), '["in",["get","mapId"],["literal",["02"]]]');
+    assert.equal(first.ready.length, 1);
     assert.equal(first.ready[0][2], 2);
     assert.equal(second.ready[0][2], 1);
     first.controller.selectBoundary("01");
@@ -166,10 +141,7 @@ test("navigation controllers isolate hierarchy, selections, requests and style r
     second.controller.setSelectedCodes([]);
     first.controller.restoreAfterStyle(() => true);
     second.controller.restoreAfterStyle(() => true);
-    loaded(first);
-    loaded(second);
     assert.deepEqual(first.states.at(-1), ["01", true]);
     assert.deepEqual(second.states.at(-1), ["02", false]);
-    assert.equal(first.data.at(-1).features[0].properties.mapId, "01");
-    assert.equal(second.data.at(-1).features[0].properties.mapId, "02");
+    assert.equal(JSON.stringify(first.filters.at(-1)[1]), JSON.stringify(["all", ["in", ["get", "mapId"], ["literal", ["01"]]], ["==", ["get", "mapLevel"], "district"]]));
 });

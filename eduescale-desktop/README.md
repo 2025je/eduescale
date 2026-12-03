@@ -99,7 +99,7 @@ el HTML: los controladores de navegación, colegios y alcance mantienen su
 estado por instancia y reciben explícitamente sus dependencias. El puente
 público conserva las operaciones que utiliza QML.
 Los archivos de MapLibre GL JS, CSS y su licencia se encuentran en
-`eduescale/gui/assets/maplibre/vendor/`.
+`eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/`.
 La interfaz, el mapa, sus datos, las
 imágenes y la fuente se compilan en `eduescale/gui/resources.rcc` a partir del manifiesto
 `eduescale/gui/resources.qrc`. Para regenerarlo desde `eduescale-desktop`,
@@ -345,6 +345,14 @@ juntos JavaScript, CSS y licencia al atender una actualización. Desde
 descargar y verificar el release fijado, sincronizar esos archivos y regenerar
 `resources.rcc`. La prueba `tests/gui/test_vendor_assets.py` comprueba que la
 versión fijada coincida con el bundle.
+La geometría (punto en polígono, intersecciones y cajas envolventes) usa Turf.js,
+empaquetado con esbuild en `assets/maplibre/vendor/turf/eduescale-geo.js`. Para
+regenerarlo, ejecuta `npm install` y `npm run build:geo` desde `eduescale-desktop`
+(requiere Node); el archivo generado se versiona, por lo que compilar la GUI no
+necesita Node. `nox -s lint` también ejecuta ESLint sobre el JavaScript del mapa
+(`npm run lint:js`); si `npm` no está instalado, lo omite con una advertencia,
+salvo en CI, donde es obligatorio.
+
 Las capas GeoJSON están incluidas localmente. Como fondo, ambos mapas muestran
 por defecto el mapa estándar de OpenStreetMap, con
 calles y etiquetas, y requieren conexión a Internet. El relleno de los límites
@@ -354,13 +362,21 @@ El selector sobre cada mapa permite cambiar entre OpenStreetMap, Liberty,
 Bright, Positron, Dark y Fiord, además del mapa topográfico de OpenTopoMap y el
 satelital de Esri World Imagery. Estas capas externas requieren conexión a
 Internet y conservan la atribución de cada proveedor en el mapa.
+El botón **Mapa offline** junto al selector extrae de Protomaps un único archivo
+PMTiles de Perú (zoom máximo 4–14, 10 por defecto; aprox. 5 MB en z8, 25 MB en
+z10, 110 MB en z12 y 450 MB en z14), más tipografías y sprites, en la carpeta de
+datos de la aplicación. Al terminar aparecen los estilos «Offline · Claro /
+Oscuro / Grises», que se leen mediante el esquema propio `eduescale-map://` de
+Qt WebEngine, sin servidor ni puertos. Por encima del zoom descargado el mapa se
+amplía sin más detalle. Los demás estilos siguen requiriendo Internet.
+Librerías vendorizadas: `pmtiles` y `@protomaps/basemaps` (BSD-3-Clause).
 OpenStreetMap usa una caché persistente y un identificador de aplicación para
 respetar la política de uso de sus teselas. En los estilos de OpenFreeMap se
 ocultan las etiquetas del mapa base; los fondos raster conservan las etiquetas
 integradas por su proveedor. Los nombres de los elementos GeoJSON se muestran
 centrados sobre sus límites. La atribución de los datos del mapa permanece
 visible. MapLibre se distribuye bajo BSD-3-Clause; su licencia está en
-`eduescale/gui/assets/maplibre/vendor/LICENSE.txt`.
+`eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt`.
 
 El mapa permite acercarse hasta el nivel 19. En la vista de colegios, los
 puedes agrupar los puntos cercanos con un contador para mantener legible el mapa
@@ -389,7 +405,18 @@ uv run python scripts/build_district_map.py .\DISTRITO.gpkg
 
 El generador también crea `eduescale/gui/assets/districts_map_hierarchy.json`
 con los límites disueltos por departamento y provincia que usa la navegación
-por etapas del mapa.
+por etapas del mapa. Después, genera las teselas vectoriales de límites y el
+índice liviano que carga el mapa (no requiere servidor ni conexión):
+
+```powershell
+uv run --with shapely --with mapbox-vector-tile --with pmtiles python scripts/build_boundary_tiles.py
+```
+
+Esto crea `eduescale/gui/assets/limites.pmtiles` (departamentos, provincias y
+distritos hasta el zoom 10, unos 5 MB) y `eduescale/gui/assets/boundaries_index.json`
+(geometría simplificada, usada para ajustar la cámara, los puntos de origen y las
+sugerencias por tiempo de viaje). Los GeoJSON completos se siguen usando solo para
+los catálogos en Python.
 
 Los filtros `region_code`, `province_code`, `district_code`, `management` y
 `level` son opcionales. Los valores para gestión son `publica` (ambas gestiones

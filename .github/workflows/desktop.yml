@@ -40,6 +40,13 @@ jobs:
       - name: Run JavaScript tests with coverage
         run: uv run --locked --group nox nox -s js_tests
         working-directory: eduescale-desktop
+      - name: Verify the Turf bundle is up to date
+        shell: pwsh
+        working-directory: eduescale-desktop
+        run: |
+          npm ci
+          npm run build:geo
+          git diff --exit-code -- eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js
       - name: Run lint and Windows builds
         run: uv run --locked --group nox nox -s lint build
         working-directory: eduescale-desktop
@@ -79,9 +86,11 @@ jobs:
           if not QResource.registerResource(str(resource_path.resolve())):
               raise SystemExit(f"Could not load {resource_path}")
           resources = (
-              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl.js",
-              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl.css",
-              ":/eduescale/gui/assets/maplibre/vendor/LICENSE.txt",
+              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js",
+              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.css",
+              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt",
+              ":/eduescale/gui/assets/maplibre/vendor/pmtiles/pmtiles.js",
+              ":/eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/basemaps.js",
               ":/eduescale/gui/assets/maplibre/map.html",
               ":/eduescale/gui/assets/maplibre/map-styles.js",
               ":/eduescale/gui/assets/maplibre/map-boundaries.js",

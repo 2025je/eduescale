@@ -34,6 +34,17 @@ window.createSchoolLayer = function(getMap, getBridge) {
         }, 300);
     }
 
+    function focusSchool(longitude, latitude) {
+        if (!getMap() || !Number.isFinite(longitude) || !Number.isFinite(latitude))
+            return;
+        getMap().resize();
+        getMap().easeTo({
+            center: [longitude, latitude],
+            zoom: Math.max(getMap().getZoom(), 16),
+            duration: 500
+        });
+    }
+
     function appendSchoolLocations(locations) {
         if (!getMap() || !Array.isArray(locations) || !locations.length)
             return;
@@ -152,7 +163,7 @@ window.createSchoolLayer = function(getMap, getBridge) {
         get clustering() { return schoolState.schoolClustering; },
         get ready() { return schoolState.schoolLayerReady; },
         markReady() { schoolState.schoolLayerReady = true; },
-        appendSchoolLocations, fitSchoolFeatures, clearSchoolLocations,
+        appendSchoolLocations, fitSchoolFeatures, focusSchool, clearSchoolLocations,
         setSchoolMode, setSchoolOverlay, setSchoolsVisible, setSchoolClustering
     });
 };

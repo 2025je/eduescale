@@ -20,6 +20,7 @@ test("rebuilding layers preserves travel areas, clustering and visibility", () =
             setLayoutProperty(...args) { hidden.push(args); },
             addSource(id, source) { sources.set(id, source); },
             addLayer(layer) { layers.push(layer); },
+            moveLayer() {},
         },
     });
 

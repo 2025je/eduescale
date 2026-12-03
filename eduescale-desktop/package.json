@@ -1,7 +1,20 @@
 {
   "name": "eduescale-vendored-maplibre",
   "private": true,
+  "scripts": {
+    "build:geo": "node scripts/geo/build.mjs",
+    "lint:js": "eslint eduescale/gui/assets/maplibre/*.js scripts tests/js"
+  },
   "devDependencies": {
-    "maplibre-gl": "5.24.0"
+    "@eslint/js": "9.39.5",
+    "@protomaps/basemaps": "5.7.2",
+    "@turf/bbox": "7.5.1",
+    "@turf/boolean-intersects": "7.5.1",
+    "@turf/boolean-point-in-polygon": "7.5.1",
+    "esbuild": "0.28.2",
+    "eslint": "9.39.5",
+    "globals": "17.15.0",
+    "maplibre-gl": "5.24.0",
+    "pmtiles": "4.5.0"
   }
 }

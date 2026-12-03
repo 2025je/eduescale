@@ -187,6 +187,9 @@ class ScrapeRunner(QObject):
             )
         environment = QProcessEnvironment.systemEnvironment()
         environment.insert("SCRAPY_SETTINGS_MODULE", "eduescale.scrapy_settings")
+        # La salida se decodifica como UTF-8; sin esto Windows usa cp1252 y rompe las tildes.
+        environment.insert("PYTHONIOENCODING", "utf-8")
+        environment.insert("PYTHONUTF8", "1")
         self._process.setProcessEnvironment(environment)
 
         if self._frozen:

@@ -406,9 +406,10 @@ ScrollView {
                                         objectName: "districtMap"
                                         schoolOverlayControl: viewModel.dataSource === "offline"
                                         schoolOverlay: viewModel.dataSource === "offline" && districtMap.schoolLocationsVisible
-                                        travelEnabled: viewModel.dataSource === "offline"
-                                        autoSuggestTravelDistricts: viewModel.dataSource === "offline"
+                                        travelEnabled: true
+                                        autoSuggestTravelDistricts: true
                                         travelController: viewModel.travelTimes.offline
+                                        basemapController: viewModel.basemap
                                         selectedSchoolForTravel: filterScrollView.selectedOfflineSchoolDetails.schoolId !== undefined ? filterScrollView.selectedOfflineSchoolDetails : null
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true

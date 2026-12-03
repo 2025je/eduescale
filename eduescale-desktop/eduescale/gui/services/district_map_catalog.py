@@ -1,4 +1,4 @@
-import json
+import orjson
 
 from eduescale.gui.adapters.resources import read_resource_bytes, resource_path
 from eduescale.gui.contracts.ports import ProvinceMapMetadata
@@ -7,7 +7,7 @@ from eduescale.gui.contracts.ports import ProvinceMapMetadata
 class DistrictMapCatalog:
     def __init__(self):
         map_path = resource_path("assets/districts_map.json")
-        map_data = json.loads(read_resource_bytes("assets/districts_map.json"))
+        map_data = orjson.loads(read_resource_bytes("assets/districts_map.json"))
         features = map_data.get("features")
         if map_data.get("type") != "FeatureCollection" or not isinstance(
             features, list
@@ -37,7 +37,7 @@ class DistrictMapCatalog:
             self.district_codes_by_province.setdefault(code[:4], []).append(code)
 
         hierarchy_path = resource_path("assets/districts_map_hierarchy.json")
-        hierarchy_data = json.loads(
+        hierarchy_data = orjson.loads(
             read_resource_bytes("assets/districts_map_hierarchy.json")
         )
         department_features = hierarchy_data["departments"]["features"]

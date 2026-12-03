@@ -1072,7 +1072,7 @@ def run():
     assert district_map.property("schoolPointCount") == 0
     assert not district_map.property("schoolOverlay")
     assert not offline_map_checkbox.property("visible")
-    assert not district_map.property("travelEnabled")
+    assert district_map.property("travelEnabled")
     assert live_schools_map.property("travelEnabled")
 
     assert district_map.setProperty("travelController", None)
@@ -1117,7 +1117,7 @@ def run():
         "runJavaScript",
         Q_ARG(
             str,
-            "if (!map.getFeatureState({source: 'boundaries', id: '150801'}).selected)"
+            "if (!map.getFeatureState({source: 'boundaries', sourceLayer: 'boundaries', id: '150801'}).selected)"
             " bridge.reportMapError('Huacho no quedó resaltado en el mapa');"
             "const layerIds = map.getStyle().layers.map(layer => layer.id);"
             "if (layerIds.indexOf('travel-area-fill') > layerIds.indexOf('boundary-fill')"

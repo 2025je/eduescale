@@ -85,6 +85,24 @@ def test_hierarchy_map_covers_all_departments_and_provinces():
     )
 
 
+def test_boundary_index_and_tiles_cover_every_boundary():
+    map_data = json.loads(MAP_DATA_PATH.read_text(encoding="utf-8"))
+    hierarchy = json.loads(HIERARCHY_DATA_PATH.read_text(encoding="utf-8"))
+    index = json.loads(
+        MAP_DATA_PATH.with_name("boundaries_index.json").read_text(encoding="utf-8")
+    )
+
+    assert {f["properties"]["ubigeo"] for f in index["districts"]["features"]} == {
+        f["properties"]["ubigeo"] for f in map_data["features"]
+    }
+    assert {f["properties"]["code"] for f in index["provinces"]["features"]} == {
+        f["properties"]["code"] for f in hierarchy["provinces"]["features"]
+    }
+    assert len(index["departments"]["features"]) == 25
+    header = MAP_DATA_PATH.with_name("limites.pmtiles").read_bytes()[:8]
+    assert header == b"PMTiles\x03"
+
+
 def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():
     map_page = (MAPLIBRE_ASSETS_PATH / "map.html").read_text(encoding="utf-8")
     scripts = (
@@ -100,17 +118,18 @@ def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():
         for script in scripts
     )
 
-    assert 'href="vendor/maplibre-gl.css"' in map_page
+    assert 'href="vendor/maplibre-gl-js/maplibre-gl.css"' in map_page
     positions = [map_page.index(f'src="{script}"') for script in scripts]
-    assert map_page.index('src="vendor/maplibre-gl.js"') < positions[0]
+    assert map_page.index('src="vendor/maplibre-gl-js/maplibre-gl.js"') < positions[0]
     assert positions == sorted(positions)
     for script in scripts:
         assert (
             read_resource_bytes(f"assets/maplibre/{script}")
             == (MAPLIBRE_ASSETS_PATH / script).read_bytes()
         )
-    assert 'fetch("../districts_map_hierarchy.json")' in map_script
-    assert 'fetch("../districts_map.json")' in map_script
+    assert 'fetch("../boundaries_index.json")' in map_script
+    assert 'fetch("../limites.pmtiles")' in map_script
+    assert '"pmtiles://limites"' in map_script
     assert "https://tiles.openfreemap.org/styles/liberty" in map_script
     for style in ("bright", "positron", "dark", "fiord"):
         assert f"https://tiles.openfreemap.org/styles/{style}" in map_script
@@ -140,7 +159,7 @@ def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():
     assert 'properties.mapLabel = level === "district"' in map_script
     assert "setMapView: boundaryController.setMapView" in map_script
     for asset in ("maplibre-gl.js", "maplibre-gl.css", "LICENSE.txt"):
-        relative_path = f"vendor/{asset}"
+        relative_path = f"vendor/maplibre-gl-js/{asset}"
         assert (
             read_resource_bytes(f"assets/maplibre/{relative_path}")
             == (MAPLIBRE_ASSETS_PATH / relative_path).read_bytes()

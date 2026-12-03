@@ -11,8 +11,10 @@ dependencies = [
     "openpyxl>=3.1.5",
     "pyside6-essentials>=6.12.0",
     "pydantic>=2.7.0",
+    "orjson>=3.10",
     "cryptography>=44.0",
     "requests>=2.32.0",
+    "httpx>=0.27",
     "scrapy>=2.19.0",
     "urllib3>=2.0,<3",
     "pyside6-addons>=6.12.0",
@@ -45,9 +47,13 @@ test = [
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
     "rfc3339-validator>=0.1.4",
+    "shapely>=2.0",
 ]
 mapdata = [
     "shapely>=2.0",
+    "pyogrio>=0.9",
+    "mapbox-vector-tile>=2.1",
+    "pmtiles>=3.5",
 ]
 
 [project.scripts]
@@ -109,6 +115,8 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 "eduescale/gui/assets/edutrack-logo.png" = "eduescale/gui/assets/edutrack-logo.png"
 "eduescale/gui/assets/districts_map.json" = "eduescale/gui/assets/districts_map.json"
 "eduescale/gui/assets/districts_map_hierarchy.json" = "eduescale/gui/assets/districts_map_hierarchy.json"
+"eduescale/gui/assets/boundaries_index.json" = "eduescale/gui/assets/boundaries_index.json"
+"eduescale/gui/assets/limites.pmtiles" = "eduescale/gui/assets/limites.pmtiles"
 "eduescale/gui/assets/maplibre/map.html" = "eduescale/gui/assets/maplibre/map.html"
 "eduescale/gui/assets/maplibre/map-styles.js" = "eduescale/gui/assets/maplibre/map-styles.js"
 "eduescale/gui/assets/maplibre/map-boundaries.js" = "eduescale/gui/assets/maplibre/map-boundaries.js"
@@ -116,9 +124,14 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 "eduescale/gui/assets/maplibre/map-schools.js" = "eduescale/gui/assets/maplibre/map-schools.js"
 "eduescale/gui/assets/maplibre/map-travel.js" = "eduescale/gui/assets/maplibre/map-travel.js"
 "eduescale/gui/assets/maplibre/map.js" = "eduescale/gui/assets/maplibre/map.js"
-"eduescale/gui/assets/maplibre/vendor/maplibre-gl.js" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl.js"
-"eduescale/gui/assets/maplibre/vendor/maplibre-gl.css" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl.css"
-"eduescale/gui/assets/maplibre/vendor/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/LICENSE.txt"
+"eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js"
+"eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.css" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.css"
+"eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt"
+"eduescale/gui/assets/maplibre/vendor/pmtiles/pmtiles.js" = "eduescale/gui/assets/maplibre/vendor/pmtiles/pmtiles.js"
+"eduescale/gui/assets/maplibre/vendor/pmtiles/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/pmtiles/LICENSE.txt"
+"eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/basemaps.js" = "eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/basemaps.js"
+"eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/LICENSE.txt"
+"eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js" = "eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js"
 "eduescale/gui/fonts/Roboto-Variable.ttf" = "eduescale/gui/fonts/Roboto-Variable.ttf"
 "eduescale/gui/fonts/OFL.txt" = "eduescale/gui/fonts/OFL.txt"
 

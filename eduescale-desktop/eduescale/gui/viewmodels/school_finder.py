@@ -17,6 +17,7 @@ from eduescale.application.export_policy import (
     eduescale_application_version,
 )
 from eduescale.application.models import OfflineDatabaseLocationSummary
+from eduescale.gui.adapters.basemap import BasemapManager
 from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
     DataSource,
@@ -87,8 +88,10 @@ class SchoolFinderViewModel(QObject):
         export_request_service: ExportRequestServicePort,
         data_directory: Path,
         travel_times: TravelTimes,
+        basemap: BasemapManager | None = None,
     ):
         super().__init__(parent)
+        self._basemap = basemap or BasemapManager(data_directory, parent=self)
         if export_runner is None:
             raise ValueError("El runner de exportación es obligatorio.")
         self._offline_database_use_cases = offline_database_use_cases
@@ -195,8 +198,16 @@ class SchoolFinderViewModel(QObject):
         return self._log_viewer
 
     @Property(QObject, constant=True)
+    def schoolTable(self) -> QObject:
+        return self._operations.school_table
+
+    @Property(QObject, constant=True)
     def travelTimes(self) -> QObject:
         return self._travel_times
+
+    @Property(QObject, constant=True)
+    def basemap(self) -> QObject:
+        return self._basemap
 
     @Property(QObject, constant=True)
     def travelDistrictSuggestionModel(self) -> QObject:
@@ -676,6 +687,7 @@ class SchoolFinderViewModel(QObject):
     def shutdown(self):
         self._offline_map_runner.shutdown()
         self._travel_times.shutdown()
+        self._basemap.shutdown()
         self._export_runner.shutdown()
         self._school_search_workflow.shutdown()
         self._location_service.shutdown()

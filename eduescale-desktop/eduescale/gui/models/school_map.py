@@ -172,9 +172,11 @@ class _School:
 class SchoolMapAccumulator:
     def __init__(self) -> None:
         self._schools: dict[str, _School] = {}
+        self.last_changed: list[dict[str, object]] = []
 
     def clear(self) -> None:
         self._schools.clear()
+        self.last_changed = []
 
     def add_batch(
         self,
@@ -217,10 +219,12 @@ class SchoolMapAccumulator:
             school.add(record)
             changed[school_id] = school
 
+        details = [school.details() for school in changed.values()]
+        self.last_changed = details
         return [
-            school.details()
-            for school in changed.values()
-            if school.longitud is not None and school.latitud is not None
+            item
+            for item in details
+            if item["longitud"] is not None and item["latitud"] is not None
         ]
 
 
@@ -238,6 +242,10 @@ class SchoolMapState:
     def details(self, school_id: str) -> dict[str, object] | None:
         details = self._details.get(school_id)
         return details.copy() if details is not None else None
+
+    @property
+    def changed_schools(self) -> list[dict[str, object]]:
+        return self._accumulator.last_changed
 
     def add_batch(self, records: list[dict[str, object]]) -> list[dict[str, object]]:
         new_points = []

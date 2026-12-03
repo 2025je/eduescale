@@ -28,6 +28,7 @@
         selectBoundary: boundaryController.selectBoundary,
         appendSchoolLocations: schoolLayer.appendSchoolLocations,
         fitSchoolFeatures: schoolLayer.fitSchoolFeatures,
+        focusSchool: schoolLayer.focusSchool,
         clearSchoolLocations: schoolLayer.clearSchoolLocations,
         setSchoolMode: schoolLayer.setSchoolMode,
         setSchoolOverlay: schoolLayer.setSchoolOverlay,
@@ -40,14 +41,13 @@
         resizeMap() { if (map) map.resize(); }
     });
 
-    window.setMapStyle = function(styleName) {
-        const styleKey = String(styleName);
+    function applyMapStyle(styleKey, force) {
         const styleConfig = MAP_STYLES[styleKey];
         if (!styleConfig) {
             reportError(new Error("El estilo de mapa seleccionado no es válido."));
             return;
         }
-        if (!map || styleKey === currentMapStyle)
+        if (!map || (!force && styleKey === currentMapStyle))
             return;
 
         currentMapStyle = styleKey;
@@ -64,6 +64,44 @@
             schoolLayer.setSchoolMode(schoolLayer.mode);
         });
         map.setStyle(mapStyleDefinition(styleConfig));
+    }
+
+    window.setMapStyle = function(styleName) {
+        applyMapStyle(String(styleName), false);
+    };
+
+    const pmtilesProtocol = new pmtiles.Protocol();
+    maplibregl.addProtocol("pmtiles", pmtilesProtocol.tile);
+
+    class BasemapSource {
+        constructor(url) { this.url = url; }
+        getKey() { return this.url; }
+        async getBytes(offset, length, signal) {
+            const response = await fetch(
+                `${this.url}?offset=${offset}&length=${length}`, {signal}
+            );
+            if (!response.ok)
+                throw new Error("No se pudo leer el mapa offline.");
+            return {data: await response.arrayBuffer()};
+        }
+    }
+
+    class BufferSource {
+        constructor(key, buffer) { this.key = key; this.buffer = buffer; }
+        getKey() { return this.key; }
+        async getBytes(offset, length) {
+            return {data: this.buffer.slice(offset, offset + length)};
+        }
+    }
+
+    window.setOfflineMapBase = function(baseUrl) {
+        setOfflineMapBaseUrl(baseUrl);
+        if (offlineMapBase)
+            pmtilesProtocol.add(
+                new pmtiles.PMTiles(new BasemapSource(offlineMapBase + "/peru.pmtiles"))
+            );
+        if (MAP_STYLES[currentMapStyle].type === "protomaps")
+            applyMapStyle(currentMapStyle, true);
     };
 
     function createMap() {
@@ -214,24 +252,31 @@
             reportError(pendingError);
             return;
         }
-        fetch("../districts_map_hierarchy.json")
-            .then(response => {
+        Promise.all([
+            fetch("../boundaries_index.json").then(response => {
                 if (!response.ok)
-                    throw new Error(
-                        "No se pudo leer la capa geográfica jerárquica local."
-                    );
+                    throw new Error("No se pudo leer el índice geográfico local.");
                 return response.json();
+            }),
+            fetch("../limites.pmtiles").then(response => {
+                if (!response.ok)
+                    throw new Error("No se pudo leer las teselas de límites.");
+                return response.arrayBuffer();
             })
-            .then(hierarchyData => {
-                if (hierarchyData.metadata.department_count !== 25
-                        || hierarchyData.metadata.province_count !== 196
-                        || hierarchyData.departments.features.length !== 25
-                        || hierarchyData.provinces.features.length !== 196) {
+        ])
+            .then(([index, tiles]) => {
+                if (index.metadata.department_count !== 25
+                        || index.metadata.province_count !== 196
+                        || index.metadata.district_count !== 1892
+                        || index.departments.features.length !== 25
+                        || index.provinces.features.length !== 196
+                        || index.districts.features.length !== 1892) {
                     throw new Error(
                         "La capa geográfica jerárquica está incompleta."
                     );
                 }
-                boundaryController.setHierarchy(hierarchyData);
+                pmtilesProtocol.add(new pmtiles.PMTiles(new BufferSource("limites", tiles)));
+                boundaryController.setHierarchy(index);
                 createMap();
             })
             .catch(reportError);

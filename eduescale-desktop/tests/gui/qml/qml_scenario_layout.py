@@ -101,7 +101,7 @@ def run():
     assert (
         0
         < district_map.property("renderedFeatureCount")
-        < district_map.property("expectedFeatureCount")
+        <= district_map.property("expectedFeatureCount")
     )
     assert map_profile.property("storageName") == "eduescale-map"
     assert map_profile.property("httpUserAgent") == (

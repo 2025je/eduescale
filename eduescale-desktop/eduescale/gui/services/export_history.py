@@ -2,8 +2,9 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Literal, Protocol, TypedDict
+from typing import Literal, Protocol, TypedDict, cast
 
+from pydantic import BaseModel, ConfigDict, ValidationError
 from PySide6.QtCore import QSettings
 
 from eduescale.gui.services.export_formats import export_format_for_signal
@@ -25,6 +26,19 @@ class ExportHistoryEntry(TypedDict):
     file: str
     status: str
     filters: str
+
+
+class _EntryModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    timestamp: str
+    format: str
+    file: str
+    status: str
+    filters: str
+
+
+_ENTRY_MODEL = _EntryModel
 
 
 class ExportHistoryStorePort(Protocol):
@@ -90,24 +104,13 @@ class QSettingsExportHistoryStore:
             return [], "not_a_list"
 
         entries: list[ExportHistoryEntry] = []
-        keys = {"timestamp", "format", "file", "status", "filters"}
         for entry in history[:MAX_EXPORT_HISTORY_ENTRIES]:
-            if (
-                not isinstance(entry, dict)
-                or set(entry) != keys
-                or any(not isinstance(entry[key], str) for key in keys)
-            ):
+            try:
+                parsed = _ENTRY_MODEL.model_validate(entry)
+            except ValidationError:
                 LOGGER.error("Ignoring malformed saved export history entry.")
                 return [], "invalid_entry"
-            entries.append(
-                {
-                    "timestamp": entry["timestamp"],
-                    "format": entry["format"],
-                    "file": entry["file"],
-                    "status": entry["status"],
-                    "filters": entry["filters"],
-                }
-            )
+            entries.append(cast(ExportHistoryEntry, parsed.model_dump()))
         return entries, None
 
     def save(self, entries: list[ExportHistoryEntry]) -> bool:

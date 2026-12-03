@@ -18,6 +18,18 @@ Item {
     anchors.topMargin: window.workflowNavigationBottom + 8
     z: 10
     visible: window.workflowStep >= 2
+    property bool showTable: false
+
+    function openSchool(row) {
+        var details = window.viewModel.schoolDetails(
+            window.viewModel.schoolTable.schoolIdAt(row)
+        )
+        if (!details.schoolId)
+            return
+        window.selectedSchoolDetails = details
+        showTable = false
+        liveSchoolsMap.focusSchool(details.longitud, details.latitud)
+    }
 
     function clearSchoolLocations() {
         liveSchoolsMap.clearSchoolLocations()
@@ -31,6 +43,8 @@ Item {
         }
 
         function onSchoolSearchStarted() {
+            root.showTable = false
+            schoolTableView.selectedRow = -1
             window.schoolWizardState = "running"
             window.workflowStep = 2
         }
@@ -114,6 +128,27 @@ Item {
             indeterminate: window.viewModel.progressIndeterminate
         }
 
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            StyledButton {
+                objectName: "schoolViewMapButton"
+                text: "Mapa"
+                variant: root.showTable ? "secondary" : "primary"
+                onClicked: root.showTable = false
+            }
+
+            StyledButton {
+                objectName: "schoolViewTableButton"
+                text: "Tabla (" + schoolTableView.rows.toLocaleString() + ")"
+                variant: root.showTable ? "primary" : "secondary"
+                onClicked: root.showTable = true
+            }
+
+            Item { Layout.fillWidth: true }
+        }
+
         Item {
             id: liveMapArea
             objectName: "liveMapArea"
@@ -129,6 +164,7 @@ Item {
                 travelEnabled: true
                 autoSuggestTravelDistricts: window.workflowStep === 3
                 travelController: window.viewModel.travelTimes.results
+                basemapController: window.viewModel.basemap
                 selectedSchoolForTravel: window.selectedSchoolDetails.schoolId !== undefined
                     ? window.selectedSchoolDetails : null
                 departmentMetadata: window.viewModel.mapDepartmentMetadata
@@ -143,6 +179,112 @@ Item {
                     var details = window.viewModel.schoolDetails(schoolId)
                     if (details.schoolId)
                         window.selectedSchoolDetails = details
+                }
+            }
+
+            Rectangle {
+                id: schoolTablePanel
+                objectName: "schoolTablePanel"
+                anchors.fill: parent
+                visible: root.showTable
+                z: 5
+                color: window.surfaceColor
+                border.color: window.borderColor
+                radius: 6
+                clip: true
+
+                HorizontalHeaderView {
+                    id: schoolTableHeader
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: 1
+                    syncView: schoolTableView
+                    clip: true
+                    delegate: Rectangle {
+                        required property string display
+                        implicitHeight: 34
+                        implicitWidth: 100
+                        color: window.primarySubtleColor
+                        Label {
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            text: parent.display
+                            color: window.primaryEmphasisColor
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
+
+                TableView {
+                    id: schoolTableView
+                    objectName: "schoolTableView"
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: schoolTableHeader.bottom
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 1
+                    clip: true
+                    property int hoveredRow: -1
+                    property int selectedRow: -1
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: window.viewModel.schoolTable
+                    columnWidthProvider: function(column) {
+                        return window.viewModel.schoolTable.columnWidth(column)
+                    }
+                    rowHeightProvider: function() { return 32 }
+                    ScrollBar.vertical: StyledScrollBar {}
+                    ScrollBar.horizontal: StyledScrollBar {}
+                    delegate: Rectangle {
+                        required property int row
+                        required property int column
+                        required property string display
+                        implicitHeight: 32
+                        implicitWidth: 100
+                        color: row === schoolTableView.selectedRow
+                            ? window.primarySubtleHoverColor
+                            : row === schoolTableView.hoveredRow
+                                ? window.primarySubtleColor
+                                : row % 2 === 0 ? window.surfaceColor : window.subtleSurfaceColor
+                        Label {
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            text: parent.display
+                            color: parent.column === 0 && parent.display === "Ver en mapa"
+                                ? window.primaryColor : window.textColor
+                            font.underline: parent.column === 0
+                                && parent.display === "Ver en mapa"
+                            elide: Text.ElideRight
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        MouseArea {
+                            id: rowArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onContainsMouseChanged: {
+                                if (containsMouse)
+                                    schoolTableView.hoveredRow = parent.row
+                                else if (schoolTableView.hoveredRow === parent.row)
+                                    schoolTableView.hoveredRow = -1
+                            }
+                            onClicked: {
+                                schoolTableView.selectedRow = parent.row
+                                root.openSchool(parent.row)
+                            }
+                        }
+                    }
+                }
+
+                Label {
+                    objectName: "schoolTableEmptyLabel"
+                    anchors.centerIn: parent
+                    visible: schoolTableView.rows === 0
+                    text: "Aún no hay colegios para mostrar."
+                    color: window.mutedTextColor
                 }
             }
 
