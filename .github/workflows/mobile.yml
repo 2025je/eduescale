@@ -55,21 +55,7 @@ jobs:
           api-level: 35
           arch: x86_64
           disable-animations: true
-          script: |
-            set -euo pipefail
-            for edition in completa lite; do
-              if [ "$edition" = completa ]; then
-                package=pe.eduescale.mobile.test
-              else
-                package=pe.eduescale.mobile.lite.test
-              fi
-              adb install -r "eduescale-mobile/dist/EduEscale-${edition}-debug.apk"
-              adb install -r "eduescale-mobile/dist/EduEscale-${edition}-debug-androidTest.apk"
-              adb shell am wait-for-broadcast-idle
-              output=$(adb shell am instrument -w "$package/pe.eduescale.mobile.HiltTestRunner")
-              echo "$output"
-              echo "$output" | grep -Eq '^OK \([1-9][0-9]* tests?\)'
-            done
+          script: sh eduescale-mobile/scripts/run_instrumented_tests.sh
       - name: Upload Android debug APKs
         uses: actions/upload-artifact@v4
         with:
