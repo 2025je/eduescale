@@ -5,5 +5,5 @@ repos:
         name: Desktop lint
         entry: uv run --directory eduescale-desktop --locked --group nox nox -r -s lint
         language: system
-        files: ^eduescale-desktop/(.*\.pyi?$|pyproject\.toml$|uv\.lock$)
+        files: ^eduescale-desktop/(.*\.(pyi?|m?js|cjs)$|pyproject\.toml$|uv\.lock$|package(-lock)?\.json$)
         pass_filenames: false

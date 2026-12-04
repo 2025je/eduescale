@@ -3,6 +3,7 @@ package pe.eduescale.mobile.data
 import android.annotation.SuppressLint
 import android.content.Context
 import android.database.sqlite.SQLiteException
+import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -25,6 +26,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import pe.eduescale.mobile.activity.ActivityBackupStore
+import pe.eduescale.mobile.activity.ActivityHistoryRecord
 import pe.eduescale.mobile.activity.ActivityStorageException
 import pe.eduescale.mobile.activity.ReminderStore
 import pe.eduescale.mobile.activity.SchoolActivityBackup
@@ -126,6 +128,22 @@ internal fun SchoolVisit.toEntity() =
 
 @Dao
 internal interface SchoolActivityDao {
+    @Query(
+        """
+        SELECT id, school_key AS schoolKey, NULL AS schoolName, text AS message,
+               created_at_millis AS createdAtMillis, updated_at_millis AS updatedAtMillis,
+               NULL AS status, 0 AS isReminder, COALESCE(updated_at_millis, created_at_millis) AS sortTimestamp
+        FROM school_comments
+        UNION ALL
+        SELECT id, school_key AS schoolKey, school_name AS schoolName, message,
+               scheduled_at_millis AS createdAtMillis, NULL AS updatedAtMillis,
+               status, 1 AS isReminder, scheduled_at_millis AS sortTimestamp
+        FROM school_reminders
+        ORDER BY sortTimestamp DESC, isReminder ASC, createdAtMillis DESC, id ASC
+        """,
+    )
+    fun historyPagingSource(): PagingSource<Int, ActivityHistoryRecord>
+
     @Query(
         """
         SELECT * FROM school_comments
@@ -372,6 +390,8 @@ class SchoolActivityRepository
                 Context.MODE_PRIVATE,
             )
         private val migrationMutex = Mutex()
+
+        override fun historyPagingSource(): PagingSource<Int, ActivityHistoryRecord> = dao.historyPagingSource()
 
         override suspend fun commentsFor(
             schoolKey: String,

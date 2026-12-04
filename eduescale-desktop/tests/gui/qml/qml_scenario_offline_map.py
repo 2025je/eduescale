@@ -132,6 +132,14 @@ def run():
     assert maximize_top_left.y() + maximize_button.height() <= map_surface.height()
     assert maximize_top_left.x() + maximize_button.width() <= map_surface.width()
     assert travel_button.property("visible")
+    control_panel = child("mapControlPanel")
+    assert control_panel.property("visible")
+    child("mapControlPanelToggle").click()
+    application.processEvents()
+    assert not control_panel.property("visible")
+    child("mapControlPanelToggle").click()
+    application.processEvents()
+    assert control_panel.property("visible")
     assert travel_button.mapToItem(map_surface, QPointF(0, 0)).y() >= 0
     assert district_map.property("height") >= 250
     window.resize(1280, 720)

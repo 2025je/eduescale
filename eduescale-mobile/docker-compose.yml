@@ -2,8 +2,21 @@ services:
   android:
     build:
       context: ..
-      dockerfile: eduescale-mobile/Dockerfile
-      target: android-build
+      dockerfile: eduescale-mobile/docker/Dockerfile
+      target: android-debug
+      args:
+        SOURCE_ROOT: eduescale-mobile
+    working_dir: /workspace
+    volumes:
+      - ./dist:/output
+    entrypoint: ["/bin/sh", "docker/export_android_artifacts.sh"]
+    command: ["debug"]
+
+  android-release:
+    build:
+      context: ..
+      dockerfile: eduescale-mobile/docker/Dockerfile
+      target: android-release
       args:
         SOURCE_ROOT: eduescale-mobile
       secrets:
@@ -14,34 +27,11 @@ services:
     working_dir: /workspace
     volumes:
       - ./dist:/output
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        set -eu
-        mkdir -p /output
-        cp app/build/outputs/apk/complete/debug/app-complete-debug.apk /output/EduEscale-completa-debug.apk
-        cp app/build/outputs/apk/androidTest/complete/debug/app-complete-debug-androidTest.apk /output/EduEscale-completa-debug-androidTest.apk
-        cp app/build/outputs/apk/lite/debug/app-lite-debug.apk /output/EduEscale-lite-debug.apk
-        cp app/build/outputs/apk/androidTest/lite/debug/app-lite-debug-androidTest.apk /output/EduEscale-lite-debug-androidTest.apk
-        for flavor in complete lite; do
-          if [ "$$flavor" = complete ]; then
-            label=completa
-          else
-            label=lite
-          fi
-          apk_dir="app/build/outputs/apk/$$flavor/release"
-          bundle="app/build/outputs/bundle/$${flavor}Release/app-$${flavor}-release.aab"
-          if [ -f "$$apk_dir/app-$${flavor}-release.apk" ]; then
-            cp "$$apk_dir/app-$${flavor}-release.apk" "/output/EduEscale-$${label}-release.apk"
-            cp "$$bundle" "/output/EduEscale-$${label}-release.aab"
-          else
-            cp "$$apk_dir/app-$${flavor}-release-unsigned.apk" "/output/EduEscale-$${label}-release-unsigned.apk"
-            cp "$$bundle" "/output/EduEscale-$${label}-release-unsigned.aab"
-          fi
-        done
+    entrypoint: ["/bin/sh", "docker/export_android_artifacts.sh"]
+    command: ["release"]
 
 secrets:
   release_keystore:
-    file: ../android-secrets/release.jks
+    file: ${ANDROID_SECRETS_DIR:-${HOME:-${USERPROFILE}}/.config/eduescale/android}/release.jks
   keystore_properties:
-    file: ../android-secrets/keystore.properties
+    file: ${ANDROID_SECRETS_DIR:-${HOME:-${USERPROFILE}}/.config/eduescale/android}/keystore.properties

@@ -16,6 +16,7 @@ internal class TouchRoutingFrameLayout(
     var mapTouchEnabled = false
     var mapTopOverlayBottomPx = 0f
     val mapDownloadControlBounds = RectF()
+    val navigationRailBounds = RectF()
     private var forwardingMapTouch = false
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -70,6 +71,7 @@ internal class TouchRoutingFrameLayout(
             }
         return mapTouchEnabled &&
             startsInMap &&
+            !navigationRailBounds.contains(event.x, event.y) &&
             !startsOnLocationButton &&
             !startsOnDownloadControl
     }

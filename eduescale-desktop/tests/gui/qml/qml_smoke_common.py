@@ -492,6 +492,24 @@ def assert_logs_accessible(button):
     assert not logs_dialog.property("visible")
 
 
+def assert_about_accessible():
+    button = child("aboutButton")
+    assert button.property("visible")
+    button.click()
+    application.processEvents()
+    dialog = child("aboutDialog")
+    assert dialog.property("visible")
+    assert "0.1.0" in child("aboutVersionLabel").property("text")
+    assert "MIT" in child("aboutLicenseLabel").property("text")
+    assert child("aboutComponentList").property("count") > 50
+    child("aboutLicenseButton").click()
+    application.processEvents()
+    assert "Permission is hereby granted" in child("aboutLicenseText").property("text")
+    child("closeAboutButton").click()
+    application.processEvents()
+    assert not dialog.property("visible")
+
+
 def assert_persistent_header(page):
     for item in (brand_logo, logs_button, history_button, theme_selector):
         assert item.property("visible"), item.objectName()

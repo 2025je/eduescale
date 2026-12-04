@@ -103,7 +103,7 @@ def test_download_verifies_checksum_and_preserves_existing_graph(tmp_path, mocke
         def raise_for_status(self):
             pass
 
-        def iter_content(self, chunk_size):
+        def iter_content(self, *_args, **_kwargs):
             yield self.content
 
     body = b"new graph"

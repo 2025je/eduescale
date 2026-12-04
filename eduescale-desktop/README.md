@@ -98,8 +98,19 @@ mantiene privada la instancia del mapa. Los scripts se cargan en orden desde
 el HTML: los controladores de navegación, colegios y alcance mantienen su
 estado por instancia y reciben explícitamente sus dependencias. El puente
 público conserva las operaciones que utiliza QML.
+El mapa incluye un buscador de departamentos, provincias y distritos (sin
+distinguir tildes ni mayúsculas) que acerca la vista y resalta el límite elegido
+sin modificar la selección.
+Los controles del mapa (estilo, mapa offline, colegios y tiempo de viaje) están
+agrupados por secciones en un panel que se muestra u oculta con el botón «Controles».
 Los archivos de MapLibre GL JS, CSS y su licencia se encuentran en
 `eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/`.
+El botón «Acerca de» muestra la licencia de EduEscale (MIT, ver `LICENSE` en la raíz
+del repositorio) y las librerías, fuentes y datos de terceros con su versión y
+licencia. Esa lista está en `eduescale/gui/assets/legal/third_party.json` y se
+genera con `uv run python scripts/maintenance/generate_third_party.py` tras cambiar
+dependencias; una prueba falla si el archivo queda desactualizado. La copia de
+`LICENSE` en `eduescale/gui/assets/legal/LICENSE.txt` debe ser idéntica a la de la raíz.
 La interfaz, el mapa, sus datos, las
 imágenes y la fuente se compilan en `eduescale/gui/resources.rcc` a partir del manifiesto
 `eduescale/gui/resources.qrc`. Para regenerarlo desde `eduescale-desktop`,
@@ -399,8 +410,12 @@ legales o catastrales.
 El mapa se genera desde el GeoPackage distrital oficial extraído de
 <https://ide.inei.gob.pe/files/Distrito.rar>:
 
+Los scripts de Desktop están agrupados por propósito: `scripts/geo/` para
+datos geográficos, `scripts/fixtures/` para el contrato compartido y
+`scripts/maintenance/` para dependencias y recursos externos.
+
 ```powershell
-uv run python scripts/build_district_map.py .\DISTRITO.gpkg
+uv run python scripts/geo/build_district_map.py .\DISTRITO.gpkg
 ```
 
 El generador también crea `eduescale/gui/assets/districts_map_hierarchy.json`
@@ -409,7 +424,7 @@ por etapas del mapa. Después, genera las teselas vectoriales de límites y el
 índice liviano que carga el mapa (no requiere servidor ni conexión):
 
 ```powershell
-uv run --with shapely --with mapbox-vector-tile --with pmtiles python scripts/build_boundary_tiles.py
+uv run --with shapely --with mapbox-vector-tile --with pmtiles python scripts/geo/build_boundary_tiles.py
 ```
 
 Esto crea `eduescale/gui/assets/limites.pmtiles` (departamentos, provincias y
@@ -502,8 +517,8 @@ según los recursos del equipo; las pruebas QML usan Qt WebEngine.
 El CI de Desktop ejecuta las pruebas con dos procesos y un límite de 150 segundos
 por prueba, antes de ejecutar el lint y la compilación.
 
-Las pruebas unitarias de JavaScript requieren Node.js 24 y usan `node:test`,
-sin paquetes npm adicionales. Desde `eduescale-desktop` ejecútalas con:
+Las pruebas unitarias de JavaScript requieren Node.js 24 o superior y usan
+[Vitest](https://vitest.dev/) con cobertura V8. Desde `eduescale-desktop` ejecútalas con:
 
 ```powershell
 uv run --group nox nox -s js_tests
@@ -514,6 +529,14 @@ Qt WebEngine. Nox y CI muestran la cobertura de los scripts JavaScript cargados
 por las pruebas unitarias; no incluye la ejecución de Qt WebEngine ni archivos
 que no se carguen en ellas. La cobertura de `pytest-cov` solo corresponde a
 Python.
+
+Los benchmarks (`pytest-benchmark`) miden el procesamiento de lotes de colegios
+y la tabla de resultados con 20 000 colegios. Se desactivan en las pruebas
+normales; para ejecutarlos:
+
+```powershell
+uv run --group nox nox -s benchmarks
+```
 
 ## Ejecutable para Windows
 
@@ -542,7 +565,7 @@ También se puede ejecutar manualmente desde GitHub Actions; ese flujo permite
 descargar la carpeta portable de la interfaz (con el worker dentro) y el
 instalador como artefacto durante siete días.
 
-Para comprobar lint, formato y tipos con Ruff y mypy:
+Para comprobar lint, formato, tipos y código muerto con Ruff, mypy y vulture:
 
 ```powershell
 uv run --group nox nox -s lint

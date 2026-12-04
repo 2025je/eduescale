@@ -1,6 +1,6 @@
-const { test } = require("node:test");
-const assert = require("node:assert/strict");
-const { createMapContext } = require("./map-helpers.cjs");
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { createMapContext } from "./map-helpers.mjs";
 
 test("style URLs pass through and raster styles retain tiles and attribution", () => {
     const context = createMapContext("map-styles.js");

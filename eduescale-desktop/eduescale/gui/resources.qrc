@@ -60,5 +60,9 @@
     <file alias="fonts/LICENSE-Material-Symbols.txt">fonts/LICENSE-Material-Symbols.txt</file>
     <file alias="fonts/MaterialSymbolsOutlined.ttf">fonts/MaterialSymbolsOutlined.ttf</file>
     <file alias="fonts/Roboto-Variable.ttf">fonts/Roboto-Variable.ttf</file>
+    <file alias="assets/legal/LICENSE.txt">assets/legal/LICENSE.txt</file>
+    <file alias="assets/legal/third_party.json">assets/legal/third_party.json</file>
+    <file alias="qml/EduEscale/Gui/Dialogs/AboutDialog.qml">qml/dialogs/AboutDialog.qml</file>
+    <file alias="qml/EduEscale/Gui/Dialogs/ErrorDialog.qml">qml/dialogs/ErrorDialog.qml</file>
   </qresource>
 </RCC>

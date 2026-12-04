@@ -3,20 +3,31 @@ package pe.eduescale.mobile.activity
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.cachedIn
+import androidx.paging.filter
+import androidx.paging.map
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pe.eduescale.mobile.data.SchoolFile
 import pe.eduescale.mobile.data.SchoolRecord
 import pe.eduescale.mobile.data.activityKey
-import pe.eduescale.mobile.ui.history.ActivityHistoryEntry
 import pe.eduescale.mobile.ui.history.ActivityHistoryFilter
-import pe.eduescale.mobile.ui.history.buildActivityHistory
+import pe.eduescale.mobile.ui.history.matchesHistory
+import pe.eduescale.mobile.ui.history.toHistoryEntry
 import java.io.IOException
 import javax.inject.Inject
 
@@ -25,16 +36,14 @@ data class SchoolActivityUiState(
     val schoolComments: List<SchoolComment> = emptyList(),
     val schoolReminders: List<SchoolReminder> = emptyList(),
     val commentSearchQuery: String = "",
-    val activityHistoryComments: List<SchoolComment> = emptyList(),
-    val activityHistoryReminders: List<SchoolReminder> = emptyList(),
     val historyQuery: String = "",
     val historyFilter: ActivityHistoryFilter = ActivityHistoryFilter.ALL,
-    val historyEntries: List<ActivityHistoryEntry> = emptyList(),
     val isLoadingActivityHistory: Boolean = false,
     val activityHistoryError: String? = null,
 )
 
 @HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
 class SchoolActivityViewModel
     @Inject
     constructor(
@@ -53,40 +62,43 @@ class SchoolActivityViewModel
         val messages = messageChannel.receiveAsFlow()
         private var schoolActivityLoadJob: Job? = null
         private var activityHistoryLoadJob: Job? = null
-        private var historySchoolNames: Map<String, String> = emptyMap()
+        private val historySchoolNames = MutableStateFlow<Map<String, String>>(emptyMap())
+        private val historyRevision = MutableStateFlow(0)
+        val history =
+            combine(
+                historySchoolNames,
+                state.map { it.historyQuery to it.historyFilter }.distinctUntilChanged(),
+                historyRevision.filter { it > 0 },
+            ) { names, selection, _ -> names to selection }
+                .flatMapLatest { (names, selection) ->
+                    val now = System.currentTimeMillis()
+                    Pager(PagingConfig(pageSize = 40, enablePlaceholders = false)) {
+                        repository.historyPagingSource()
+                    }.flow.map { paging ->
+                        paging
+                            .map { it.toHistoryEntry(names, now) }
+                            .filter { it.matchesHistory(selection.first, selection.second) }
+                    }
+                }.cachedIn(viewModelScope)
 
         fun setHistorySchools(file: SchoolFile?) {
-            historySchoolNames =
+            historySchoolNames.value =
                 file
                     ?.schools
                     ?.associate { school ->
                         school.activityKey() to (school.nombre?.takeIf(String::isNotBlank) ?: "Colegio sin nombre")
                     }.orEmpty()
-            mutableState.update { it.withHistoryEntries() }
         }
 
         fun setHistoryQuery(query: String) {
             savedState[HISTORY_QUERY] = query
-            mutableState.update { it.copy(historyQuery = query).withHistoryEntries() }
+            mutableState.update { it.copy(historyQuery = query) }
         }
 
         fun setHistoryFilter(filter: ActivityHistoryFilter) {
             savedState[HISTORY_FILTER] = filter
-            mutableState.update { it.copy(historyFilter = filter).withHistoryEntries() }
+            mutableState.update { it.copy(historyFilter = filter) }
         }
-
-        private fun SchoolActivityUiState.withHistoryEntries() =
-            copy(
-                historyEntries =
-                    buildActivityHistory(
-                        activityHistoryComments,
-                        activityHistoryReminders,
-                        historySchoolNames,
-                        historyQuery,
-                        historyFilter,
-                        System.currentTimeMillis(),
-                    ),
-            )
 
         fun selectSchool(school: SchoolRecord?) {
             schoolActivityLoadJob?.cancel()
@@ -182,16 +194,13 @@ class SchoolActivityViewModel
                     mutableState.update { it.copy(isLoadingActivityHistory = true, activityHistoryError = null) }
                     try {
                         repository.expirePastReminders()
-                        val comments = repository.allComments()
-                        val reminders = repository.allReminders()
+                        historyRevision.update { it + 1 }
                         mutableState.update {
                             it
                                 .copy(
-                                    activityHistoryComments = comments,
-                                    activityHistoryReminders = reminders,
                                     isLoadingActivityHistory = false,
                                     activityHistoryError = null,
-                                ).withHistoryEntries()
+                                )
                         }
                     } catch (error: IOException) {
                         historyError(error.message ?: "No se pudo cargar el historial.")

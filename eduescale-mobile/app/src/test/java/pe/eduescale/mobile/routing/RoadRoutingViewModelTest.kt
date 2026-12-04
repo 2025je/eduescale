@@ -4,6 +4,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -30,7 +33,7 @@ class RoadRoutingViewModelTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             try {
                 val routing = FakeRouting { listOf(2000.0, 1000.0, null) }
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 val schools = listOf(school(1), school(2), school(3), school(4).copy(latitud = null))
                 model.updateInputs(schools, origin)
                 advanceUntilIdle()
@@ -59,7 +62,7 @@ class RoadRoutingViewModelTest {
                 val nearby = school(1)
                 val farther = school(2).copy(longitud = -76.0)
                 val unlocated = school(3).copy(latitud = null)
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 model.updateInputs(listOf(farther, unlocated, nearby), origin)
                 advanceUntilIdle()
 
@@ -86,7 +89,7 @@ class RoadRoutingViewModelTest {
                         error("Road matrix must not be used by EduEscale Lite")
                     }
                 val school = school(1).copy(longitud = -76.0)
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 model.updateInputs(listOf(school), origin)
                 advanceUntilIdle()
 
@@ -114,7 +117,7 @@ class RoadRoutingViewModelTest {
                     FakeRouting { targets ->
                         if (targets.size == 1) withContext(NonCancellable) { first.await() } else listOf(2.0, 1.0)
                     }
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 model.updateInputs(listOf(school(1)), origin)
                 runCurrent()
                 model.updateInputs(listOf(school(2), school(3)), origin)
@@ -139,7 +142,7 @@ class RoadRoutingViewModelTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             try {
                 val routing = FakeRouting { emptyList() }
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 model.updateInputs(listOf(school(1)), origin)
                 advanceUntilIdle()
                 assertEquals("El resultado de rutas está incompleto.", model.state.value.error)
@@ -171,7 +174,7 @@ class RoadRoutingViewModelTest {
                         },
                         result = { emptyList() },
                     )
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 val firstSchool = school(1)
                 val secondSchool = school(2).copy(longitud = -76.0)
                 model.updateSelectedRoute(firstSchool, origin)
@@ -204,7 +207,7 @@ class RoadRoutingViewModelTest {
                         routeResult = { _, _ -> throw IOException("No se pudo leer la red vial.") },
                         result = { emptyList() },
                     )
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 model.updateSelectedRoute(school(1), origin)
                 advanceUntilIdle()
                 assertEquals("No se pudo leer la red vial.", model.state.value.routeError)
@@ -220,7 +223,7 @@ class RoadRoutingViewModelTest {
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             try {
-                val model = RoadRoutingViewModel(FakeRouting { emptyList() })
+                val model = createModel(FakeRouting { emptyList() })
                 val first = school(1)
                 val second = school(2).copy(longitud = -76.0)
                 val updatedOrigin = SchoolCoordinates(-12.1, -77.1)
@@ -250,7 +253,7 @@ class RoadRoutingViewModelTest {
             try {
                 val updatedOrigin = SchoolCoordinates(-12.1, -77.1)
                 val model =
-                    RoadRoutingViewModel(
+                    createModel(
                         FakeRouting(
                             routeResult = { start, destination ->
                                 if (start == origin) throw IOException("Sin ruta")
@@ -284,7 +287,7 @@ class RoadRoutingViewModelTest {
                         areaResult = { _, _ -> error("Straight-line area must not use road routing") },
                         result = { emptyList() },
                     )
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 model.calculateReachabilityArea(origin, 30, ReachabilityMode.STRAIGHT_LINE)
 
                 val area = model.state.value.reachabilityArea
@@ -318,7 +321,7 @@ class RoadRoutingViewModelTest {
                         },
                         result = { emptyList() },
                     )
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 model.calculateReachabilityArea(origin, 45, ReachabilityMode.ROAD)
                 advanceUntilIdle()
 
@@ -347,7 +350,7 @@ class RoadRoutingViewModelTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             try {
                 val model =
-                    RoadRoutingViewModel(
+                    createModel(
                         FakeRouting(initiallyAvailable = false) { emptyList() },
                     )
                 model.calculateReachabilityArea(null, 30, ReachabilityMode.STRAIGHT_LINE)
@@ -368,7 +371,7 @@ class RoadRoutingViewModelTest {
             try {
                 val pending = CompletableDeferred<List<Double?>>()
                 val routing = FakeRouting { withContext(NonCancellable) { pending.await() } }
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
                 model.updateSelectedRoute(school(1), origin)
                 advanceUntilIdle()
                 assertEquals(
@@ -398,7 +401,8 @@ class RoadRoutingViewModelTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))
             try {
                 val routing = FakeRouting(deleteResult = { throw IOException("No se pudo borrar") }) { emptyList() }
-                val model = RoadRoutingViewModel(routing)
+                val model = createModel(routing)
+                runCurrent()
                 model.delete()
                 advanceUntilIdle()
 
@@ -410,6 +414,93 @@ class RoadRoutingViewModelTest {
                 Dispatchers.resetMain()
             }
         }
+
+    @Test
+    fun restoresActiveDownloadAndPreventsDuplicatesAndDeletion() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val routing = FakeRouting { emptyList() }
+                val manager = FakeDownloadManager(routing)
+                manager.status.value = RoadDownloadStatus(running = true, downloadedBytes = 25, totalBytes = 100)
+                val model = RoadRoutingViewModel(routing, manager)
+                runCurrent()
+                assertTrue(model.state.value.downloading)
+                assertEquals(25L, model.state.value.downloadedBytes)
+                model.download()
+                model.delete()
+                advanceUntilIdle()
+                assertEquals(0, manager.enqueueCount)
+                assertTrue(model.state.value.available)
+                manager.status.value = RoadDownloadStatus(error = "Descarga fallida")
+                runCurrent()
+                assertFalse(model.state.value.downloading)
+                assertEquals("Descarga fallida", model.state.value.error)
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun statusQueryFailureAfterEnqueueKeepsDeletionBlocked() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val routing = FakeRouting { emptyList() }
+                var subscriptions = 0
+                val manager =
+                    object : RoadDownloadManager {
+                        override val status =
+                            flow {
+                                subscriptions++
+                                if (subscriptions == 1) {
+                                    emit(RoadDownloadStatus())
+                                    awaitCancellation()
+                                } else {
+                                    error("Status unavailable")
+                                }
+                            }
+
+                        override suspend fun enqueue() = Unit
+                    }
+                val model = RoadRoutingViewModel(routing, manager)
+                runCurrent()
+                model.download()
+                runCurrent()
+                assertTrue(model.state.value.downloading)
+                assertEquals(
+                    "No se pudo consultar la descarga de carreteras; vuelve a abrir la aplicación.",
+                    model.state.value.error,
+                )
+                model.delete()
+                runCurrent()
+                assertTrue(model.state.value.available)
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    private fun createModel(routing: RoadRoutingPort) = RoadRoutingViewModel(routing, FakeDownloadManager(routing))
+
+    private class FakeDownloadManager(
+        private val routing: RoadRoutingPort,
+    ) : RoadDownloadManager {
+        override val status = MutableStateFlow(RoadDownloadStatus())
+        var enqueueCount = 0
+
+        override suspend fun enqueue() {
+            enqueueCount++
+            status.value = RoadDownloadStatus(running = true)
+            try {
+                routing.download { downloaded, total ->
+                    status.value = RoadDownloadStatus(running = true, downloadedBytes = downloaded, totalBytes = total)
+                }
+                status.value = RoadDownloadStatus(completed = true)
+            } catch (error: IOException) {
+                status.value = RoadDownloadStatus(error = error.message)
+            }
+        }
+    }
 
     private class FakeRouting(
         private val routeResult: suspend (SchoolCoordinates, SchoolCoordinates) -> RoadRoute =

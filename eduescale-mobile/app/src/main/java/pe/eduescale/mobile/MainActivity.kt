@@ -1,13 +1,10 @@
 package pe.eduescale.mobile
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.text.InputType
 import android.view.MotionEvent
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -47,18 +44,22 @@ import pe.eduescale.mobile.ui.AppEventCoordinator
 import pe.eduescale.mobile.ui.EduEscaleApp
 import pe.eduescale.mobile.ui.EduEscaleViewModel
 import pe.eduescale.mobile.ui.LocalBottomSystemInsetPx
+import pe.eduescale.mobile.ui.LocalNavigationRailBoundsChanged
 import pe.eduescale.mobile.ui.files.SchoolFileImportViewModel
+import pe.eduescale.mobile.ui.files.SchoolFilePasswordDialog
 import pe.eduescale.mobile.ui.files.StorageSpaceViewModel
 import pe.eduescale.mobile.ui.map.OfflineMapsViewModel
 import pe.eduescale.mobile.ui.map.SchoolMapCoordinator
 import pe.eduescale.mobile.ui.map.TouchRoutingFrameLayout
 import pe.eduescale.mobile.ui.schools.SavedSearchViewModel
+import pe.eduescale.mobile.ui.schools.SchoolListPagingViewModel
 import pe.eduescale.mobile.ui.theme.ThemeViewModel
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: EduEscaleViewModel by viewModels()
     private val activityViewModel: SchoolActivityViewModel by viewModels()
+    private val schoolListPagingViewModel: SchoolListPagingViewModel by viewModels()
     private val reminderViewModel: ReminderViewModel by viewModels()
     private val roadRoutingViewModel: RoadRoutingViewModel by viewModels()
     private val activityBackupViewModel: ActivityBackupViewModel by viewModels()
@@ -73,7 +74,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var mapController: SchoolMapController
     private lateinit var mapCoordinator: SchoolMapCoordinator
     private lateinit var appEventCoordinator: AppEventCoordinator
-    private var passwordDialog: AlertDialog? = null
+    private val passwordDialog by lazy { SchoolFilePasswordDialog(this, schoolFileImportViewModel) }
     private val bottomSystemInsetPx = mutableIntStateOf(0)
 
     private val mapCameraStore by lazy { MapCameraStore(this) }
@@ -192,10 +193,14 @@ class MainActivity : ComponentActivity() {
                 setContent {
                     CompositionLocalProvider(
                         LocalBottomSystemInsetPx provides bottomSystemInsetPx.intValue,
+                        LocalNavigationRailBoundsChanged provides { left, top, right, bottom ->
+                            root.navigationRailBounds.set(left, top, right, bottom)
+                        },
                     ) {
                         EduEscaleApp(
                             viewModel = viewModel,
                             activityViewModel = activityViewModel,
+                            schoolListPagingViewModel = schoolListPagingViewModel,
                             savedSearchViewModel = savedSearchViewModel,
                             offlineMapsViewModel = offlineMapsViewModel,
                             schoolFileImportViewModel = schoolFileImportViewModel,
@@ -348,7 +353,7 @@ class MainActivity : ComponentActivity() {
                 schoolFileImportViewModel.state
                     .map { it.passwordRequiredUri }
                     .distinctUntilChanged()
-                    .collect { uri -> if (uri != null) requestEduEscalePassword(uri) }
+                    .collect { uri -> if (uri != null) passwordDialog.show(uri) }
             }
         }
         schoolFileImportViewModel.restore()
@@ -377,36 +382,6 @@ class MainActivity : ComponentActivity() {
 
     private fun showSchoolDetails(school: SchoolRecord) {
         mapCoordinator.selectSchool(school)
-    }
-
-    private fun requestEduEscalePassword(uri: String) {
-        if (passwordDialog?.isShowing == true) return
-        val passwordInput =
-            EditText(this).apply {
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                setSingleLine(true)
-                hint = "Contraseña"
-            }
-        val dialog =
-            AlertDialog
-                .Builder(this)
-                .setTitle("Archivo protegido")
-                .setMessage("Escribe la contraseña para importar este archivo.")
-                .setView(passwordInput)
-                .setNegativeButton("Cancelar") { _, _ -> schoolFileImportViewModel.clearPasswordRequest() }
-                .setPositiveButton("Importar") { _, _ ->
-                    schoolFileImportViewModel.clearPasswordRequest()
-                    val password = passwordInput.text.toString()
-                    if (password.isEmpty()) {
-                        Toast.makeText(this, "Ingresa la contraseña.", Toast.LENGTH_LONG).show()
-                    } else {
-                        schoolFileImportViewModel.importFile(uri, password)
-                    }
-                }.setOnCancelListener { schoolFileImportViewModel.clearPasswordRequest() }
-                .create()
-        passwordDialog = dialog
-        dialog.setOnDismissListener { passwordDialog = null }
-        dialog.show()
     }
 
     private fun showReminderMessage(message: String) {

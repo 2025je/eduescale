@@ -6,7 +6,6 @@ CONTENT_TYPES = {
     ".json": "application/json",
     ".png": "image/png",
 }
-PMTILES_NAME = "peru.pmtiles"
 
 
 def read_resource(

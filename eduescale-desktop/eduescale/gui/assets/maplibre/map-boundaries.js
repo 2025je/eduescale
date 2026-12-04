@@ -7,7 +7,9 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
     let appliedSelectedCodes = new Set();
     let currentRequestId = 0;
     let currentSelectionCodes = [];
-
+    let placeEntries = null;
+    let placeHighlight = null;
+    const emptyCollection = {type: "FeatureCollection", features: []};
     function visibleCodesFilter(features) {
         return ["in", ["get", "mapId"], ["literal", features.map(featureCode)]];
     }
@@ -79,7 +81,7 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         return Promise.reject(new Error("Nivel geográfico desconocido."));
     }
 
-    function fitFeatures(features) {
+    function boundsOf(features) {
         const bounds = new maplibregl.LngLatBounds();
         function extendCoordinates(coordinates) {
             if (typeof coordinates[0] === "number") {
@@ -91,6 +93,11 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         }
         for (const feature of features)
             extendCoordinates(feature.geometry.coordinates);
+        return bounds;
+    }
+
+    function fitFeatures(features) {
+        const bounds = boundsOf(features);
         if (bounds.isEmpty())
             throw new Error("No hay geometrías para mostrar en este nivel.");
         getMap().resize();
@@ -99,6 +106,97 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         if (currentLevel === "department")
             camera.zoom = Math.min(camera.zoom, 4);
         getMap().easeTo({...camera, duration: 250});
+    }
+
+    function searchText(value) {
+        return String(value || "").normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+    }
+
+    function placeIndex() {
+        if (placeEntries)
+            return placeEntries;
+        placeEntries = [
+            ...hierarchy.departments.features.map(feature => ({
+                level: "department",
+                code: String(feature.properties.code),
+                label: feature.properties.name,
+                subtitle: "Departamento",
+            })),
+            ...hierarchy.provinces.features.map(feature => ({
+                level: "province",
+                code: String(feature.properties.code),
+                label: feature.properties.name,
+                subtitle: "Provincia · " + feature.properties.department,
+            })),
+            ...hierarchy.districts.features.map(feature => ({
+                level: "district",
+                code: String(feature.properties.ubigeo),
+                label: feature.properties.district,
+                subtitle: "Distrito · " + feature.properties.province
+                    + ", " + feature.properties.department,
+            })),
+        ].map(entry => ({...entry, key: searchText(entry.label)}));
+        return placeEntries;
+    }
+
+    function searchPlaces(query, limit = 8) {
+        const needle = searchText(query);
+        if (!hierarchy || !needle)
+            return [];
+        const levelOrder = {department: 0, province: 1, district: 2};
+        return placeIndex()
+            .filter(entry => entry.key.includes(needle))
+            .map(entry => ({entry, rank: entry.key.startsWith(needle) ? 0 : 1}))
+            .sort((left, right) =>
+                left.rank - right.rank
+                || levelOrder[left.entry.level] - levelOrder[right.entry.level]
+                || left.entry.label.localeCompare(right.entry.label, "es"))
+            .slice(0, limit)
+            .map(({entry}) => ({
+                level: entry.level,
+                code: entry.code,
+                label: entry.label,
+                subtitle: entry.subtitle,
+            }));
+    }
+
+    function placeFeature(level, code) {
+        const collection = {
+            department: hierarchy.departments.features,
+            province: hierarchy.provinces.features,
+            district: hierarchy.districts.features,
+        }[level];
+        const codeField = level === "district" ? "ubigeo" : "code";
+        return (collection || []).find(
+            feature => String(feature.properties[codeField]) === String(code)
+        ) || null;
+    }
+
+    function setPlaceHighlight(feature) {
+        placeHighlight = feature;
+        const source = getMap() && getMap().getSource("place-highlight");
+        if (source)
+            source.setData(feature || emptyCollection);
+    }
+
+    function focusPlace(level, code) {
+        const feature = hierarchy && placeFeature(String(level), code);
+        if (!getMap() || !feature)
+            return false;
+        const bounds = boundsOf([feature]);
+        if (bounds.isEmpty())
+            return false;
+        setPlaceHighlight(feature);
+        getMap().resize();
+        const camera = getMap().cameraForBounds(bounds, {padding: 48});
+        camera.zoom = Math.min(camera.zoom, 12);
+        getMap().easeTo({...camera, duration: 400});
+        return true;
+    }
+
+    function clearPlaceHighlight() {
+        setPlaceHighlight(null);
     }
 
     function polygons(geometry) {
@@ -338,8 +436,10 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
     }
 
     return Object.freeze({
-        setHierarchy(value) { hierarchy = value; },
+        setHierarchy(value) { hierarchy = value; placeEntries = null; },
         get level() { return currentLevel; },
+        get placeHighlight() { return placeHighlight || emptyCollection; },
+        searchPlaces, focusPlace, clearPlaceHighlight,
         get features() { return currentFeatures.slice(); },
         get provinces() { return hierarchy && hierarchy.provinces; },
         departmentFeatures() { return normalizeFeatures(hierarchy.departments.features, "department"); },

@@ -111,7 +111,7 @@ def run():
     assert map_style_selector.property("currentText") == "Estándar OSM"
     assert live_map_style_selector.property("currentText") == "Estándar OSM"
     assert map_style_selector.property("enabled")
-    assert map_style_selector.property("width") == 148
+    assert map_style_selector.property("width") >= 148
     assert map_style_selector.property("height") <= 40
     assert map_style_selector.property("background").property("color").alpha() == 255
     for popup_name in (

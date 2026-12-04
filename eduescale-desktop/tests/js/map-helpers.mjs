@@ -1,10 +1,13 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const vm = require("node:vm");
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
 
-const assets = path.join(__dirname, "../../eduescale/gui/assets/maplibre");
+const assets = path.join(
+    path.dirname(fileURLToPath(import.meta.url)), "../../eduescale/gui/assets/maplibre"
+);
 
-function createMapContext(...scripts) {
+export function createMapContext(...scripts) {
     const context = vm.createContext({
         addEventListener() {},
         clearTimeout,
@@ -60,7 +63,7 @@ function createMapContext(...scripts) {
     return context;
 }
 
-function loadScripts(context, ...scripts) {
+export function loadScripts(context, ...scripts) {
     for (const script of scripts) {
         vm.runInContext(
             fs.readFileSync(path.join(assets, script), "utf8"),
@@ -70,7 +73,7 @@ function loadScripts(context, ...scripts) {
     }
 }
 
-function bind(context, values) {
+export function bind(context, values) {
     context.fixture = values;
     for (const [name, value] of Object.entries(values)) {
         if (name === "map" || name === "bridge" || name === "hierarchy") {
@@ -82,5 +85,3 @@ function bind(context, values) {
         }
     }
 }
-
-module.exports = { bind, createMapContext, loadScripts };

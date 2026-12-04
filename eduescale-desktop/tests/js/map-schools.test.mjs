@@ -1,7 +1,7 @@
-const { test } = require("node:test");
-const assert = require("node:assert/strict");
-const vm = require("node:vm");
-const { bind, createMapContext } = require("./map-helpers.cjs");
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import { test } from "vitest";
+import { bind, createMapContext } from "./map-helpers.mjs";
 
 function setup() {
     const context = createMapContext("map-schools.js");

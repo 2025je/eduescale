@@ -100,7 +100,6 @@ class SchoolsSpider(scrapy.Spider):
         self.pages_retried = 0
         self.resumed_pages = 0
         self.started_monotonic = time.monotonic()
-        self._map_records: list[dict[str, object]] = []
         self._checkpoint = (
             DownloadCheckpoint(Path(checkpoint_dir), checkpoint_fingerprint)
             if checkpoint_dir and checkpoint_fingerprint

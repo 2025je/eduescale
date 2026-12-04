@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +30,7 @@ import pe.eduescale.mobile.ui.theme.ThemeMode
 internal fun SettingsScreen(
     themeMode: ThemeMode,
     onThemeModeChanged: (ThemeMode) -> Unit,
+    onAbout: () -> Unit,
 ) {
     Column(
         modifier =
@@ -34,6 +38,7 @@ internal fun SettingsScreen(
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
                 .windowInsetsPadding(WindowInsets.statusBars)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -66,6 +71,12 @@ internal fun SettingsScreen(
                         )
                         Text(option.label, modifier = Modifier.padding(start = 8.dp))
                     }
+                }
+                OutlinedButton(
+                    onClick = onAbout,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Acerca de EduEscale")
                 }
             }
         }

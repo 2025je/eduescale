@@ -1,11 +1,32 @@
-const { test } = require("node:test");
-const assert = require("node:assert/strict");
-const { EventEmitter } = require("node:events");
-const { bind, createMapContext } = require("./map-helpers.cjs");
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { test } from "vitest";
+import { bind, createMapContext } from "./map-helpers.mjs";
 
 const square = (min, max) => [
     [min, min], [max, min], [max, max], [min, max], [min, min],
 ];
+
+test("place search ignores accents and case and ranks prefixes first", () => {
+    const context = createMapContext("map-boundaries.js");
+    const controller = context.createBoundaryController(
+        () => null, () => null, () => ({}), error => { throw error; },
+    );
+    const geometry = { type: "Polygon", coordinates: [square(0, 1)] };
+    controller.setHierarchy({
+        departments: { features: [{ properties: { code: "15", name: "LIMA" }, geometry }] },
+        provinces: { features: [{ properties: { code: "1501", name: "LIMA", department: "LIMA" }, geometry }] },
+        districts: { features: [
+            { properties: { ubigeo: "150101", district: "SAN MARTÍN DE PORRES", province: "LIMA", department: "LIMA" }, geometry },
+            { properties: { ubigeo: "150102", district: "LIMATAMBO", province: "LIMA", department: "LIMA" }, geometry },
+        ] },
+    });
+    const results = controller.searchPlaces("lima");
+    assert.deepEqual(results.map(item => item.level).join(), "department,province,district");
+    assert.equal(controller.searchPlaces("martin de").at(0).code, "150101");
+    assert.equal(controller.searchPlaces("  ").length, 0);
+    assert.equal(controller.focusPlace("district", "999999"), false);
+});
 
 test("polygon containment excludes holes and handles multipolygons", () => {
     const context = createMapContext("map-boundaries.js");

@@ -366,6 +366,7 @@ ApplicationWindow {
             viewModel: window.viewModel
             onLogsRequested: logViewerDialog.open()
             onHistoryRequested: exportHistoryDialog.open()
+            onAboutRequested: aboutDialog.open()
         }
 
         Frame {
@@ -971,42 +972,14 @@ ApplicationWindow {
         viewModel: window.viewModel
     }
 
-    StyledDialog {
+    AboutDialog {
+        id: aboutDialog
+        viewModel: window.viewModel
+    }
+
+    ErrorDialog {
         id: errorDialog
-        property string details: ""
-        title: "Error"
-        modal: true
-        anchors.centerIn: parent
-        width: Math.min(window.width - 40, 760)
-        height: Math.min(window.height - 40, 560)
-        standardButtons: Dialog.NoButton
-        contentItem: ColumnLayout {
-            spacing: 12
-
-            ScrollView {
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-
-                StyledTextArea {
-                    id: errorDetails
-                    text: errorDialog.details
-                    readOnly: true
-                    selectByMouse: true
-                    wrapMode: TextEdit.Wrap
-                }
-            }
-
-            StyledButton {
-                Layout.alignment: Qt.AlignRight
-                text: "Cerrar"
-                variant: "secondary"
-                implicitHeight: window.compactButtonHeight
-                font.pixelSize: window.bodyFontSize
-                padding: 6
-                onClicked: errorDialog.close()
-            }
-        }
+        hostWindow: window
     }
 
     Connections {

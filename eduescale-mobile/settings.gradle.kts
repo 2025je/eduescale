@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "EduEscale"
 include(":app")
+include(":macrobenchmark")

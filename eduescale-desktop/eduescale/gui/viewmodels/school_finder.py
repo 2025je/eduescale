@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from PySide6.QtCore import (
     Property,
@@ -17,6 +18,7 @@ from eduescale.application.export_policy import (
     eduescale_application_version,
 )
 from eduescale.application.models import OfflineDatabaseLocationSummary
+from eduescale.gui.adapters.about import load_about_info
 from eduescale.gui.adapters.basemap import BasemapManager
 from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
@@ -220,6 +222,10 @@ class SchoolFinderViewModel(QObject):
     @Property(str, constant=True)
     def eduEscaleApplicationVersion(self) -> str:
         return eduescale_application_version()
+
+    @Property("QVariantMap", constant=True)  # type: ignore[arg-type]
+    def aboutInfo(self) -> dict[str, Any]:
+        return load_about_info()
 
     @Property(list, notify=regionsChanged)
     def regions(self):

@@ -126,6 +126,19 @@ function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
             "text-halo-blur": 0.2
         }
     });
+    map.addSource("place-highlight", {type: "geojson", data: boundaries.placeHighlight});
+    map.addLayer({
+        id: "place-highlight-fill",
+        type: "fill",
+        source: "place-highlight",
+        paint: {"fill-color": "#F2B705", "fill-opacity": 0.2}
+    });
+    map.addLayer({
+        id: "place-highlight-outline",
+        type: "line",
+        source: "place-highlight",
+        paint: {"line-color": "#B67A15", "line-width": 3}
+    });
     map.addSource("travel-area", {
         type: "geojson",
         data: travelLayer.area || {type: "FeatureCollection", features: []}

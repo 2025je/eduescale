@@ -34,6 +34,7 @@ lint = [
     "mypy",
     "ruff",
     "types-openpyxl",
+    "vulture",
 ]
 build = [
     "pyinstaller",
@@ -42,6 +43,7 @@ test = [
     "hypothesis>=6.168.5",
     "jsonschema>=4.26.0",
     "pytest",
+    "pytest-benchmark>=5.0",
     "pytest-cov>=7.1.0",
     "pytest-mock>=3.17.0",
     "pytest-timeout>=2.4.0",
@@ -103,6 +105,10 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 "eduescale/gui/qml/dialogs/ExportHistoryDialog.qml" = "eduescale/gui/qml/dialogs/ExportHistoryDialog.qml"
 "eduescale/gui/qml/dialogs/LogViewerDialog.qml" = "eduescale/gui/qml/dialogs/LogViewerDialog.qml"
 "eduescale/gui/qml/dialogs/OfflineDatabaseSummaryDialog.qml" = "eduescale/gui/qml/dialogs/OfflineDatabaseSummaryDialog.qml"
+"eduescale/gui/qml/dialogs/AboutDialog.qml" = "eduescale/gui/qml/dialogs/AboutDialog.qml"
+"eduescale/gui/qml/dialogs/ErrorDialog.qml" = "eduescale/gui/qml/dialogs/ErrorDialog.qml"
+"eduescale/gui/assets/legal/LICENSE.txt" = "eduescale/gui/assets/legal/LICENSE.txt"
+"eduescale/gui/assets/legal/third_party.json" = "eduescale/gui/assets/legal/third_party.json"
 "eduescale/gui/qml/pages/SearchConfigurationPage.qml" = "eduescale/gui/qml/pages/SearchConfigurationPage.qml"
 "eduescale/gui/qml/panels/qmldir" = "eduescale/gui/qml/panels/qmldir"
 "eduescale/gui/qml/panels/DataSourcePanel.qml" = "eduescale/gui/qml/panels/DataSourcePanel.qml"
@@ -137,6 +143,7 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--benchmark-disable"
 
 [tool.coverage.run]
 patch = ["subprocess"]
@@ -144,6 +151,13 @@ patch = ["subprocess"]
 [tool.ruff]
 target-version = "py310"
 line-length = 88
+
+# Con 60 % salen falsos positivos (campos Pydantic, atributos de openpyxl,
+# validadores y overrides de Qt); con 80 % solo se reporta código seguro de borrar.
+[tool.vulture]
+paths = ["eduescale", "tests"]
+min_confidence = 80
+ignore_decorators = ["@Slot", "@Property", "@*.setter"]
 
 [tool.mypy]
 python_version = "3.10"

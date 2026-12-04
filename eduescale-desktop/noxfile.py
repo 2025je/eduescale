@@ -40,21 +40,34 @@ def tests(session: Session) -> None:
     )
 
 
+@session(uv_groups=["test"], default=False)
+def benchmarks(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    session.run(
+        "pytest",
+        "tests/benchmarks",
+        "--benchmark-enable",
+        "--benchmark-columns=min,mean,max,rounds",
+        *session.posargs,
+    )
+
+
 @session(venv_backend="none", default=False)
 def js_tests(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
-    test_files = sorted(
-        str(path) for path in (PROJECT_ROOT / "tests" / "js").glob("*.test.cjs")
-    )
-    if not test_files:
-        session.error("No JavaScript test files found.")
+    npm = shutil.which("npm")
+    if npm is None:
+        session.error("npm is required to run JavaScript tests with Vitest.")
+    if not (PROJECT_ROOT / "node_modules" / "vitest").is_dir():
+        session.run(npm, "ci", external=True)
     session.run(
-        "node",
-        "--test",
-        "--experimental-test-coverage",
-        "--test-coverage-include=**/eduescale/gui/assets/maplibre/map*.js",
+        npm,
+        "exec",
+        "--",
+        "vitest",
+        "run",
+        "--coverage",
         *session.posargs,
-        *test_files,
         external=True,
     )
 
@@ -64,6 +77,7 @@ def lint(session: Session) -> None:
     session.run("ruff", "check", ".")
     session.run("ruff", "format", "--check", ".")
     session.run("mypy", "eduescale")
+    session.run("vulture")
     _lint_javascript(session)
 
 
@@ -133,7 +147,7 @@ def build(session: Session) -> None:
 @session(uv_groups=["build"], default=False)
 def update_maplibre(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
-    session.run("python", "scripts/update_maplibre.py")
+    session.run("python", "scripts/maintenance/update_maplibre.py")
     session.run(
         "pyside6-rcc",
         "--binary",

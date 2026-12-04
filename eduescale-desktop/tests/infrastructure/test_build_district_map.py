@@ -3,7 +3,7 @@ import pytest
 shapely = pytest.importorskip("shapely")
 from shapely.geometry import MultiPolygon, Polygon
 
-from scripts.build_district_map import read_geopackage_geometry
+from scripts.geo.build_district_map import read_geopackage_geometry
 
 SQUARE = [(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0), (0.0, 0.0)]
 HOLE = [(1.0, 1.0), (1.0, 2.0), (2.0, 2.0), (2.0, 1.0), (1.0, 1.0)]

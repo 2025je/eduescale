@@ -22,7 +22,7 @@ from eduescale.application.export_policy import (
 from eduescale.infrastructure.exports.eduescale import export_eduescale
 from eduescale.infrastructure.exports.eduescale_schema import ANDROID_FIELDS
 from eduescale.infrastructure.exports.encryption import HEADER, MAGIC
-from scripts.generate_format_contract_fixtures import generate_fixtures
+from scripts.fixtures.generate_format_contract_fixtures import generate_fixtures
 
 SCHEMA_PATH = (
     Path(__file__).resolve().parents[4] / "format" / "eduescale-v1.schema.json"

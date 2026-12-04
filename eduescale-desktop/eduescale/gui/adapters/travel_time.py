@@ -450,7 +450,6 @@ class TravelTimeController(QObject):
         self._district_metrics_cache = RoadActorCache()
         self._district_metrics_jobs: dict[int, _DistrictMetricsJob] = {}
         self._district_metrics_request_id = 0
-        self._district_metrics_job: _DistrictMetricsJob | None = None
         self._district_metrics: dict[str, dict[str, dict[str, float | str]]] = {}
         self._district_metrics_busy = False
         self._district_metrics_error = ""
@@ -825,7 +824,6 @@ class TravelTimeController(QObject):
         job.signals.completed.connect(self._district_metrics_completed)
         job.signals.failed.connect(self._district_metrics_failed)
         job.signals.finished.connect(self._district_metrics_finished)
-        self._district_metrics_job = job
         self._district_metrics_jobs[job.request_id] = job
         self.stateChanged.emit()
         self._district_metrics_pool.start(job)
@@ -835,7 +833,6 @@ class TravelTimeController(QObject):
         self._district_metrics_request_id += 1
         for job in self._district_metrics_jobs.values():
             job.cancelled.set()
-        self._district_metrics_job = None
         self._district_metrics = {}
         self._district_metrics_busy = False
         self._district_metrics_error = ""
@@ -868,8 +865,6 @@ class TravelTimeController(QObject):
     @Slot(int)
     def _district_metrics_finished(self, request_id: int) -> None:
         self._district_metrics_jobs.pop(request_id, None)
-        if request_id == self._district_metrics_request_id:
-            self._district_metrics_job = None
 
     def shutdown(self) -> None:
         self.invalidate()

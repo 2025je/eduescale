@@ -1,8 +1,8 @@
-const { test } = require("node:test");
-const assert = require("node:assert/strict");
-const { EventEmitter } = require("node:events");
-const vm = require("node:vm");
-const { bind, createMapContext } = require("./map-helpers.cjs");
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import vm from "node:vm";
+import { test } from "vitest";
+import { bind, createMapContext } from "./map-helpers.mjs";
 
 function setup() {
     const context = createMapContext("map-boundaries.js", "map-travel.js");

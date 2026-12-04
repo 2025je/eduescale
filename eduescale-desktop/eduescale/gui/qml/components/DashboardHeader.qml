@@ -10,6 +10,7 @@ Frame {
     property var viewModel: null
     signal logsRequested()
     signal historyRequested()
+    signal aboutRequested()
 
     padding: 12
 
@@ -69,6 +70,15 @@ Frame {
             Accessible.name: "Ver historial de exportaciones"
             Layout.alignment: Qt.AlignVCenter
             onClicked: root.historyRequested()
+        }
+
+        StyledButton {
+            objectName: "aboutButton"
+            iconName: "info"
+            text: "Acerca de"
+            Accessible.name: "Ver información, licencia y componentes de terceros"
+            Layout.alignment: Qt.AlignVCenter
+            onClicked: root.aboutRequested()
         }
 
         StyledComboBox {

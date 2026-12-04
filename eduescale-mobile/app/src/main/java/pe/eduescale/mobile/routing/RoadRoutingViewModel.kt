@@ -1,5 +1,6 @@
 package pe.eduescale.mobile.routing
 
+import android.database.sqlite.SQLiteException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -8,12 +9,15 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONException
 import pe.eduescale.mobile.data.SchoolCoordinates
 import pe.eduescale.mobile.data.SchoolRecord
 import pe.eduescale.mobile.data.distanceInMeters
+import timber.log.Timber
 import java.io.IOException
 import javax.inject.Inject
 
@@ -42,11 +46,19 @@ data class RoadRoutingState(
     val areaError: String? = null,
 )
 
+private fun downloadSchedulingError(scheduled: Boolean) =
+    if (scheduled) {
+        "No se pudo consultar la descarga de carreteras; vuelve a abrir la aplicación."
+    } else {
+        "No se pudo programar la descarga de carreteras."
+    }
+
 @HiltViewModel
 class RoadRoutingViewModel
     @Inject
     constructor(
         private val routing: RoadRoutingPort,
+        private val downloadManager: RoadDownloadManager,
     ) : ViewModel() {
         private val mutableState =
             MutableStateFlow(
@@ -54,6 +66,7 @@ class RoadRoutingViewModel
                     supportsRoadRouting = routing.supportsRoadRouting,
                     available = routing.isAvailable(),
                     storedBytes = routing.storedBytes(),
+                    downloading = routing.supportsRoadRouting,
                 ),
             )
         val state = mutableState.asStateFlow()
@@ -64,6 +77,30 @@ class RoadRoutingViewModel
         private var origin: SchoolCoordinates? = null
         private var selectedSchool: SchoolRecord? = null
         private var selectedOrigin: SchoolCoordinates? = null
+        private var enqueueing = false
+        private var downloadCompleted = false
+
+        init {
+            if (routing.supportsRoadRouting) {
+                viewModelScope.launch {
+                    downloadManager.status
+                        .catch { error ->
+                            if (error !is SQLiteException && error !is IllegalStateException) throw error
+                            Timber.e(error, "No se pudo consultar la descarga de carreteras.")
+                            emit(
+                                RoadDownloadStatus(
+                                    running = true,
+                                    error = "No se pudo consultar la descarga de carreteras.",
+                                ),
+                            )
+                        }.collect { status ->
+                            if (!enqueueing || status.running) {
+                                updateDownloadStatus(status)
+                            }
+                        }
+                }
+            }
+        }
 
         fun download() {
             if (!routing.supportsRoadRouting) {
@@ -73,31 +110,69 @@ class RoadRoutingViewModel
                 return
             }
             if (mutableState.value.downloading || mutableState.value.deleting) return
+            enqueueing = true
+            downloadCompleted = false
             mutableState.update {
                 it.copy(downloading = true, downloadedBytes = 0, totalBytes = 0, error = null)
             }
             viewModelScope.launch {
+                var scheduled = false
                 try {
-                    routing.download { downloaded, total ->
-                        mutableState.update { it.copy(downloadedBytes = downloaded, totalBytes = total) }
-                    }
-                    mutableState.update { it.copy(available = routing.isAvailable(), storedBytes = routing.storedBytes()) }
-                    calculate()
-                    calculateSelectedRoute()
-                } catch (error: IOException) {
-                    mutableState.update { it.copy(error = error.message ?: "No se pudieron descargar las carreteras.") }
-                } catch (error: SecurityException) {
-                    mutableState.update { it.copy(error = error.message ?: "Android no permitió guardar las carreteras.") }
-                } finally {
+                    downloadManager.enqueue()
+                    scheduled = true
+                    enqueueing = false
+                    updateDownloadStatus(downloadManager.status.first())
+                } catch (error: SQLiteException) {
+                    Timber.e(error, "No se pudo programar la descarga de carreteras.")
                     mutableState.update {
                         it.copy(
-                            downloading = false,
-                            available = routing.isAvailable(),
-                            storedBytes = routing.storedBytes(),
+                            downloading = scheduled,
+                            error = downloadSchedulingError(scheduled),
                         )
                     }
+                } catch (error: SecurityException) {
+                    Timber.e(error, "Android no permitió programar la descarga de carreteras.")
+                    mutableState.update {
+                        it.copy(
+                            downloading = scheduled,
+                            error =
+                                if (scheduled) {
+                                    downloadSchedulingError(true)
+                                } else {
+                                    "Android no permitió programar la descarga."
+                                },
+                        )
+                    }
+                } catch (error: IllegalStateException) {
+                    Timber.e(error, "No se pudo programar la descarga de carreteras.")
+                    mutableState.update {
+                        it.copy(
+                            downloading = scheduled,
+                            error = downloadSchedulingError(scheduled),
+                        )
+                    }
+                } finally {
+                    enqueueing = false
                 }
             }
+        }
+
+        private fun updateDownloadStatus(status: RoadDownloadStatus) {
+            mutableState.update {
+                it.copy(
+                    downloading = status.running,
+                    downloadedBytes = status.downloadedBytes,
+                    totalBytes = status.totalBytes,
+                    available = routing.isAvailable(),
+                    storedBytes = routing.storedBytes(),
+                    error = status.error ?: if (status.running) null else it.error,
+                )
+            }
+            if (status.completed && !downloadCompleted && routing.isAvailable()) {
+                calculate()
+                calculateSelectedRoute()
+            }
+            downloadCompleted = status.completed
         }
 
         fun delete() {

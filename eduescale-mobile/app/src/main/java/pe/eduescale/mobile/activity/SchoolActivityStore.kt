@@ -1,6 +1,22 @@
 package pe.eduescale.mobile.activity
 
+import androidx.paging.PagingSource
+
+data class ActivityHistoryRecord(
+    val id: String,
+    val schoolKey: String,
+    val schoolName: String?,
+    val message: String,
+    val createdAtMillis: Long,
+    val updatedAtMillis: Long?,
+    val status: String?,
+    val isReminder: Boolean,
+    val sortTimestamp: Long,
+)
+
 interface SchoolActivityStore {
+    fun historyPagingSource(): PagingSource<Int, ActivityHistoryRecord>
+
     suspend fun commentsFor(
         schoolKey: String,
         query: String = "",

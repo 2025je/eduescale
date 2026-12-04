@@ -17,6 +17,7 @@ from qml_smoke_common import (
     action_bar,
     add_filter_button_label,
     application,
+    assert_about_accessible,
     assert_logs_accessible,
     assert_map_maximizes,
     assert_persistent_header,
@@ -164,6 +165,7 @@ def run():
     assert school_wizard_review_page.property("visible")
     assert_persistent_header(school_wizard_review_page)
     assert_logs_accessible(logs_button)
+    assert_about_accessible()
     review_summary = child("searchReviewSummary")
     assert "primaria" in review_summary.property("text")
     original_summary = review_summary.property("text")
@@ -342,7 +344,7 @@ def run():
     )
     assert live_visibility_checkbox.property("visible")
     assert live_visibility_checkbox.property("checked")
-    options_container = live_visibility_checkbox.parentItem().parentItem()
+    options_container = live_visibility_checkbox.parentItem()
     map_surface = live_schools_map.property("mapSurfaceItem")
     map_style_selector = child("liveMapStyleSelector")
     for width in (560, 1280):

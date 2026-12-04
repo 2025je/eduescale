@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -22,6 +21,7 @@ import androidx.compose.material.icons.filled.TurnRight
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemKey
 import pe.eduescale.mobile.data.SavedSearch
 import pe.eduescale.mobile.data.SchoolFilters
 import pe.eduescale.mobile.data.SchoolRecord
@@ -50,6 +53,9 @@ import java.util.Locale
 internal fun SchoolsScreen(
     state: EduEscaleUiState,
     roadState: RoadRoutingState,
+    pages: LazyPagingItems<SchoolRecord>,
+    pagingState: SchoolListPagingState,
+    onRetryIndex: () -> Unit,
     onQueryChanged: (String) -> Unit,
     onApplyFilters: (SchoolFilters) -> Unit,
     onOpenFilters: () -> Unit,
@@ -151,6 +157,10 @@ internal fun SchoolsScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         roadState.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        pagingState.error?.let { error ->
+            Text(error, color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = onRetryIndex) { Text("Reintentar") }
+        }
         if (!roadState.supportsRoadRouting && state.schoolFile != null) {
             Card(
                 colors =
@@ -180,7 +190,14 @@ internal fun SchoolsScreen(
                 ) {
                     if (roadState.downloading) {
                         RoadDownloadProgress(roadState.downloadedBytes, roadState.totalBytes)
-                    } else {
+                    } else if (pagingState.loading || pages.loadState.refresh is LoadState.Loading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else if (pagingState.error == null && pages.loadState.refresh is LoadState.Error) {
+                        Column {
+                            Text("No se pudieron cargar los colegios.", color = MaterialTheme.colorScheme.error)
+                            OutlinedButton(onClick = pages::retry) { Text("Reintentar") }
+                        }
+                    } else if (pagingState.error == null) {
                         Text(
                             "No hay rutas descargadas. Las distancias se muestran en línea recta, " +
                                 "no por carretera; descarga los datos en Archivos para obtener distancias por carretera.",
@@ -201,14 +218,8 @@ internal fun SchoolsScreen(
                         .PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(
-                    if (matchingRoadInputs) {
-                        roadState.orderedSchools
-                    } else {
-                        state.visibleSchools
-                    },
-                    key = SchoolRecord::id,
-                ) { school ->
+                items(pages.itemCount, key = pages.itemKey(SchoolRecord::id)) { index ->
+                    val school = pages[index] ?: return@items
                     SchoolListCard(
                         school = school,
                         distance =
@@ -224,6 +235,16 @@ internal fun SchoolsScreen(
                         supportsRoadRouting = roadState.supportsRoadRouting,
                         onClick = { onSchoolSelected(school) },
                     )
+                }
+                if (pages.loadState.append is LoadState.Loading) {
+                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                }
+                if (pages.loadState.append is LoadState.Error) {
+                    item {
+                        OutlinedButton(onClick = pages::retry) {
+                            Text("No se pudieron cargar más colegios. Reintentar")
+                        }
+                    }
                 }
             }
         }

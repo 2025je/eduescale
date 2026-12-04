@@ -31,6 +31,9 @@ La interfaz usa la familia `sans-serif` de Android, basada en Roboto.
 - Ordena **Colegios** por la distancia de la ruta en automóvil calculada por
   Valhalla; identifica los colegios sin coordenadas o sin ruta y permite abrir
   sus detalles. El cálculo puede tardar para listas grandes.
+- Las listas de **Colegios** e **Historial** cargan sus filas por páginas con
+  Paging 3. El mapa y el cálculo de distancias siguen utilizando todos los
+  colegios importados en memoria para conservar los filtros y el orden global.
 - Al seleccionar un colegio con ubicación disponible, dibuja en el mapa la ruta
   local en automóvil y muestra distancia y tiempo estimado. Los tramos punteados
   conectan las coordenadas con la carretera en línea recta: son aproximaciones,
@@ -47,7 +50,11 @@ La interfaz usa la familia `sans-serif` de Android, basada en Roboto.
   mapas visuales: se necesita ubicación y espacio libre para la descarga; al
   actualizarla se conserva la versión anterior hasta verificar la nueva. El
   avance aparece en **Archivos** y **Colegios**, con porcentaje cuando se
-  conoce el tamaño total.
+  conoce el tamaño total. WorkManager continúa la tarea en segundo plano y
+  recupera su estado al volver a abrir la app. Si se interrumpe, la descarga
+  vuelve a comenzar desde cero. Android 16 y posteriores pueden limitar la
+  cuota de trabajos largos; sin permiso de notificaciones, Android puede
+  ocultar la notificación de progreso.
 - En **Archivos**, distingue los registros originales del archivo, los locales
   agrupados con ubicación y los registros sin coordenadas utilizables.
 - Filtra los resultados por departamento, provincia, distrito, gestión y nivel
@@ -101,12 +108,20 @@ La interfaz usa la familia `sans-serif` de Android, basada en Roboto.
 
 ## Interfaz
 
-La app usa Jetpack Compose y Material 3 con navegación inferior entre **Mapa**,
-**Colegios**, **Historial**, **Archivos** y **Ajustes**. En **Ajustes** se puede
+La app usa Jetpack Compose y Material 3 con navegación inferior en pantallas
+compactas y lateral a partir de 600 dp entre **Mapa**, **Colegios**, **Historial**,
+**Archivos** y **Ajustes**. En **Ajustes** se puede
 elegir **Sistema**, **Claro** u **Oscuro**; Sistema es la opción inicial y la
-preferencia se guarda en el dispositivo. La búsqueda y los filtros se aplican localmente a
+preferencia se guarda en el dispositivo mediante DataStore, al igual que las
+búsquedas guardadas; las preferencias anteriores se migran automáticamente.
+La búsqueda y los filtros se aplican localmente a
 los registros importados; la ficha del colegio se presenta en una hoja inferior
 con opciones para abrir rutas en Google Maps o Waze y compartir la ubicación.
+Desde **Ajustes** también se puede abrir **Acerca de**, con la versión instalada,
+una tabla de dependencias directas de ejecución con sus licencias y versiones,
+y la licencia MIT de EduEscale. La tabla se genera a partir de las dependencias
+directas resueltas por Gradle para cada variante; las licencias desconocidas se
+indican explícitamente.
 El borrador de filtros y la confirmación de eliminación de un mapa se conservan
 al girar la pantalla.
 
@@ -192,6 +207,19 @@ el Gradle Wrapper incluido:
 .\gradlew.bat :app:assembleCompleteDebug :app:assembleLiteDebug
 ```
 
+El módulo `macrobenchmark` mide cinco arranques en frío con la app perfilable.
+Con un dispositivo físico conectado, instala primero la variante correspondiente
+y ejecuta su prueba:
+
+```powershell
+.\gradlew.bat :app:installCompleteBenchmark :macrobenchmark:connectedCompleteBenchmarkAndroidTest
+.\gradlew.bat :app:installLiteBenchmark :macrobenchmark:connectedLiteBenchmarkAndroidTest
+```
+
+Para comprobar únicamente que la prueba funciona en un emulador, puede añadirse
+`-Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR`.
+Los tiempos del emulador no representan el rendimiento de un dispositivo físico.
+
 El módulo móvil incluye **ktlint** para formato y convenciones de Kotlin,
 **Detekt** para detectar problemas de calidad y complejidad, y **Android Lint**
 para revisar errores y recomendaciones de la plataforma. Ejecuta las comprobaciones:
@@ -238,7 +266,7 @@ Pueden instalarse juntas, pero mantienen datos locales independientes.
 Desde esta carpeta, ejecuta:
 
 ```powershell
-docker buildx build --file Dockerfile --target apk --output type=local,dest=dist ..
+docker buildx build --file docker/Dockerfile --target apk --output type=local,dest=dist ..
 ```
 
 Docker genera los APK debug y de pruebas instrumentadas de ambas variantes:
@@ -252,6 +280,12 @@ las pruebas unitarias y builds debug, y cada release por separado, con
 hasta dos workers y 2 GiB de heap para Gradle; además se necesita memoria para
 Kotlin y otros procesos. Se requiere Docker BuildKit y conexión a Internet
 durante la primera compilación.
+
+El contexto de Docker es la raíz del repositorio para incluir los fixtures
+compartidos. Sus exclusiones están centralizadas en el `.dockerignore` de esa
+raíz; los archivos de firma quedan fuera del contexto y solo se montan como
+secretos durante el build release. El Dockerfile y el script de exportación
+están agrupados en `docker/`; Compose permanece en la raíz de Mobile.
 
 Para ejecutar las pruebas instrumentadas, conecta un dispositivo o inicia un
 emulador y, desde esta carpeta, ejecuta:
@@ -268,39 +302,55 @@ adb shell am instrument -w pe.eduescale.mobile.lite.test/pe.eduescale.mobile.Hil
 
 El workflow móvil de GitHub Actions usa este mismo `docker-compose.yml` para
 ejecutar las pruebas y generar el APK en pushes y pull requests que afecten a
-Mobile o al contrato compartido. Para firmar builds desde una
+Mobile o al contrato compartido. También ejecuta las pruebas instrumentadas de
+ambas variantes en un emulador Android. Para firmar builds desde una
 ejecución manual del workflow, configura el environment de GitHub Actions
 `android-release` con estos secrets:
 
 - `ANDROID_RELEASE_KEYSTORE_BASE64`: contenido de `release.jks` codificado en
   Base64. En PowerShell puedes obtenerlo con
-  `[Convert]::ToBase64String([IO.File]::ReadAllBytes("android-secrets/release.jks"))`.
+  `[Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:USERPROFILE\.config\eduescale\android\release.jks"))`.
 - `ANDROID_KEYSTORE_PROPERTIES`: contenido completo de
-  `android-secrets/keystore.properties`.
+  `keystore.properties`.
 
-El workflow reconstruye esos archivos ignorados localmente y ejecuta el mismo
-Compose para probar y compilar. En CI sin firma genera el APK debug y releases
-sin firmar; en la ejecución manual genera los APK/AAB firmados. Los artefactos
-se publican por siete días y los archivos temporales de firma se eliminan al
-terminar.
+El workflow reconstruye esos archivos en un directorio temporal fuera del
+repositorio y ejecuta el mismo
+Compose para probar y compilar. En pushes y pull requests genera los APK debug;
+en la ejecución manual también genera los APK/AAB release firmados. Los
+artefactos se publican por siete días y los archivos temporales de firma se
+eliminan al terminar.
 
-Para compilar con Docker Compose y firmar los artefactos de release con el
-keystore local, desde esta carpeta ejecuta:
+Para compilar únicamente las versiones debug y sus APK de pruebas:
 
 ```powershell
 docker compose run --build --rm android
 ```
 
-Compose monta `../android-secrets/release.jks` y
-`../android-secrets/keystore.properties` como secretos BuildKit durante la
-compilación; no los copia a la imagen. Se generan los APK debug, los APK release
+Este objetivo no requiere archivos de firma y usa la clave debug de Gradle. Si una
+instalación anterior fue firmada con otra clave, Android no permite actualizarla
+directamente.
+
+Para compilar también release y firmar los artefactos con el keystore local:
+
+```powershell
+$env:ANDROID_SECRETS_DIR = "$env:USERPROFILE\.config\eduescale\android"
+docker compose run --build --rm android-release
+```
+
+Guarda `release.jks` y `keystore.properties` en ese directorio fuera del
+repositorio. Puedes usar otra ubicación externa mediante `ANDROID_SECRETS_DIR`;
+si no se especifica, Compose usa `~/.config/eduescale/android`. En
+`keystore.properties`, `storeFile` debe apuntar a `/run/secrets/release.jks`,
+la ruta dentro de Docker. Compose monta ambos archivos como secretos BuildKit
+durante la compilación; no los copia a la imagen. Los archivos antiguos en
+`android-secrets/` no se mueven ni eliminan automáticamente. Se generan los APK debug, los APK release
 y los AAB de ambas variantes en `dist/`. Con el keystore local disponible, los
 artefactos release se firman con esa clave.
 
 Para generar el bundle Android de release:
 
 ```powershell
-docker buildx build --file Dockerfile --target release --output type=local,dest=dist ..
+docker buildx build --file docker/Dockerfile --target release --output type=local,dest=dist ..
 ```
 
 Docker genera `dist/EduEscale-completa-release-unsigned.aab` y
@@ -311,7 +361,7 @@ carga configurada para cada aplicación.
 Para generar un APK de release:
 
 ```powershell
-docker buildx build --file Dockerfile --target release-apk --output type=local,dest=dist ..
+docker buildx build --file docker/Dockerfile --target release-apk --output type=local,dest=dist ..
 ```
 
 Docker genera `dist/EduEscale-completa-release-unsigned.apk` y

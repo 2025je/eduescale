@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 from urllib.request import Request, urlopen
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_MANIFEST = PROJECT_ROOT / "package.json"
 VENDOR_ROOT = PROJECT_ROOT / "eduescale" / "gui" / "assets" / "maplibre" / "vendor"
 REGISTRY_URL = "https://registry.npmjs.org"

@@ -28,6 +28,7 @@ Rectangle {
     property string appliedBasemapUrl: ""
     readonly property int baseMapStyleCount: 8
     property bool travelEnabled: false
+    property bool controlsExpanded: true
     property bool autoSuggestTravelDistricts: false
     property bool travelSuggestionHandled: false
     property bool findingTravelDistricts: false
@@ -782,111 +783,320 @@ Rectangle {
             }
         }
 
-        Rectangle {
-            id: schoolOptionsSurface
-            anchors.top: mapStyleSelector.bottom
-            anchors.left: parent.left
-            anchors.leftMargin: 12
-            anchors.topMargin: 8
-            width: Math.min(mapSurface.width - 24, schoolOptions.implicitWidth + 16)
-            height: schoolOptions.implicitHeight + 8
-            radius: EduStyle.Style.cardRadius
-            color: EduStyle.Style.surfaceColor
-            border.color: EduStyle.Style.borderColor
-            visible: root.schoolMode || root.schoolOverlayControl
-            z: 4
+        Item {
+            id: placeSearch
+            property var results: []
+            anchors.top: parent.top
+            anchors.left: controlPanelToggle.right
+            anchors.leftMargin: 8
+            anchors.topMargin: 12
+            width: Math.max(0, Math.min(
+                320, maximizeButton.x - x - 8))
+            height: EduStyle.Style.mapStyleSelectorHeight
+            visible: width >= 160
+            z: 5
 
-            Flow {
-                id: schoolOptions
-                anchors.centerIn: parent
-                width: parent.width - 16
-                spacing: 8
+            function runSearch() {
+                var query = placeSearchField.text
+                if (!root.mapReady || !query.trim().length) {
+                    results = []
+                    return
+                }
+                webView.runJavaScript(
+                    "window.searchPlaces(" + JSON.stringify(query) + ")",
+                    function(json) {
+                        if (placeSearchField.text !== query)
+                            return
+                        try {
+                            results = JSON.parse(json)
+                        } catch (error) {
+                            results = []
+                        }
+                    }
+                )
+            }
 
-                StyledCheckBox {
-                    id: schoolVisibilityCheckBox
-                    objectName: root.schoolMode
-                        ? "liveSchoolVisibilityCheckBox" : "offlineSchoolVisibilityCheckBox"
-                    visible: root.schoolMode || root.schoolOverlayControl
-                    checked: root.schoolLocationsVisible
-                    enabled: root.mapReady
-                    text: root.schoolMode
-                        ? "Mostrar colegios" : "Mostrar colegios de la base offline"
-                    Accessible.name: text
-                    onCheckedChanged: {
-                        root.schoolLocationsVisible = checked
-                        root.syncSchoolsVisible()
-                        if (root.schoolOverlayControl)
-                            root.offlineSchoolVisibilityChanged(checked)
+            function choose(place) {
+                webView.runJavaScript(
+                    "window.focusPlace(" + JSON.stringify(place.level) + ","
+                        + JSON.stringify(place.code) + ")"
+                )
+                placeSearchField.text = place.label
+                results = []
+                placeSearchField.focus = false
+            }
+
+            function clear() {
+                placeSearchField.text = ""
+                results = []
+                if (root.mapReady)
+                    webView.runJavaScript("window.clearPlaceHighlight()")
+            }
+
+            StyledTextField {
+                id: placeSearchField
+                objectName: root.schoolMode ? "liveMapPlaceSearch" : "mapPlaceSearch"
+                anchors.fill: parent
+                enabled: root.mapReady
+                placeholderText: "Buscar departamento, provincia o distrito"
+                rightPadding: clearSearchButton.visible ? 36 : 8
+                Accessible.name: "Buscar lugar en el mapa"
+                onTextChanged: if (activeFocus) placeSearch.runSearch()
+                Keys.onEscapePressed: function(event) {
+                    if (text.length === 0) {
+                        event.accepted = false
+                        return
+                    }
+                    placeSearch.clear()
+                }
+                Keys.onReturnPressed: {
+                    if (placeSearch.results.length)
+                        placeSearch.choose(placeSearch.results[0])
+                }
+
+                MouseArea {
+                    id: clearSearchButton
+                    objectName: "mapPlaceSearchClear"
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 32
+                    height: 32
+                    visible: placeSearchField.text.length > 0
+                    cursorShape: Qt.PointingHandCursor
+                    Accessible.role: Accessible.Button
+                    Accessible.name: "Limpiar búsqueda"
+                    onClicked: placeSearch.clear()
+
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        symbolName: "cancel"
+                        symbolColor: EduStyle.Style.mutedTextColor
                     }
                 }
+            }
 
-                StyledCheckBox {
-                    id: schoolClusterCheckBox
-                    objectName: root.schoolMode ? "liveSchoolClusterCheckBox" : "selectionSchoolClusterCheckBox"
-                    checked: false
-                    enabled: root.mapReady && root.schoolLocationsVisible
-                    text: "Agrupar colegios"
-                    Accessible.name: text
-                    onCheckedChanged: root.syncSchoolClustering()
+            Rectangle {
+                objectName: "mapPlaceSearchResults"
+                anchors.top: placeSearchField.bottom
+                anchors.topMargin: 4
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: Math.min(resultsList.contentHeight, 280) + 2
+                visible: placeSearch.results.length > 0 && placeSearchField.activeFocus
+                radius: EduStyle.Style.controlRadius
+                color: EduStyle.Style.surfaceColor
+                border.color: EduStyle.Style.borderColor
+
+                ListView {
+                    id: resultsList
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    clip: true
+                    model: placeSearch.results
+                    delegate: ItemDelegate {
+                        required property var modelData
+                        width: resultsList.width
+                        text: modelData.label + "\n" + modelData.subtitle
+                        font.pixelSize: EduStyle.Style.bodyFontSize
+                        Accessible.name: modelData.label + ", " + modelData.subtitle
+                        onClicked: placeSearch.choose(modelData)
+                    }
                 }
-            }
-        }
-
-        StyledComboBox {
-            id: mapStyleSelector
-            objectName: root.schoolMode
-                ? "liveMapStyleSelector" : "mapStyleSelector"
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.margins: 12
-            width: EduStyle.Style.mapStyleSelectorWidth
-            implicitHeight: EduStyle.Style.mapStyleSelectorHeight
-            z: 4
-            enabled: root.mapReady
-            textRole: "label"
-            valueRole: "styleKey"
-            model: ListModel {
-                id: mapStyleModel
-                ListElement { label: "Estándar OSM"; styleKey: "osm" }
-                ListElement { label: "Liberty"; styleKey: "liberty" }
-                ListElement { label: "Bright"; styleKey: "bright" }
-                ListElement { label: "Positron"; styleKey: "positron" }
-                ListElement { label: "Dark"; styleKey: "dark" }
-                ListElement { label: "Fiord"; styleKey: "fiord" }
-                ListElement { label: "Topográfico"; styleKey: "topographic" }
-                ListElement { label: "Satélite"; styleKey: "satellite" }
-            }
-            onActivated: function(index) {
-                webView.runJavaScript(
-                    "window.setMapStyle("
-                        + JSON.stringify(model.get(index).styleKey) + ")"
-                )
             }
         }
 
         StyledButton {
-            id: offlineMapButton
-            objectName: root.schoolMode ? "liveOfflineMapButton" : "selectionOfflineMapButton"
-            anchors.top: mapStyleSelector.top
-            anchors.left: mapStyleSelector.right
-            anchors.leftMargin: 8
-            z: 4
-            visible: root.basemapController !== null
-            enabled: root.mapReady
-            text: mapSurface.width < 640 ? "" : "Mapa offline"
-            iconName: "download"
+            id: controlPanelToggle
+            objectName: "mapControlPanelToggle"
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.margins: 12
+            z: 5
+            text: mapSurface.width < 640 ? "" : "Controles"
+            iconName: "view_list"
             variant: "map"
             implicitHeight: EduStyle.Style.mapStyleSelectorHeight
             width: mapSurface.width < 640 ? implicitHeight : implicitWidth
-            Accessible.name: "Mapa offline"
-            onClicked: offlineMapPopup.open()
+            Accessible.name: root.controlsExpanded
+                ? "Ocultar controles del mapa" : "Mostrar controles del mapa"
+            onClicked: root.controlsExpanded = !root.controlsExpanded
+        }
+
+        Rectangle {
+            id: controlPanel
+            objectName: "mapControlPanel"
+            anchors.top: controlPanelToggle.bottom
+            anchors.left: parent.left
+            anchors.leftMargin: 12
+            anchors.topMargin: 8
+            width: Math.min(mapSurface.width - 24, 300)
+            height: Math.min(
+                panelColumn.implicitHeight + 20, mapSurface.height - y - 12)
+            radius: EduStyle.Style.cardRadius
+            color: EduStyle.Style.surfaceColor
+            border.color: EduStyle.Style.borderColor
+            visible: root.controlsExpanded
+            clip: true
+            z: 4
+
+            Flickable {
+                anchors.fill: parent
+                anchors.margins: 10
+                contentWidth: width
+                contentHeight: panelColumn.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar {}
+
+            ColumnLayout {
+                id: panelColumn
+                width: parent.width
+                spacing: 8
+
+                ColumnLayout {
+                    objectName: "mapControlBaseSection"
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Label {
+                        text: "Mapa base"
+                        font.bold: true
+                        color: EduStyle.Style.mutedTextColor
+                    }
+
+                    StyledComboBox {
+                        id: mapStyleSelector
+                        objectName: root.schoolMode
+                            ? "liveMapStyleSelector" : "mapStyleSelector"
+                        Layout.fillWidth: true
+                        implicitHeight: EduStyle.Style.mapStyleSelectorHeight
+                        enabled: root.mapReady
+                        textRole: "label"
+                        valueRole: "styleKey"
+                        model: ListModel {
+                            id: mapStyleModel
+                            ListElement { label: "Estándar OSM"; styleKey: "osm" }
+                            ListElement { label: "Liberty"; styleKey: "liberty" }
+                            ListElement { label: "Bright"; styleKey: "bright" }
+                            ListElement { label: "Positron"; styleKey: "positron" }
+                            ListElement { label: "Dark"; styleKey: "dark" }
+                            ListElement { label: "Fiord"; styleKey: "fiord" }
+                            ListElement { label: "Topográfico"; styleKey: "topographic" }
+                            ListElement { label: "Satélite"; styleKey: "satellite" }
+                        }
+                        onActivated: function(index) {
+                            webView.runJavaScript(
+                                "window.setMapStyle("
+                                    + JSON.stringify(model.get(index).styleKey) + ")"
+                            )
+                        }
+                    }
+
+                    StyledButton {
+                        id: offlineMapButton
+                        objectName: root.schoolMode
+                            ? "liveOfflineMapButton" : "selectionOfflineMapButton"
+                        Layout.fillWidth: true
+                        visible: root.basemapController !== null
+                        enabled: root.mapReady
+                        text: "Mapa offline"
+                        iconName: "download"
+                        variant: "map"
+                        implicitHeight: EduStyle.Style.mapStyleSelectorHeight
+                        Accessible.name: "Mapa offline"
+                        onClicked: offlineMapPopup.open()
+                    }
+                }
+
+                ColumnLayout {
+                    id: schoolOptions
+                    objectName: "mapControlSchoolsSection"
+                    Layout.fillWidth: true
+                    spacing: 2
+                    visible: root.schoolMode || root.schoolOverlayControl
+
+                    Label {
+                        text: "Colegios"
+                        font.bold: true
+                        color: EduStyle.Style.mutedTextColor
+                    }
+
+                    StyledCheckBox {
+                        id: schoolVisibilityCheckBox
+                        objectName: root.schoolMode
+                            ? "liveSchoolVisibilityCheckBox" : "offlineSchoolVisibilityCheckBox"
+                        Layout.fillWidth: true
+                        checked: root.schoolLocationsVisible
+                        enabled: root.mapReady
+                        text: root.schoolMode
+                            ? "Mostrar colegios" : "Mostrar colegios de la base offline"
+                        Accessible.name: text
+                        onCheckedChanged: {
+                            root.schoolLocationsVisible = checked
+                            root.syncSchoolsVisible()
+                            if (root.schoolOverlayControl)
+                                root.offlineSchoolVisibilityChanged(checked)
+                        }
+                    }
+
+                    StyledCheckBox {
+                        id: schoolClusterCheckBox
+                        objectName: root.schoolMode
+                            ? "liveSchoolClusterCheckBox" : "selectionSchoolClusterCheckBox"
+                        Layout.fillWidth: true
+                        checked: false
+                        enabled: root.mapReady && root.schoolLocationsVisible
+                        text: "Agrupar colegios"
+                        Accessible.name: text
+                        onCheckedChanged: root.syncSchoolClustering()
+                    }
+                }
+
+                ColumnLayout {
+                    objectName: "mapControlTravelSection"
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: root.travelEnabled
+
+                    Label {
+                        text: "Tiempo de viaje"
+                        font.bold: true
+                        color: EduStyle.Style.mutedTextColor
+                    }
+
+                    StyledButton {
+                        id: travelButton
+                        objectName: root.schoolMode
+                            ? "liveTravelButton" : "selectionTravelButton"
+                        Layout.fillWidth: true
+                        enabled: root.mapReady
+                        text: "Configurar tiempo de viaje"
+                        iconName: "schedule"
+                        variant: "map"
+                        implicitHeight: EduStyle.Style.mapStyleSelectorHeight
+                        onClicked: travelPopup.open()
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        visible: root.waitingForTravelOrigin
+                        wrapMode: Text.WordWrap
+                        text: "Haz clic en el mapa para elegir el origen."
+                        color: EduStyle.Style.textColor
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
+            }
+            }
         }
 
         Popup {
             id: offlineMapPopup
             objectName: root.schoolMode ? "liveOfflineMapPopup" : "selectionOfflineMapPopup"
-            x: 12
-            y: Math.min(offlineMapButton.y + offlineMapButton.height + 4, mapSurface.height - 100)
+            x: mapSurface.width >= controlPanel.width + 12 + 8 + width + 12
+                ? controlPanel.x + controlPanel.width + 8 : 12
+            y: controlPanelToggle.y + controlPanelToggle.height + 8
             width: Math.min(380, mapSurface.width - 24)
             padding: 12
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -963,39 +1173,12 @@ Rectangle {
             }
         }
 
-        StyledButton {
-            id: travelButton
-            objectName: root.schoolMode ? "liveTravelButton" : "selectionTravelButton"
-            anchors.top: schoolOptionsSurface.visible
-                ? schoolOptionsSurface.bottom : mapStyleSelector.bottom
-            anchors.left: parent.left
-            anchors.leftMargin: 12
-            anchors.topMargin: 8
-            z: 4
-            visible: root.travelEnabled
-            enabled: root.mapReady
-            text: "Tiempo de viaje"
-            iconName: "schedule"
-            variant: "map"
-            implicitHeight: 48
-            onClicked: travelPopup.open()
-        }
-
-        Label {
-            anchors.top: travelButton.bottom
-            anchors.left: parent.left
-            anchors.margins: 12
-            z: 4
-            visible: root.waitingForTravelOrigin
-            text: "Haz clic en el mapa para elegir el origen."
-            color: EduStyle.Style.textColor
-        }
-
         Popup {
             id: travelPopup
             objectName: "travelTimePopup"
-            x: 12
-            y: Math.min(travelButton.y + travelButton.height + 4, mapSurface.height - 100)
+            x: mapSurface.width >= controlPanel.width + 12 + 8 + width + 12
+                ? controlPanel.x + controlPanel.width + 8 : 12
+            y: controlPanelToggle.y + controlPanelToggle.height + 8
             width: Math.min(380, mapSurface.width - 24)
             height: Math.min(520, mapSurface.height - y - 8)
             padding: 10

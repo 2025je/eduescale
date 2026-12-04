@@ -98,9 +98,6 @@ class DownloadCheckpoint:
             if temporary_path is not None:
                 temporary_path.unlink(missing_ok=True)
 
-    def remove_page(self, filter_index: int, offset: int) -> None:
-        self._page_path(filter_index, offset).unlink(missing_ok=True)
-
     def discard_pages(self) -> None:
         self._remove_page_files()
 

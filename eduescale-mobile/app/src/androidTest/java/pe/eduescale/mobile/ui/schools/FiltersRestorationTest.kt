@@ -10,6 +10,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -54,6 +57,9 @@ class FiltersRestorationTest {
                 SchoolsScreen(
                     state = state,
                     roadState = RoadRoutingState(orderedSchools = state.visibleSchools),
+                    pages = flowOf(PagingData.from(state.visibleSchools)).collectAsLazyPagingItems(),
+                    pagingState = SchoolListPagingState(),
+                    onRetryIndex = {},
                     onQueryChanged = model::setQuery,
                     onApplyFilters = model::setFilters,
                     onOpenFilters = model::openFilters,

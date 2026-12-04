@@ -505,7 +505,7 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path(__file__).parents[1]
+        default=Path(__file__).parents[2]
         / "eduescale"
         / "gui"
         / "assets"

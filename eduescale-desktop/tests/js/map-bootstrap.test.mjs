@@ -1,8 +1,8 @@
-const { test } = require("node:test");
-const assert = require("node:assert/strict");
-const { EventEmitter } = require("node:events");
-const vm = require("node:vm");
-const { createMapContext, loadScripts } = require("./map-helpers.cjs");
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import vm from "node:vm";
+import { test } from "vitest";
+import { createMapContext, loadScripts } from "./map-helpers.mjs";
 
 test("map instance stays private while the latest style restores its layers", async () => {
     const context = createMapContext("map-styles.js");

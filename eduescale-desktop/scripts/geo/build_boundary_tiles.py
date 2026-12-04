@@ -3,7 +3,7 @@
 Uso (las dependencias solo se necesitan para generar los archivos):
 
     uv run --project eduescale-desktop --with shapely --with mapbox-vector-tile ^
-        --with pmtiles python eduescale-desktop/scripts/build_boundary_tiles.py
+        --with pmtiles python eduescale-desktop/scripts/geo/build_boundary_tiles.py
 
 Entradas: ``districts_map.json`` y ``districts_map_hierarchy.json``.
 Salidas en ``eduescale/gui/assets``:
@@ -30,7 +30,7 @@ from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import write
 from shapely.geometry import box, mapping, shape
 
-ASSETS = Path(__file__).resolve().parents[1] / "eduescale" / "gui" / "assets"
+ASSETS = Path(__file__).resolve().parents[2] / "eduescale" / "gui" / "assets"
 EARTH_RADIUS = 6378137.0
 ORIGIN = math.pi * EARTH_RADIUS
 EXTENT = 4096

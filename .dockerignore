@@ -5,10 +5,12 @@
 !test-fixtures/**
 eduescale-mobile/.git
 eduescale-mobile/.gradle
+eduescale-mobile/.kotlin
 eduescale-mobile/.idea
 eduescale-mobile/.dockerignore
 eduescale-mobile/docker-compose.yml
 eduescale-mobile/**/.gradle
+eduescale-mobile/**/.kotlin
 eduescale-mobile/**/.idea
 eduescale-mobile/**/build
 eduescale-mobile/**/dist

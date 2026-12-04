@@ -41,7 +41,7 @@ regeneran con el exportador actual de Desktop antes de que Android los lea en
 sus dos variantes. Para regenerarlos localmente, desde `eduescale-desktop`:
 
 ```powershell
-uv run --locked python scripts/generate_format_contract_fixtures.py
+uv run --locked python scripts/fixtures/generate_format_contract_fixtures.py
 ```
 
 Para impedir fusiones incompatibles, configura como comprobaciones obligatorias

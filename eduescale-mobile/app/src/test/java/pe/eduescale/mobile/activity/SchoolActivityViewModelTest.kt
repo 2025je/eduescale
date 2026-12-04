@@ -1,6 +1,9 @@
 package pe.eduescale.mobile.activity
 
 import androidx.lifecycle.SavedStateHandle
+import androidx.paging.PagingSource
+import androidx.paging.PagingState
+import androidx.paging.testing.asSnapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -124,27 +127,33 @@ class SchoolActivityViewModelTest {
 
                 assertEquals(
                     listOf("alarm", "comment"),
-                    viewModel.state.value.historyEntries.map {
+                    viewModel.history.asSnapshot().map {
                         it.reminder?.id ?: it.comment?.id
                     },
                 )
                 viewModel.setHistoryQuery(" COLEGIO 1 ")
+                advanceUntilIdle()
                 assertEquals(
                     listOf("comment"),
-                    viewModel.state.value.historyEntries
+                    viewModel.history
+                        .asSnapshot()
                         .map { it.comment?.id },
                 )
                 viewModel.setHistoryQuery("")
                 viewModel.setHistoryFilter(ActivityHistoryFilter.PENDING_REMINDERS)
+                advanceUntilIdle()
                 assertEquals(
                     listOf("alarm"),
-                    viewModel.state.value.historyEntries
+                    viewModel.history
+                        .asSnapshot()
                         .map { it.reminder?.id },
                 )
                 viewModel.setHistoryFilter(ActivityHistoryFilter.NON_PENDING_REMINDERS)
+                advanceUntilIdle()
                 assertEquals(
                     emptyList<String>(),
-                    viewModel.state.value.historyEntries
+                    viewModel.history
+                        .asSnapshot()
                         .map { it.id },
                 )
             } finally {
@@ -162,6 +171,33 @@ class SchoolActivityViewModelTest {
         assertEquals("Lima", restored.state.value.historyQuery)
         assertEquals(ActivityHistoryFilter.COMMENTS, restored.state.value.historyFilter)
     }
+
+    @Test
+    fun historySearchFindsUnicodeMatchesBeyondTheFirstPage() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val store = FakeStore()
+                repeat(150) { index ->
+                    store.comments.add(
+                        SchoolComment(
+                            "$index",
+                            "school",
+                            if (index == 0) "ÁRBOL" else "Sin coincidencia",
+                            index.toLong(),
+                        ),
+                    )
+                }
+                val viewModel = SchoolActivityViewModel(store, SavedStateHandle())
+                viewModel.setHistoryQuery("árbol")
+                viewModel.refreshActivityHistory()
+                advanceUntilIdle()
+
+                assertEquals(listOf("0"), viewModel.history.asSnapshot().map { it.comment?.id })
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
 
     @Test
     fun mapCoordinatorUpdatesOnlyForMapChangesAndFocusesUserImports() =
@@ -231,6 +267,47 @@ class SchoolActivityViewModelTest {
             comments.filter { it.schoolKey == key && it.text.contains(query) }
         }
 
+        override fun historyPagingSource(): PagingSource<Int, ActivityHistoryRecord> {
+            val records =
+                (
+                    comments.map {
+                        ActivityHistoryRecord(
+                            it.id,
+                            it.schoolKey,
+                            null,
+                            it.text,
+                            it.createdAtMillis,
+                            it.updatedAtMillis,
+                            null,
+                            false,
+                            it.updatedAtMillis ?: it.createdAtMillis,
+                        )
+                    } +
+                        reminders.map {
+                            ActivityHistoryRecord(
+                                it.id,
+                                it.schoolKey,
+                                it.schoolName,
+                                it.message,
+                                it.scheduledAtMillis,
+                                null,
+                                it.status,
+                                true,
+                                it.scheduledAtMillis,
+                            )
+                        }
+                ).sortedByDescending(ActivityHistoryRecord::sortTimestamp)
+            return object : PagingSource<Int, ActivityHistoryRecord>() {
+                override fun getRefreshKey(state: PagingState<Int, ActivityHistoryRecord>): Int? = null
+
+                override suspend fun load(params: LoadParams<Int>): LoadResult<Int, ActivityHistoryRecord> {
+                    val start = params.key ?: 0
+                    val end = (start + params.loadSize).coerceAtMost(records.size)
+                    return LoadResult.Page(records.subList(start, end), null, if (end < records.size) end else null)
+                }
+            }
+        }
+
         override suspend fun commentsFor(
             schoolKey: String,
             query: String,
@@ -266,7 +343,9 @@ class SchoolActivityViewModelTest {
 
         override suspend fun allReminders(): List<SchoolReminder> = reminders
 
-        override suspend fun expirePastReminders(nowMillis: Long) = Unit
+        override suspend fun expirePastReminders(nowMillis: Long) {
+            historyError?.let { throw it }
+        }
     }
 
     private fun school(id: Int) =

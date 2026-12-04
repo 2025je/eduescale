@@ -1,6 +1,6 @@
-const { test } = require("node:test");
-const assert = require("node:assert/strict");
-const { bind, createMapContext } = require("./map-helpers.cjs");
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { bind, createMapContext } from "./map-helpers.mjs";
 
 test("rebuilding layers preserves travel areas, clustering and visibility", () => {
     const context = createMapContext(

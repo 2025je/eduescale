@@ -39,12 +39,8 @@ export default [
         },
     },
     {
-        files: ["scripts/**/*.mjs"],
+        files: ["scripts/**/*.mjs", "tests/js/**/*.mjs", "vitest.config.mjs"],
         languageOptions: { sourceType: "module", globals: globals.node },
-    },
-    {
-        files: ["tests/js/**/*.cjs"],
-        languageOptions: { sourceType: "commonjs", globals: globals.node },
     },
 ];
 

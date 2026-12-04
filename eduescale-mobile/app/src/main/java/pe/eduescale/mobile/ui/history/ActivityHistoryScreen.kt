@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -46,6 +45,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemKey
 import pe.eduescale.mobile.activity.SchoolActivityUiState
 import pe.eduescale.mobile.activity.SchoolComment
 import pe.eduescale.mobile.activity.SchoolReminder
@@ -56,6 +58,7 @@ import pe.eduescale.mobile.ui.components.EmptyState
 @Composable
 internal fun ActivityHistoryScreen(
     activityState: SchoolActivityUiState,
+    entries: LazyPagingItems<ActivityHistoryEntry>,
     onQueryChanged: (String) -> Unit,
     onFilterChanged: (ActivityHistoryFilter) -> Unit,
     onRefresh: () -> Unit,
@@ -72,12 +75,15 @@ internal fun ActivityHistoryScreen(
     var reminderEditScheduledAt by rememberSaveable { mutableLongStateOf(0L) }
     var pickingReminderDate by rememberSaveable { mutableStateOf(false) }
     val reminderBeingEdited =
-        activityState.activityHistoryReminders
-            .firstOrNull { it.id == reminderBeingEditedId }
+        entries.itemSnapshotList.items
+            .firstNotNullOfOrNull { it.reminder?.takeIf { reminder -> reminder.id == reminderBeingEditedId } }
     val commentBeingEdited =
-        activityState.activityHistoryComments
-            .firstOrNull { it.id == commentBeingEditedId }
-    val entries = activityState.historyEntries
+        entries.itemSnapshotList.items
+            .firstNotNullOfOrNull { it.comment?.takeIf { comment -> comment.id == commentBeingEditedId } }
+    val refreshError = (entries.loadState.refresh as? LoadState.Error)?.error
+    val errorMessage =
+        activityState.activityHistoryError ?: refreshError?.let { it.message ?: "No se pudo cargar el historial." }
+    val loading = activityState.isLoadingActivityHistory || entries.loadState.refresh is LoadState.Loading
 
     Column(
         modifier =
@@ -126,10 +132,10 @@ internal fun ActivityHistoryScreen(
                 )
             }
         }
-        if (activityState.isLoadingActivityHistory) {
+        if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        activityState.activityHistoryError?.let { error ->
+        errorMessage?.let { error ->
             Card(
                 modifier =
                     Modifier
@@ -145,11 +151,14 @@ internal fun ActivityHistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                    TextButton(onClick = onRefresh) { Text("Reintentar") }
+                    TextButton(onClick = {
+                        onRefresh()
+                        entries.retry()
+                    }) { Text("Reintentar") }
                 }
             }
         }
-        if (entries.isNotEmpty()) {
+        if (entries.itemCount > 0) {
             LazyColumn(
                 modifier = Modifier.weight(1f),
                 contentPadding =
@@ -157,7 +166,8 @@ internal fun ActivityHistoryScreen(
                         .PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(entries, key = ActivityHistoryEntry::id) { entry ->
+                items(entries.itemCount, key = entries.itemKey { it.id }) { index ->
+                    val entry = entries[index] ?: return@items
                     ActivityHistoryCard(entry) {
                         entry.comment?.let { comment ->
                             commentBeingEditedId = comment.id
@@ -170,10 +180,21 @@ internal fun ActivityHistoryScreen(
                         }
                     }
                 }
+                if (entries.loadState.append is LoadState.Loading) {
+                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                }
+                val appendError = entries.loadState.append as? LoadState.Error
+                if (appendError != null) {
+                    item {
+                        TextButton(onClick = entries::retry) {
+                            Text(appendError.error.message ?: "No se pudo cargar más historial. Reintentar")
+                        }
+                    }
+                }
             }
-        } else if (activityState.isLoadingActivityHistory) {
+        } else if (loading) {
             EmptyState("Cargando historial", "Consultando comentarios y alarmas guardados.")
-        } else if (activityState.activityHistoryError == null) {
+        } else if (activityState.activityHistoryError == null && refreshError == null) {
             EmptyState(
                 title = if (query.isBlank()) "Aún no hay actividad" else "Sin resultados",
                 message =
