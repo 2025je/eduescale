@@ -194,6 +194,7 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:$navigationVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("com.google.code.gson:gson:2.15.0")
+    implementation("com.google.zxing:core:3.5.4")
     implementation("androidx.room:room-runtime:$roomVersion")
     implementation("androidx.room:room-ktx:$roomVersion")
     implementation("androidx.room:room-paging:$roomVersion")
@@ -276,6 +277,7 @@ androidComponents {
                                     module.group.startsWith("androidx.") -> "Apache-2.0"
                                     module.group == "org.jetbrains.kotlinx" -> "Apache-2.0"
                                     module.group == "com.google.code.gson" -> "Apache-2.0"
+                                    module.group == "com.google.zxing" -> "Apache-2.0"
                                     module.group == "com.google.dagger" -> "Apache-2.0"
                                     module.group == "com.squareup.okhttp3" -> "Apache-2.0"
                                     module.group == "com.jakewharton.timber" -> "Apache-2.0"

@@ -228,6 +228,25 @@ def run():
         qml_value(offline_card, "schoolDetails"),
         [warning.toString() for warning in qml_warnings],
     )
+    qr_toggle = offline_card.findChild(QObject, "schoolQrToggle")
+    assert not qr_toggle.property("checked")
+    assert not offline_card.findChild(QObject, "schoolGoogleMapsQr").property("visible")
+    qr_toggle.click()
+    application.processEvents()
+    for name in ("schoolGoogleMapsQr", "schoolWazeQr"):
+        qr = offline_card.findChild(QObject, name)
+        assert qr is not None and qr.property("visible")
+        deadline = time.monotonic() + 5
+        while qr.property("sourceSize").width() == 0 and time.monotonic() < deadline:
+            application.processEvents()
+            time.sleep(0.025)
+        assert qr.property("sourceSize").width() > 0, (
+            qr.property("status"),
+            [warning.toString() for warning in qml_warnings],
+        )
+    qr_toggle.click()
+    application.processEvents()
+    assert not offline_card.findChild(QObject, "schoolGoogleMapsQr").property("visible")
     view_model._offline_map_runner.detailsReceived.emit(
         [{**offline_details, "alumnos": 30}]
     )

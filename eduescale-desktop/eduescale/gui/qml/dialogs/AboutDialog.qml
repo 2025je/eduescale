@@ -63,6 +63,52 @@ StyledDialog {
         }
 
         RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            StyledButton {
+                objectName: "checkDesktopUpdatesButton"
+                text: "Buscar actualizaciones"
+                enabled: !root.viewModel.updates.busy
+                onClicked: root.viewModel.updates.check()
+            }
+
+            Label {
+                objectName: "desktopUpdateStatus"
+                Layout.fillWidth: true
+                text: root.viewModel.updates.status
+                color: EduStyle.Style.mutedTextColor
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+            }
+
+            StyledButton {
+                objectName: "openDesktopUpdateButton"
+                text: "Abrir descarga"
+                visible: root.viewModel.updates.available
+                onClicked: root.viewModel.updates.openRelease()
+            }
+        }
+
+        ScrollView {
+            objectName: "desktopUpdateNotes"
+            Layout.fillWidth: true
+            Layout.preferredHeight: 80
+            visible: root.viewModel.updates.available && root.viewModel.updates.notes.length > 0
+            clip: true
+
+            TextArea {
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                textFormat: TextEdit.PlainText
+                text: root.viewModel.updates.notes
+                color: EduStyle.Style.textColor
+                background: null
+            }
+        }
+
+        RowLayout {
             spacing: 8
 
             StyledButton {

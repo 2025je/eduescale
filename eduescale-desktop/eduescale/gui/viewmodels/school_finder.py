@@ -20,6 +20,7 @@ from eduescale.application.export_policy import (
 from eduescale.application.models import OfflineDatabaseLocationSummary
 from eduescale.gui.adapters.about import load_about_info
 from eduescale.gui.adapters.basemap import BasemapManager
+from eduescale.gui.adapters.school_qr import school_navigation_qr_codes
 from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
     DataSource,
@@ -50,6 +51,7 @@ from eduescale.gui.viewmodels.search_operations import SearchOperationsViewModel
 from eduescale.gui.viewmodels.travel_district_suggestion_model import (
     TravelDistrictSuggestionModel,
 )
+from eduescale.gui.viewmodels.updates import UpdateViewModel
 
 LOGGER = logging.getLogger(__name__)
 
@@ -110,6 +112,7 @@ class SchoolFinderViewModel(QObject):
         self._district_map_catalog = district_map_catalog
         self._data_directory = data_directory
         self._log_viewer = LogViewerViewModel(data_directory / "logs", self)
+        self._updates = UpdateViewModel(self)
         self._preferences = preferences
         self._saved_search_service = saved_search_service
         self._appearance = AppearanceViewModel(preferences, self)
@@ -200,6 +203,10 @@ class SchoolFinderViewModel(QObject):
         return self._log_viewer
 
     @Property(QObject, constant=True)
+    def updates(self) -> QObject:
+        return self._updates
+
+    @Property(QObject, constant=True)
     def schoolTable(self) -> QObject:
         return self._operations.school_table
 
@@ -278,6 +285,10 @@ class SchoolFinderViewModel(QObject):
     @Slot(str, result="QVariant")
     def schoolDetails(self, school_id: str) -> dict[str, object]:
         return self._operations.school_details(school_id)
+
+    @Slot("QVariantMap", result="QVariantMap")
+    def schoolNavigationQrCodes(self, details: dict) -> dict[str, str]:
+        return school_navigation_qr_codes(details)
 
     @Slot(str, result="QVariant")
     def offlineSchoolDetails(self, school_id: str) -> dict[str, object]:

@@ -9,6 +9,10 @@ Frame {
 
     required property var window
     property var schoolDetails: window.selectedSchoolDetails
+    readonly property var qrSchoolId: root.schoolDetails.schoolId
+    readonly property var navigationQrCodes: qrToggle.checked && root.qrSchoolId !== undefined
+        ? window.viewModel.schoolNavigationQrCodes(root.schoolDetails) : ({})
+    onQrSchoolIdChanged: qrToggle.checked = false
     property var travelController: null
     property bool travelEnabled: false
     property bool travelHasOrigin: false
@@ -518,6 +522,87 @@ Frame {
                         text: root.normalizeSpanishText(root.schoolSettlementText())
                         color: window.textColor
                         wrapMode: Text.WordWrap
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: window.borderColor
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Button {
+                        id: qrToggle
+                        objectName: "schoolQrToggle"
+                        Layout.fillWidth: true
+                        checkable: true
+                        text: checked ? "Ocultar códigos QR de ubicación"
+                                      : "Mostrar códigos QR de ubicación"
+                    }
+
+                    Label {
+                        objectName: "schoolQrUnavailable"
+                        Layout.fillWidth: true
+                        visible: qrToggle.checked && !root.navigationQrCodes.googleMaps
+                        text: "No hay coordenadas válidas para generar los códigos QR."
+                        color: window.mutedTextColor
+                        wrapMode: Text.WordWrap
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        visible: !!root.navigationQrCodes.googleMaps
+                        columns: root.width >= 345 ? 2 : 1
+                        columnSpacing: 8
+                        rowSpacing: 8
+
+                        ColumnLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 4
+
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "Google Maps"
+                                color: window.textColor
+                            }
+
+                            Image {
+                                objectName: "schoolGoogleMapsQr"
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 144
+                                Layout.preferredHeight: 144
+                                source: root.navigationQrCodes.googleMaps || ""
+                                fillMode: Image.PreserveAspectFit
+                                smooth: false
+                                Accessible.name: "Código QR de Google Maps"
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 4
+
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "Waze"
+                                color: window.textColor
+                            }
+
+                            Image {
+                                objectName: "schoolWazeQr"
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 144
+                                Layout.preferredHeight: 144
+                                source: root.navigationQrCodes.waze || ""
+                                fillMode: Image.PreserveAspectFit
+                                smooth: false
+                                Accessible.name: "Código QR de Waze"
+                            }
+                        }
                     }
                 }
 

@@ -316,6 +316,26 @@ def run():
     assert child("schoolDetailsAlumnos").property("text") == "10"
     assert child("schoolDetailsSecciones").property("text") == "2"
     assert child("schoolDetailsOfferCount").property("text") == "1 oferta"
+    qr_toggle = child("schoolQrToggle")
+    assert not qr_toggle.property("checked")
+    assert not child("schoolGoogleMapsQr").property("visible")
+    qr_toggle.click()
+    application.processEvents()
+    for name in ("schoolGoogleMapsQr", "schoolWazeQr"):
+        image = child(name)
+        assert image.property("visible")
+        assert image.property("source").toString().startswith("data:image/png;base64,")
+        deadline = time.monotonic() + 5
+        while image.property("sourceSize").width() == 0 and time.monotonic() < deadline:
+            application.processEvents()
+            time.sleep(0.025)
+        assert image.property("sourceSize").width() > 0, (
+            image.property("status"),
+            [warning.toString() for warning in qml_warnings],
+        )
+    qr_toggle.click()
+    application.processEvents()
+    assert not child("schoolGoogleMapsQr").property("visible")
     assert (
         0 < school_details_card.property("height") < live_schools_map.property("height")
     )

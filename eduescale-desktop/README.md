@@ -111,6 +111,21 @@ licencia. Esa lista está en `eduescale/gui/assets/legal/third_party.json` y se
 genera con `uv run python scripts/maintenance/generate_third_party.py` tras cambiar
 dependencias; una prueba falla si el archivo queda desactualizado. La copia de
 `LICENSE` en `eduescale/gui/assets/legal/LICENSE.txt` debe ser idéntica a la de la raíz.
+
+Desde **Acerca de > Buscar actualizaciones** se puede consultar manualmente
+GitHub. Si hay una versión más reciente, se muestran sus notas y un botón abre
+la página oficial de la versión; la descarga y ejecución del instalador quedan
+en manos del usuario. No se ejecutan instaladores automáticamente. Como los
+instaladores no están firmados, Windows puede mostrar una advertencia y no se
+puede verificar criptográficamente su editor.
+
+Para publicar una actualización, crea una GitHub Release pública y estable con
+la etiqueta `desktop-vX.Y.Z`, que coincida con la versión de `pyproject.toml`,
+y adjunta el instalador `EduEscale-Setup-X.Y.Z.exe` generado para esa versión.
+Las releases de otros datos o plataformas no se consideran actualizaciones de
+Desktop. Sin una release que cumpla ese formato, la aplicación indicará que no
+hay versiones de Desktop publicadas.
+
 La interfaz, el mapa, sus datos, las
 imágenes y la fuente se compilan en `eduescale/gui/resources.rcc` a partir del manifiesto
 `eduescale/gui/resources.qrc`. Para regenerarlo desde `eduescale-desktop`,
@@ -179,6 +194,11 @@ puedes seguir seleccionando los límites geográficos. Los
 puntos corresponden a toda la base, antes de aplicar los filtros de búsqueda.
 En ambos mapas, **Agrupar colegios** permite activar o desactivar los grupos;
 está desmarcada por defecto y muestra los puntos individuales.
+La ficha de cada colegio con coordenadas válidas incluye dos códigos QR,
+para abrir su ubicación en Google Maps y Waze desde otro dispositivo. La sección
+está cerrada inicialmente y se despliega al pulsar **Mostrar códigos QR de ubicación**. Los
+códigos se generan localmente; las aplicaciones de destino pueden requerir
+conexión. Si faltan coordenadas válidas, la ficha lo indica.
 En el mapa de resultados, **Mostrar colegios** permite ocultar y volver a
 mostrar los puntos sin eliminar los datos ni las áreas de alcance. En el mapa
 de selección, la casilla de la base offline también puede ocultarlos sin quitar

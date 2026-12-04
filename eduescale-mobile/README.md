@@ -81,6 +81,10 @@ La interfaz usa la familia `sans-serif` de Android, basada en Roboto.
   provincia, departamento, CP, turno, gestión, todos los niveles educativos y
   los totales de alumnos y secciones, la distancia desde tu ubicación y
   opciones para abrir rutas en auto con Google Maps o Waze y compartir el enlace.
+- La ficha incluye dos códigos QR generados localmente para abrir la ubicación
+  del colegio en Google Maps o Waze desde otro dispositivo. La sección está
+  cerrada inicialmente y se despliega al pulsar **Códigos QR de ubicación**. Si las coordenadas
+  no son válidas, muestra un aviso en lugar de generar códigos.
 - Permite guardar comentarios en un historial por colegio, buscarlos por texto
   y editar comentarios con su fecha de modificación. Antes de borrar un
   comentario o cancelar una alarma, pide confirmación.

@@ -3,6 +3,7 @@ import sys
 import time
 from pathlib import Path
 
+from packaging.version import Version
 from PySide6.QtCore import (
     Q_ARG,
     QMetaObject,
@@ -38,6 +39,7 @@ from eduescale.gui.services.saved_search_service import PortableSavedSearchServi
 from eduescale.gui.services.school_search_service import SchoolSearchRequestService
 from eduescale.gui.services.school_search_workflow import SchoolSearchWorkflow
 from eduescale.gui.viewmodels import SchoolFinderViewModel
+from eduescale.gui.viewmodels.updates import DesktopRelease
 from eduescale.infrastructure.persistence.local_database import (
     SqliteOfflineDatabaseRepository,
 )
@@ -502,6 +504,19 @@ def assert_about_accessible():
     assert "0.1.0" in child("aboutVersionLabel").property("text")
     assert "MIT" in child("aboutLicenseLabel").property("text")
     assert child("aboutComponentList").property("count") > 50
+    assert child("checkDesktopUpdatesButton").property("visible")
+    assert not child("openDesktopUpdateButton").property("visible")
+    updates = view_model._updates
+    updates._release = DesktopRelease(Version("0.2.0"), "desktop-v0.2.0", "Cambios")
+    updates._status = "Disponible: versión 0.2.0."
+    updates.stateChanged.emit()
+    application.processEvents()
+    assert child("openDesktopUpdateButton").property("visible")
+    assert child("desktopUpdateNotes").property("visible")
+    assert "0.2.0" in child("desktopUpdateStatus").property("text")
+    updates._release = None
+    updates._status = ""
+    updates.stateChanged.emit()
     child("aboutLicenseButton").click()
     application.processEvents()
     assert "Permission is hereby granted" in child("aboutLicenseText").property("text")

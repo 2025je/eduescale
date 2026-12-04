@@ -16,6 +16,7 @@ from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
 from openpyxl.worksheet.worksheet import Worksheet
 
 from eduescale.infrastructure.exports.files import create_temporary_export_path
+from eduescale.infrastructure.navigation import google_maps_url
 
 HEADERS = (
     "#",
@@ -92,21 +93,6 @@ class _DistrictSheetState(TypedDict):
     table_start_row: int
     sheet_row_count: int
     table_order: int
-
-
-def google_maps_url(item: dict) -> str | None:
-    latitude = item.get("latitud")
-    longitude = item.get("longitud")
-    if (
-        isinstance(latitude, bool)
-        or not isinstance(latitude, (int, float))
-        or not -90 <= latitude <= 90
-        or isinstance(longitude, bool)
-        or not isinstance(longitude, (int, float))
-        or not -180 <= longitude <= 180
-    ):
-        return None
-    return f"https://www.google.com/maps/search/?api=1&query={latitude},{longitude}"
 
 
 def export_excel(

@@ -275,7 +275,7 @@
       "version": "26.3",
       "license": "Apache-2.0 OR BSD-2-Clause",
       "category": "Python",
-      "direct": false,
+      "direct": true,
       "url": "https://github.com/pypa/packaging"
     },
     {
@@ -413,6 +413,14 @@
       "category": "Python",
       "direct": true,
       "url": "https://scrapy.org/"
+    },
+    {
+      "name": "segno",
+      "version": "1.6.6",
+      "license": "BSD",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/heuer/segno/"
     },
     {
       "name": "service-identity",

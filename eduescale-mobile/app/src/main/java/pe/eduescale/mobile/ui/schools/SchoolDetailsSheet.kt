@@ -61,6 +61,7 @@ import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -286,6 +287,10 @@ internal fun SchoolDetailsSheet(
                     Spacer(Modifier.width(6.dp))
                     Text("📤 Compartir")
                 }
+            }
+            HorizontalDivider()
+            key(school.id) {
+                SchoolNavigationQrSection(school.coordinates)
             }
             HorizontalDivider()
             Text(

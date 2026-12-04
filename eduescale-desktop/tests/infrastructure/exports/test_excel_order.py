@@ -6,6 +6,7 @@ import pytest
 from openpyxl import load_workbook
 
 from eduescale.infrastructure.exports.excel import export_excel, google_maps_url
+from eduescale.infrastructure.navigation import waze_url
 
 
 @pytest.mark.parametrize(
@@ -16,11 +17,23 @@ from eduescale.infrastructure.exports.excel import export_excel, google_maps_url
         (91, -77),
         (-12, -181),
         (float("nan"), -77),
+        (-12, float("inf")),
         (True, -77),
+        (-12, False),
+        ("-12", -77),
     ],
 )
 def test_google_maps_url_is_empty_without_valid_coordinates(latitude, longitude):
     assert google_maps_url({"latitud": latitude, "longitud": longitude}) is None
+    assert waze_url({"latitud": latitude, "longitud": longitude}) is None
+
+
+def test_navigation_urls_preserve_coordinate_bounds():
+    coordinates = {"latitud": -90, "longitud": 180}
+    assert google_maps_url(coordinates) == (
+        "https://www.google.com/maps/search/?api=1&query=-90,180"
+    )
+    assert waze_url(coordinates) == "https://waze.com/ul?ll=-90,180&navigate=yes"
 
 
 def test_excel_orders_levels_and_management_as_requested(tmp_path):
