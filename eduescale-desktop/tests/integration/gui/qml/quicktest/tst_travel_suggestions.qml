@@ -40,10 +40,22 @@ TestCase {
         tryCompare(dialog, "visible", true)
         compare(model.count, 2)
         compare(dialog.selectedDistrictCount, 2)
+        var headerNames = [
+            "travelDistrictSortStraightDistance",
+            "travelDistrictSortStraightDuration",
+            "travelDistrictSortRoadDistance",
+            "travelDistrictSortRoadDuration"
+        ]
+        for (let index = 0; index < headerNames.length; index++) {
+            let button = findChild(dialog, headerNames[index])
+            verify(button !== null)
+            compare(button.contentItem.text, button.text)
+        }
         var header = findChild(dialog, "travelDistrictSortStraightDistance")
         header.click()
         compare(schoolWindow.travelDistrictSortKey, "straightDistanceSortValue")
         compare(schoolWindow.travelDistrictSortAscending, true)
+        compare(header.contentItem.text, header.text)
         header.click()
         compare(schoolWindow.travelDistrictSortAscending, false)
         var list = findChild(dialog, "travelDistrictSuggestionList")

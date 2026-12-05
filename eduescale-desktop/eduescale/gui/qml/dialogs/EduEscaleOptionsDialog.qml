@@ -30,7 +30,7 @@ StyledDialog {
         Label {
             objectName: "eduEscaleVersionInfo"
             Layout.fillWidth: true
-            text: "Versión del formato: " + viewModel.eduEscaleFormatVersion + "\nVersión de EduEscale Desktop: " + viewModel.eduEscaleApplicationVersion
+            text: "Versión del formato: " + eduEscaleOptionsDialog.viewModel.eduEscaleFormatVersion + "\nVersión de EduEscale Desktop: " + eduEscaleOptionsDialog.viewModel.eduEscaleApplicationVersion
             wrapMode: Text.Wrap
         }
 

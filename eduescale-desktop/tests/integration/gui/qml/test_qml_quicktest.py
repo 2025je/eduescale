@@ -65,6 +65,7 @@ def test_qml_with_qt_quick_test(tmp_path):
         "SchoolDetails::test_missingAddressCannotBeCopied",
         "SchoolDetails::test_settlement",
         "SchoolDetails::test_closeAndReopenResetsQr",
+        "SchoolDetails::test_schoolOfferDelegateDisplaysModelData",
         "SchoolDetails::test_zeroCoordinatesAreValid",
         "SearchActionBar::test_progressAndCancellation",
         "SearchActionBar::test_reviewAvailabilityAndSignal",

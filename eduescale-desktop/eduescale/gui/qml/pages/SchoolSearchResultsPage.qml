@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -37,7 +38,7 @@ Item {
     }
 
     Connections {
-        target: window.viewModel
+        target: root.window.viewModel
 
         function onSchoolLocationsReceived(locations) {
             liveSchoolsMap.appendSchoolLocations(locations)
@@ -46,26 +47,26 @@ Item {
         function onSchoolSearchStarted() {
             root.showTable = false
             schoolTableView.selectedRow = -1
-            window.schoolWizardState = "running"
-            window.workflowStep = 2
+            root.window.schoolWizardState = "running"
+            root.window.workflowStep = 2
         }
 
         function onSchoolSearchCompleted() {
-            window.schoolWizardState = "completed"
-            window.workflowStep = 3
+            root.window.schoolWizardState = "completed"
+            root.window.workflowStep = 3
             Qt.callLater(liveSchoolsMap.fitSchoolLocations)
         }
 
         function onSchoolSearchStopped(reason) {
-            window.schoolWizardState = reason
-            window.workflowStep = 3
+            root.window.schoolWizardState = reason
+            root.window.workflowStep = 3
             Qt.callLater(liveSchoolsMap.fitSchoolLocations)
         }
     }
 
     Rectangle {
         anchors.fill: parent
-        color: window.canvasColor
+        color: root.window.canvasColor
     }
 
     ColumnLayout {
@@ -80,11 +81,11 @@ Item {
                 objectName: "schoolWizardTitle"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: window.workflowStep === 2
+                text: root.window.workflowStep === 2
                     ? "Paso 3 de 4 · Descarga y mapa"
                     : "Paso 4 de 4 · Resultados"
-                color: window.textColor
-                font.pixelSize: window.appTitleFontSize
+                color: root.window.textColor
+                font.pixelSize: root.window.appTitleFontSize
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
             }
@@ -94,39 +95,39 @@ Item {
         Label {
             objectName: "schoolWizardStatusLabel"
             Layout.fillWidth: true
-            text: window.workflowStep === 2
-                ? window.schoolWizardState === "starting"
+            text: root.window.workflowStep === 2
+                ? root.window.schoolWizardState === "starting"
                     ? "Preparando la búsqueda..."
-                    : window.viewModel.progressMessage
-                : window.schoolWizardState === "completed"
-                ? window.viewModel.statusText
-                : window.schoolWizardState === "cancelled"
+                    : root.window.viewModel.progressMessage
+                : root.window.schoolWizardState === "completed"
+                ? root.window.viewModel.statusText
+                : root.window.schoolWizardState === "cancelled"
                 ? "Búsqueda cancelada. El mapa conserva los colegios parciales."
-                : window.schoolWizardErrorTitle.length
-                ? window.schoolWizardErrorTitle
-                : window.viewModel.statusText
-            color: window.textColor
+                : root.window.schoolWizardErrorTitle.length
+                ? root.window.schoolWizardErrorTitle
+                : root.window.viewModel.statusText
+            color: root.window.textColor
             font.weight: Font.DemiBold
             wrapMode: Text.WordWrap
         }
 
         Label {
             Layout.fillWidth: true
-            visible: window.schoolWizardErrorDetails.length > 0
-            text: window.schoolWizardErrorDetails
-            color: window.mutedTextColor
+            visible: root.window.schoolWizardErrorDetails.length > 0
+            text: root.window.schoolWizardErrorDetails
+            color: root.window.mutedTextColor
             wrapMode: Text.WordWrap
         }
 
         StyledProgressBar {
             objectName: "schoolWizardProgress"
             Layout.fillWidth: true
-            visible: window.workflowStep === 2
-                && window.viewModel.progressVisible
+            visible: root.window.workflowStep === 2
+                && root.window.viewModel.progressVisible
             from: 0
-            to: Math.max(window.viewModel.progressMaximum, 1)
-            value: window.viewModel.progressValue
-            indeterminate: window.viewModel.progressIndeterminate
+            to: Math.max(root.window.viewModel.progressMaximum, 1)
+            value: root.window.viewModel.progressValue
+            indeterminate: root.window.viewModel.progressIndeterminate
         }
 
         RowLayout {
@@ -159,28 +160,28 @@ Item {
 
             DistrictMap {
                 id: liveSchoolsMap
-                stateStore: window.viewModel
+                stateStore: root.window.viewModel
                 objectName: "liveSchoolsMap"
                 anchors.fill: parent
                 schoolMode: true
                 travelEnabled: true
-                autoSuggestTravelDistricts: window.workflowStep === 3
-                travelController: window.viewModel.travelTimes.results
-                basemapController: window.viewModel.basemap
-                selectedSchoolForTravel: window.selectedSchoolDetails.schoolId !== undefined
-                    ? window.selectedSchoolDetails : null
-                departmentMetadata: window.viewModel.mapDepartmentMetadata
-                provinceMetadata: window.viewModel.mapProvinceMetadata
-                districtCodes: window.viewModel.districtCodes
+                autoSuggestTravelDistricts: root.window.workflowStep === 3
+                travelController: root.window.viewModel.travelTimes.results
+                basemapController: root.window.viewModel.basemap
+                selectedSchoolForTravel: root.window.selectedSchoolDetails.schoolId !== undefined
+                    ? root.window.selectedSchoolDetails : null
+                departmentMetadata: root.window.viewModel.mapDepartmentMetadata
+                provinceMetadata: root.window.viewModel.mapProvinceMetadata
+                districtCodes: root.window.viewModel.districtCodes
                 onDistrictsSuggested: function(suggestions, parameters, controller) {
-                    window.showTravelDistrictSuggestions(
+                    root.window.showTravelDistrictSuggestions(
                         suggestions, parameters, controller
                     );
                 }
                 onSchoolSelected: function(schoolId) {
-                    var details = window.viewModel.schoolDetails(schoolId)
+                    var details = root.window.viewModel.schoolDetails(schoolId)
                     if (details.schoolId)
-                        window.selectedSchoolDetails = details
+                        root.window.selectedSchoolDetails = details
                 }
             }
 
@@ -190,8 +191,8 @@ Item {
                 anchors.fill: parent
                 visible: root.showTable
                 z: 5
-                color: window.surfaceColor
-                border.color: window.borderColor
+                color: root.window.surfaceColor
+                border.color: root.window.borderColor
                 radius: 6
                 clip: true
 
@@ -207,12 +208,12 @@ Item {
                         required property string display
                         implicitHeight: 34
                         implicitWidth: 100
-                        color: window.primarySubtleColor
+                        color: root.window.primarySubtleColor
                         Label {
                             anchors.fill: parent
                             anchors.margins: 8
                             text: parent.display
-                            color: window.primaryEmphasisColor
+                            color: root.window.primaryEmphasisColor
                             font.weight: Font.DemiBold
                             elide: Text.ElideRight
                             verticalAlignment: Text.AlignVCenter
@@ -232,9 +233,9 @@ Item {
                     property int hoveredRow: -1
                     property int selectedRow: -1
                     boundsBehavior: Flickable.StopAtBounds
-                    model: window.viewModel.schoolTable
+                    model: root.window.viewModel.schoolTable
                     columnWidthProvider: function(column) {
-                        return window.viewModel.schoolTable.columnWidth(column)
+                        return root.window.viewModel.schoolTable.columnWidth(column)
                     }
                     rowHeightProvider: function() { return 32 }
                     ScrollBar.vertical: StyledScrollBar {}
@@ -246,17 +247,17 @@ Item {
                         implicitHeight: 32
                         implicitWidth: 100
                         color: row === schoolTableView.selectedRow
-                            ? window.primarySubtleHoverColor
+                            ? root.window.primarySubtleHoverColor
                             : row === schoolTableView.hoveredRow
-                                ? window.primarySubtleColor
-                                : row % 2 === 0 ? window.surfaceColor : window.subtleSurfaceColor
+                                ? root.window.primarySubtleColor
+                                : row % 2 === 0 ? root.window.surfaceColor : root.window.subtleSurfaceColor
                         Label {
                             anchors.fill: parent
                             anchors.leftMargin: 8
                             anchors.rightMargin: 8
                             text: parent.display
                             color: parent.column === 0 && parent.display === "Ver en mapa"
-                                ? window.primaryColor : window.textColor
+                                ? root.window.primaryColor : root.window.textColor
                             font.underline: parent.column === 0
                                 && parent.display === "Ver en mapa"
                             elide: Text.ElideRight
@@ -286,7 +287,7 @@ Item {
                     anchors.centerIn: parent
                     visible: schoolTableView.rows === 0
                     text: "Aún no hay colegios para mostrar."
-                    color: window.mutedTextColor
+                    color: root.window.mutedTextColor
                 }
             }
 
@@ -294,9 +295,9 @@ Item {
                 anchors.centerIn: parent
                 visible: liveSchoolsMap.mapReady
                     && liveSchoolsMap.schoolPointCount === 0
-                    && window.workflowStep === 2
+                    && root.window.workflowStep === 2
                 text: "Los colegios con coordenadas aparecerán aquí mientras se descargan."
-                color: window.mutedTextColor
+                color: root.window.mutedTextColor
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 width: parent.width - 40
@@ -320,7 +321,7 @@ Item {
             Layout.fillWidth: true
             text: liveSchoolsMap.schoolPointCount.toLocaleString()
                 + " colegios con coordenadas en el mapa"
-            color: window.mutedTextColor
+            color: root.window.mutedTextColor
         }
 
         RowLayout {
@@ -331,19 +332,19 @@ Item {
 
             StyledButton {
                 objectName: "schoolWizardCancelButton"
-                visible: window.workflowStep === 2
-                enabled: window.viewModel.scrapeRunning
-                    && !window.viewModel.cancelRequested
-                text: window.viewModel.cancelRequested
+                visible: root.window.workflowStep === 2
+                enabled: root.window.viewModel.scrapeRunning
+                    && !root.window.viewModel.cancelRequested
+                text: root.window.viewModel.cancelRequested
                     ? "Cancelando..." : "Cancelar búsqueda"
                 variant: "danger"
-                onClicked: window.viewModel.cancelScrape()
+                onClicked: root.window.viewModel.cancelScrape()
             }
 
             StyledButton {
                 objectName: "schoolWizardExcelButton"
-                visible: window.workflowStep === 3
-                    && window.viewModel.exportsAvailable
+                visible: root.window.workflowStep === 3
+                    && root.window.viewModel.exportsAvailable
                 text: "Exportar Excel"
                 variant: "secondary"
                 onClicked: root.excelRequested()
@@ -351,8 +352,8 @@ Item {
 
             StyledButton {
                 objectName: "schoolWizardPdfButton"
-                visible: window.workflowStep === 3
-                    && window.viewModel.exportsAvailable
+                visible: root.window.workflowStep === 3
+                    && root.window.viewModel.exportsAvailable
                 text: "Exportar PDF"
                 variant: "secondary"
                 onClicked: root.pdfRequested()
@@ -360,8 +361,8 @@ Item {
 
             StyledButton {
                 objectName: "schoolWizardEduEscaleButton"
-                visible: window.workflowStep === 3
-                    && window.viewModel.exportsAvailable
+                visible: root.window.workflowStep === 3
+                    && root.window.viewModel.exportsAvailable
                 text: "Exportar .eduescale"
                 variant: "secondary"
                 onClicked: root.eduEscaleRequested()
@@ -369,10 +370,10 @@ Item {
 
             StyledButton {
                 objectName: "schoolWizardCloseButton"
-                visible: window.workflowStep === 3
+                visible: root.window.workflowStep === 3
                 text: "Volver a búsquedas"
                 variant: "primary"
-                onClicked: window.returnToSearchConfiguration()
+                onClicked: root.window.returnToSearchConfiguration()
             }
         }
     }

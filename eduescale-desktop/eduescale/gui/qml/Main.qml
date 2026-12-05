@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Universal
@@ -252,9 +253,9 @@ ApplicationWindow {
         if (!controller)
             return;
         var metrics = controller.districtMetrics;
-        for (var index = 0; index < travelDistrictSuggestionModel.count; index++) {
-            var code = travelDistrictSuggestionModel.get(index).code;
-            var districtMetrics = metrics[code] || {};
+        for (let index = 0; index < travelDistrictSuggestionModel.count; index++) {
+            let code = travelDistrictSuggestionModel.get(index).code;
+            let districtMetrics = metrics[code] || {};
             travelDistrictSuggestionModel.setRoleData(
                 index, "straightDistanceSortValue",
                 districtMetricSortValue(districtMetrics.straight, "distanceKm")
@@ -310,13 +311,13 @@ ApplicationWindow {
 
         var seen = new Set();
         var destinations = [];
-        for (var index = 0; index < suggestions.length; index++) {
-            var suggestion = suggestions[index];
-            var code = suggestion ? String(suggestion.code) : "";
+        for (let index = 0; index < suggestions.length; index++) {
+            let suggestion = suggestions[index];
+            let code = suggestion ? String(suggestion.code) : "";
             if (seen.has(code))
                 continue;
-            var latitude = suggestion ? Number(suggestion.latitude) : NaN;
-            var longitude = suggestion ? Number(suggestion.longitude) : NaN;
+            let latitude = suggestion ? Number(suggestion.latitude) : NaN;
+            let longitude = suggestion ? Number(suggestion.longitude) : NaN;
             if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
                     || latitude < -90 || latitude > 90
                     || longitude < -180 || longitude > 180) {
@@ -326,7 +327,7 @@ ApplicationWindow {
                 travelDistrictSuggestionsDialog.open();
                 return;
             }
-            var properties = viewModel.mapDistrictProperties(code);
+            let properties = viewModel.mapDistrictProperties(code);
             if (!properties) {
                 travelDistrictSuggestionModel.clear();
                 travelDistrictSuggestionsDialog.errorMessage =
@@ -336,7 +337,7 @@ ApplicationWindow {
             }
             seen.add(code);
             destinations.push({code, latitude, longitude});
-            var label = [properties.district, properties.province, properties.department]
+            let label = [properties.district, properties.province, properties.department]
                 .filter(Boolean).join(" · ");
             travelDistrictSuggestionModel.append({
                 code: code,
@@ -483,6 +484,7 @@ ApplicationWindow {
                     ]
 
                     delegate: Rectangle {
+                        id: workflowStepDelegate
                         required property int index
                         required property var modelData
 
@@ -501,23 +503,23 @@ ApplicationWindow {
                             spacing: 6
 
                             MaterialSymbol {
-                                symbolName: index < window.workflowStep
-                                    ? "check_circle" : modelData.icon
+                                symbolName: workflowStepDelegate.index < window.workflowStep
+                                    ? "check_circle" : workflowStepDelegate.modelData.icon
                                 symbolSize: 18
-                                symbolColor: index <= window.workflowStep
+                                symbolColor: workflowStepDelegate.index <= window.workflowStep
                                     ? window.primaryColor
                                     : window.mutedTextColor
                             }
 
                             Label {
                                 Layout.fillWidth: true
-                                text: modelData.label
+                                text: workflowStepDelegate.modelData.label
                                 elide: Text.ElideRight
-                                color: index <= window.workflowStep
+                                color: workflowStepDelegate.index <= window.workflowStep
                                     ? window.primaryEmphasisColor
                                     : window.mutedTextColor
                                 font.pixelSize: window.smallFontSize
-                                font.weight: index === window.workflowStep
+                                font.weight: workflowStepDelegate.index === window.workflowStep
                                     ? Font.DemiBold : Font.Normal
                             }
                         }
@@ -528,7 +530,7 @@ ApplicationWindow {
 
         SearchConfigurationPage {
             id: searchConfiguration
-            window: window
+            window: window // qmllint disable id-shadows-member
             headerHeight: dashboardHeader.height
             stepHeaderHeight: wizardStepHeader.height
             stepHeaderBottomMargin: wizardStepHeader.Layout.bottomMargin
@@ -560,7 +562,7 @@ ApplicationWindow {
         property point dragStartGlobal: Qt.point(0, 0)
         property real dragStartX: 0
         property real dragStartY: 0
-        readonly property int selectedDistrictCount: travelDistrictSuggestionModel.selectedCount
+        readonly property int selectedDistrictCount: window.travelDistrictSuggestionModel.selectedCount
         title: "Distritos dentro del área de alcance"
         modal: true
         width: Math.min(window.width - 40, 760)
@@ -662,7 +664,7 @@ ApplicationWindow {
                 wrapMode: Text.WordWrap
                 text: travelDistrictSuggestionsDialog.errorMessage.length
                     ? travelDistrictSuggestionsDialog.errorMessage
-                    : "Se encontraron " + travelDistrictSuggestionModel.count
+                    : "Se encontraron " + window.travelDistrictSuggestionModel.count
                         + " distritos. Desmarca los que no quieras incluir."
                 color: window.textColor
             }
@@ -699,14 +701,14 @@ ApplicationWindow {
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: travelDistrictSuggestionModel.count > 0
+                visible: window.travelDistrictSuggestionModel.count > 0
 
                 StyledButton {
                     variant: "secondary"
                     text: "Seleccionar todos"
                     onClicked: {
-                        for (var index = 0; index < travelDistrictSuggestionModel.count; index++)
-                            travelDistrictSuggestionModel.setRoleData(index, "selected", true);
+                        for (let index = 0; index < window.travelDistrictSuggestionModel.count; index++)
+                            window.travelDistrictSuggestionModel.setRoleData(index, "selected", true);
                     }
                 }
 
@@ -714,8 +716,8 @@ ApplicationWindow {
                     variant: "secondary"
                     text: "Deseleccionar todos"
                     onClicked: {
-                        for (var index = 0; index < travelDistrictSuggestionModel.count; index++)
-                            travelDistrictSuggestionModel.setRoleData(index, "selected", false);
+                        for (let index = 0; index < window.travelDistrictSuggestionModel.count; index++)
+                            window.travelDistrictSuggestionModel.setRoleData(index, "selected", false);
                     }
                 }
 
@@ -730,7 +732,7 @@ ApplicationWindow {
             RowLayout {
                 objectName: "travelDistrictSuggestionTableHeader"
                 Layout.fillWidth: true
-                visible: travelDistrictSuggestionModel.count > 0
+                visible: window.travelDistrictSuggestionModel.count > 0
                 spacing: 6
 
                 Label {
@@ -742,6 +744,7 @@ ApplicationWindow {
                     color: window.mutedTextColor
                 }
                 Button {
+                    id: straightDistanceSortButton
                     objectName: "travelDistrictSortStraightDistance"
                     Layout.minimumWidth: 58
                     Layout.preferredWidth: 72
@@ -752,7 +755,7 @@ ApplicationWindow {
                     )
                     Accessible.name: "Ordenar por distancia en línea recta"
                     contentItem: Label {
-                        text: parent.text
+                        text: straightDistanceSortButton.text
                         color: window.mutedTextColor
                         font.pixelSize: window.bodyFontSize
                         font.weight: Font.DemiBold
@@ -765,6 +768,7 @@ ApplicationWindow {
                     )
                 }
                 Button {
+                    id: straightDurationSortButton
                     objectName: "travelDistrictSortStraightDuration"
                     Layout.minimumWidth: 58
                     Layout.preferredWidth: 72
@@ -775,7 +779,7 @@ ApplicationWindow {
                     )
                     Accessible.name: "Ordenar por tiempo en línea recta"
                     contentItem: Label {
-                        text: parent.text
+                        text: straightDurationSortButton.text
                         color: window.mutedTextColor
                         font.pixelSize: window.bodyFontSize
                         font.weight: Font.DemiBold
@@ -788,6 +792,7 @@ ApplicationWindow {
                     )
                 }
                 Button {
+                    id: roadDistanceSortButton
                     objectName: "travelDistrictSortRoadDistance"
                     Layout.minimumWidth: 58
                     Layout.preferredWidth: 82
@@ -798,7 +803,7 @@ ApplicationWindow {
                     )
                     Accessible.name: "Ordenar por distancia por carretera"
                     contentItem: Label {
-                        text: parent.text
+                        text: roadDistanceSortButton.text
                         color: window.mutedTextColor
                         font.pixelSize: window.bodyFontSize
                         font.weight: Font.DemiBold
@@ -811,6 +816,7 @@ ApplicationWindow {
                     )
                 }
                 Button {
+                    id: roadDurationSortButton
                     objectName: "travelDistrictSortRoadDuration"
                     Layout.minimumWidth: 58
                     Layout.preferredWidth: 82
@@ -821,7 +827,7 @@ ApplicationWindow {
                     )
                     Accessible.name: "Ordenar por tiempo por carretera"
                     contentItem: Label {
-                        text: parent.text
+                        text: roadDurationSortButton.text
                         color: window.mutedTextColor
                         font.pixelSize: window.bodyFontSize
                         font.weight: Font.DemiBold
@@ -842,10 +848,13 @@ ApplicationWindow {
                 Layout.minimumHeight: 160
                 Layout.preferredHeight: 360
                 clip: true
-                visible: travelDistrictSuggestionModel.count > 0
-                model: travelDistrictSuggestionModel
+                visible: window.travelDistrictSuggestionModel.count > 0
+                model: window.travelDistrictSuggestionModel
                 spacing: 2
                 delegate: RowLayout {
+                    id: suggestionDelegate
+                    required property int index
+                    required property var model
                     width: ListView.view.width
                     spacing: 6
 
@@ -853,38 +862,38 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 180
                         Layout.preferredWidth: 240
-                        text: model.label
-                        checked: model.selected
-                        onToggled: travelDistrictSuggestionModel.setRoleData(
-                            index, "selected", checked
+                        text: suggestionDelegate.model.label
+                        checked: suggestionDelegate.model.selected
+                        onToggled: window.travelDistrictSuggestionModel.setRoleData(
+                            suggestionDelegate.index, "selected", checked
                         )
                     }
                     Label {
                         objectName: "travelDistrictSuggestionStraightDistance"
                         Layout.minimumWidth: 58
                         Layout.preferredWidth: 72
-                        text: model.straightDistanceText
+                        text: suggestionDelegate.model.straightDistanceText
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
                     Label {
                         Layout.minimumWidth: 58
                         Layout.preferredWidth: 72
-                        text: model.straightDurationText
+                        text: suggestionDelegate.model.straightDurationText
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
                     Label {
                         Layout.minimumWidth: 58
                         Layout.preferredWidth: 82
-                        text: model.roadDistanceText
+                        text: suggestionDelegate.model.roadDistanceText
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
                     Label {
                         Layout.minimumWidth: 58
                         Layout.preferredWidth: 82
-                        text: model.roadDurationText
+                        text: suggestionDelegate.model.roadDurationText
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
@@ -908,8 +917,8 @@ ApplicationWindow {
                         && !travelDistrictSuggestionsDialog.errorMessage.length
                     onClicked: {
                         var codes = [];
-                        for (var index = 0; index < travelDistrictSuggestionModel.count; index++) {
-                            var item = travelDistrictSuggestionModel.get(index);
+                        for (let index = 0; index < window.travelDistrictSuggestionModel.count; index++) {
+                            let item = window.travelDistrictSuggestionModel.get(index);
                             if (item.selected)
                                 codes.push(item.code);
                         }
@@ -930,7 +939,7 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFile
         nameFilters: ["Base de datos EduEscale (*.sqlite3)"]
         onAccepted: {
-            if (viewModel.selectOfflineDatabase(selectedFile.toString()))
+            if (window.viewModel.selectOfflineDatabase(selectedFile.toString()))
                 offlineDatabaseSummaryDialog.open()
         }
     }
@@ -947,8 +956,8 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         nameFilters: ["Base de datos EduEscale (*.sqlite3)"]
         defaultSuffix: "sqlite3"
-        currentFile: viewModel.defaultOfflineDatabaseUrl
-        onAccepted: viewModel.updateOfflineDatabase(selectedFile.toString())
+        currentFile: window.viewModel.defaultOfflineDatabaseUrl
+        onAccepted: window.viewModel.updateOfflineDatabase(selectedFile.toString())
     }
 
     FileDialog {
@@ -958,7 +967,7 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         nameFilters: ["Libro de Excel (*.xlsx)"]
         defaultSuffix: "xlsx"
-        currentFile: viewModel.defaultOutputUrl
+        currentFile: window.viewModel.defaultOutputUrl
         onAccepted: window.requestConfirmation("excel", selectedFile.toString())
     }
 
@@ -969,7 +978,7 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         nameFilters: ["Documento PDF (*.pdf)"]
         defaultSuffix: "pdf"
-        currentFile: viewModel.defaultPdfOutputUrl
+        currentFile: window.viewModel.defaultPdfOutputUrl
         onAccepted: window.requestConfirmation("pdf", selectedFile.toString())
     }
 
@@ -980,7 +989,7 @@ ApplicationWindow {
         fileMode: FileDialog.SaveFile
         nameFilters: ["Archivo EduEscale (*.eduescale)"]
         defaultSuffix: "eduescale"
-        currentFile: viewModel.defaultEduEscaleOutputUrl
+        currentFile: window.viewModel.defaultEduEscaleOutputUrl
         onAccepted: {
             eduEscaleOptionsDialog.outputUrl = selectedFile.toString()
             eduEscaleOptionsDialog.open()
@@ -1006,11 +1015,11 @@ ApplicationWindow {
         objectName: "exportConfirmationDialog"
         onConfirmed: {
             if (window.pendingAction === "excel") {
-                viewModel.exportExcelFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps)
+                window.viewModel.exportExcelFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps)
             } else if (window.pendingAction === "pdf") {
-                viewModel.exportPdfFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps)
+                window.viewModel.exportPdfFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps)
             } else if (window.pendingAction === "eduescale") {
-                viewModel.exportEduEscaleFile(
+                window.viewModel.exportEduEscaleFile(
                         window.pendingOutputUrl,
                         window.pendingEduEscalePassword,
                         window.pendingEduEscaleCompressed
@@ -1029,11 +1038,11 @@ ApplicationWindow {
 
     SchoolSearchReviewPage {
         id: schoolWizardReviewPage
-        window: window
+        window: window // qmllint disable id-shadows-member
     }
     SchoolSearchResultsPage {
         id: schoolWizardPage
-        window: window
+        window: window // qmllint disable id-shadows-member
         onExcelRequested: excelSaveDialog.open()
         onPdfRequested: pdfSaveDialog.open()
         onEduEscaleRequested: eduEscaleSaveDialog.open()
@@ -1060,7 +1069,7 @@ ApplicationWindow {
     }
 
     Connections {
-        target: viewModel
+        target: window.viewModel
 
         function onErrorRaised(title, details) {
             if (schoolWizardPage.visible && window.workflowStep >= 2) {

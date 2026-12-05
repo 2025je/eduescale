@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import EduEscale.Gui.Dialogs 1.0
@@ -19,8 +20,8 @@ TestCase {
             return item
         if (!item.children)
             return null
-        for (var index = 0; index < item.children.length; index++) {
-            var found = findByText(item.children[index], text)
+        for (let index = 0; index < item.children.length; index++) {
+            let found = findByText(item.children[index], text)
             if (found)
                 return found
         }

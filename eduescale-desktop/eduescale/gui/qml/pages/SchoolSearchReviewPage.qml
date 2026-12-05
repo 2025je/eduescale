@@ -19,7 +19,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: window.canvasColor
+        color: root.window.canvasColor
     }
 
     ColumnLayout {
@@ -35,8 +35,8 @@ Item {
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
                 text: "Paso 2 de 4 · Revisar búsqueda"
-                color: window.textColor
-                font.pixelSize: window.appTitleFontSize
+                color: root.window.textColor
+                font.pixelSize: root.window.appTitleFontSize
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
             }
@@ -45,10 +45,10 @@ Item {
 
         Label {
             Layout.fillWidth: true
-            text: window.viewModel.dataSource === "offline"
+            text: root.window.viewModel.dataSource === "offline"
                 ? "Se buscarán los datos de las búsquedas seleccionadas en la base offline."
                 : "Se descargarán los datos de ESCALE para las búsquedas seleccionadas."
-            color: window.mutedTextColor
+            color: root.window.mutedTextColor
             wrapMode: Text.WordWrap
         }
 
@@ -60,9 +60,9 @@ Item {
             padding: 16
 
             background: Rectangle {
-                radius: window.cardRadius
-                color: window.surfaceColor
-                border.color: window.borderColor
+                radius: root.window.cardRadius
+                color: root.window.surfaceColor
+                border.color: root.window.borderColor
             }
 
             ColumnLayout {
@@ -72,7 +72,7 @@ Item {
                 Label {
                     Layout.fillWidth: true
                     text: "Búsquedas que se ejecutarán"
-                    color: window.textColor
+                    color: root.window.textColor
                     font.weight: Font.DemiBold
                 }
 
@@ -119,8 +119,8 @@ Item {
                     Label {
                         objectName: "searchReviewSummary"
                         width: summaryScroll.contentWidth
-                        text: window.currentSearchSummary()
-                        color: window.mutedTextColor
+                        text: root.window.currentSearchSummary()
+                        color: root.window.mutedTextColor
                         wrapMode: Text.Wrap
                     }
                 }
@@ -134,7 +134,7 @@ Item {
                 objectName: "backToSearchButton"
                 text: "Volver a configurar"
                 variant: "secondary"
-                onClicked: window.returnToSearchConfiguration()
+                onClicked: root.window.returnToSearchConfiguration()
             }
 
             Item { Layout.fillWidth: true }
@@ -143,7 +143,7 @@ Item {
                 objectName: "startSearchButton"
                 text: "Iniciar búsqueda"
                 variant: "primary"
-                onClicked: window.startSchoolSearch()
+                onClicked: root.window.startSchoolSearch()
             }
         }
     }

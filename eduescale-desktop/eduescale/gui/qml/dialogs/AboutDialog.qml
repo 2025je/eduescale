@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -156,6 +157,7 @@ StyledDialog {
             }
 
             delegate: Frame {
+                id: componentDelegate
                 required property var modelData
                 width: componentList.width - componentScrollBar.width
                 padding: 8
@@ -173,14 +175,15 @@ StyledDialog {
                     Label {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 0
-                        text: modelData.name
+                        text: componentDelegate.modelData.name
                         color: EduStyle.Style.textColor
                         elide: Text.ElideRight
                     }
 
                     Label {
                         Layout.preferredWidth: 110
-                        text: modelData.version ? "v" + modelData.version : "Sin versión"
+                        text: componentDelegate.modelData.version
+                            ? "v" + componentDelegate.modelData.version : "Sin versión"
                         horizontalAlignment: Text.AlignLeft
                         color: EduStyle.Style.mutedTextColor
                         elide: Text.ElideRight
@@ -188,13 +191,13 @@ StyledDialog {
 
                     Label {
                         Layout.preferredWidth: 90
-                        text: modelData.direct ? "Directa" : "Transitiva"
+                        text: componentDelegate.modelData.direct ? "Directa" : "Transitiva"
                         color: EduStyle.Style.mutedTextColor
                     }
 
                     Label {
                         Layout.preferredWidth: 220
-                        text: modelData.license
+                        text: componentDelegate.modelData.license
                         color: EduStyle.Style.textColor
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight

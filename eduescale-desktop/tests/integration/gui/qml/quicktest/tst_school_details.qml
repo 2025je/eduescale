@@ -28,6 +28,33 @@ TestCase {
         verify(testSetup.selectSchool({}))
     }
 
+    function findByText(item, text) {
+        if (item.text === text)
+            return item
+        if (!item.children)
+            return null
+        for (let index = 0; index < item.children.length; index++) {
+            let found = findByText(item.children[index], text)
+            if (found)
+                return found
+        }
+        return null
+    }
+
+    function test_schoolOfferDelegateDisplaysModelData() {
+        verify(testSetup.selectSchool({
+            schoolId: "offer",
+            ofertaEducativa: [{
+                nivel: "primaria", turno: "Mañana", alumnos: 42, secciones: 3
+            }]
+        }))
+        var offers = findChild(card, "schoolOfferList")
+        tryCompare(offers, "count", 1)
+        tryVerify(function() { return offers.itemAt(0) !== null })
+        verify(findByText(offers.itemAt(0), "Primaria · Mañana") !== null)
+        verify(findByText(offers.itemAt(0), "42 alumnos · 3 secciones") !== null)
+    }
+
     function test_qrCollapsedAndResetsForAnotherSchool() {
         compare(qrToggle.checked, false)
         qrToggle.click()

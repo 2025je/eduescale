@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -39,8 +40,8 @@ ScrollView {
             return
         districtMap.saveState()
         var searches = []
-        for (var index = 0; index < filterSetsModel.count; index++) {
-            var item = filterSetsModel.get(index)
+        for (let index = 0; index < filterSetsModel.count; index++) {
+            let item = filterSetsModel.get(index)
             searches.push({
                 name: item.name, regionCode: item.regionCode,
                 provinceCode: item.provinceCode, districtCode: item.districtCode,
@@ -63,25 +64,25 @@ ScrollView {
 
     function restoreLocations() {
         if (pendingRegion) {
-            var regionIndex = departmentCombo.indexOfValue(pendingRegion)
+            let regionIndex = departmentCombo.indexOfValue(pendingRegion)
             if (regionIndex < 0)
                 return
-            var region = pendingRegion
+            let region = pendingRegion
             pendingRegion = ""
             departmentCombo.currentIndex = regionIndex
             viewModel.selectRegion(region)
         }
         if (pendingProvince) {
-            var provinceIndex = provinceCombo.indexOfValue(pendingProvince)
+            let provinceIndex = provinceCombo.indexOfValue(pendingProvince)
             if (provinceIndex < 0)
                 return
-            var province = pendingProvince
+            let province = pendingProvince
             pendingProvince = ""
             provinceCombo.currentIndex = provinceIndex
             viewModel.selectProvince(province)
         }
         if (pendingDistrict) {
-            var districtIndex = districtCombo.indexOfValue(pendingDistrict)
+            let districtIndex = districtCombo.indexOfValue(pendingDistrict)
             if (districtIndex < 0)
                 return
             districtCombo.currentIndex = districtIndex
@@ -106,10 +107,10 @@ ScrollView {
         technologicalLevel.checked = levels.indexOf("superior_tecnologica") >= 0
         cetproLevel.checked = levels.indexOf("cetpro") >= 0
         if (Array.isArray(state.searches))
-            for (var i = 0; i < state.searches.length; i++)
+            for (let i = 0; i < state.searches.length; i++)
                 filterSetsModel.append(state.searches[i])
         if (Array.isArray(state.districts)) {
-            var knownDistricts = state.districts.filter(
+            let knownDistricts = state.districts.filter(
                 code => viewModel.districtCodes.indexOf(String(code)) >= 0
             )
             if (knownDistricts.length !== state.districts.length)
@@ -130,7 +131,7 @@ ScrollView {
         onTriggered: filterScrollView.saveState()
     }
     Connections {
-        target: viewModel
+        target: filterScrollView.viewModel
         function onRegionsChanged() { Qt.callLater(filterScrollView.restoreLocations) }
         function onProvincesChanged() { Qt.callLater(filterScrollView.restoreLocations) }
         function onDistrictsChanged() { Qt.callLater(filterScrollView.restoreLocations) }
@@ -158,7 +159,7 @@ ScrollView {
         if (!Array.isArray(values))
             return [];
         var result = [];
-        for (var index = 0; index < values.length; index++) {
+        for (let index = 0; index < values.length; index++) {
             if (values[index] !== undefined && values[index] !== null)
                 result.push(String(values[index]));
         }
@@ -216,9 +217,9 @@ ScrollView {
             return false;
         }
         var uniqueCodes = [];
-        for (var index = 0; index < codes.length; index++) {
-            var code = String(codes[index]);
-            var properties = viewModel.mapDistrictProperties(code);
+        for (let index = 0; index < codes.length; index++) {
+            let code = String(codes[index]);
+            let properties = viewModel.mapDistrictProperties(code);
             if (!properties) {
                 filterNotice = "No se encontró la información de uno de los distritos sugeridos.";
                 return false;
@@ -300,14 +301,14 @@ ScrollView {
 
         var added = 0;
         var duplicates = 0;
-        for (var codeIndex = 0; codeIndex < selectedCodes.length; codeIndex++) {
-            var districtCode = selectedCodes[codeIndex];
-            var properties = districtCode ? viewModel.mapDistrictProperties(districtCode) : null;
+        for (let codeIndex = 0; codeIndex < selectedCodes.length; codeIndex++) {
+            let districtCode = selectedCodes[codeIndex];
+            let properties = districtCode ? viewModel.mapDistrictProperties(districtCode) : null;
             if (districtCode && !properties) {
                 filterNotice = "No se encontró la información de uno de los distritos seleccionados.";
                 return;
             }
-            var filterSet = {
+            let filterSet = {
                 name: "Búsqueda " + (filterSetsModel.count + 1),
                 regionCode: "",
                 provinceCode: "",
@@ -318,9 +319,9 @@ ScrollView {
                 management: selectedManagement(),
                 level: selectedLevels()
             };
-            var key = viewModel.savedSearchKey(filterSet);
-            var alreadyAdded = false;
-            for (var index = 0; index < filterSetsModel.count; index++) {
+            let key = viewModel.savedSearchKey(filterSet);
+            let alreadyAdded = false;
+            for (let index = 0; index < filterSetsModel.count; index++) {
                 if (viewModel.savedSearchKey(filterSetsModel.get(index)) === key) {
                     alreadyAdded = true;
                     break;
@@ -345,8 +346,8 @@ ScrollView {
 
     function selectedFilterSets() {
         var filterSets = [];
-        for (var index = 0; index < filterSetsModel.count; index++) {
-            var filterSet = filterSetsModel.get(index);
+        for (let index = 0; index < filterSetsModel.count; index++) {
+            let filterSet = filterSetsModel.get(index);
             filterSets.push({
                 name: filterSet.name,
                 region_code: filterSet.regionCode,
@@ -364,9 +365,9 @@ ScrollView {
 
     function currentSearchSummary() {
         var summary = [];
-        for (var index = 0; index < filterSetsModel.count; index++) {
-            var search = filterSetsModel.get(index);
-            var location = [];
+        for (let index = 0; index < filterSetsModel.count; index++) {
+            let search = filterSetsModel.get(index);
+            let location = [];
             if (search.regionLabel)
                 location.push(search.regionLabel);
             if (search.provinceLabel)
@@ -412,7 +413,7 @@ ScrollView {
             id: searchWorkspace
             objectName: "searchWorkspace"
             Layout.fillWidth: true
-            columns: window.width < 1100 ? 1 : 2
+            columns: filterScrollView.window.width < 1100 ? 1 : 2
             columnSpacing: 12
             rowSpacing: 12
 
@@ -424,10 +425,10 @@ ScrollView {
                 Layout.preferredWidth: searchWorkspace.columns === 2 ? filterScrollView.availableWidth * 0.66 : filterScrollView.availableWidth
                 padding: 14
                 background: Rectangle {
-                    radius: window.cardRadius
-                    color: window.surfaceColor
+                    radius: filterScrollView.window.cardRadius
+                    color: filterScrollView.window.surfaceColor
                     border.width: 1
-                    border.color: window.borderColor
+                    border.color: filterScrollView.window.borderColor
                 }
 
                 ColumnLayout {
@@ -436,8 +437,8 @@ ScrollView {
 
                     Label {
                         text: "Ubicación y criterios"
-                        color: window.textColor
-                        font.pixelSize: window.sectionTitleFontSize
+                        color: filterScrollView.window.textColor
+                        font.pixelSize: filterScrollView.window.sectionTitleFontSize
                         font.weight: Font.DemiBold
                     }
 
@@ -446,7 +447,7 @@ ScrollView {
                         objectName: "filterGrid"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        columns: window.width < 720 ? 1 : 2
+                        columns: filterScrollView.window.width < 720 ? 1 : 2
                         columnSpacing: 12
                         rowSpacing: 6
 
@@ -466,14 +467,14 @@ ScrollView {
                                 onCurrentIndexChanged: filterScrollView.scheduleStateSave()
                                 objectName: "locationTabs"
                                 Layout.fillWidth: true
-                                enabled: !viewModel.scrapeRunning
+                                enabled: !filterScrollView.viewModel.scrapeRunning
                                 padding: 4
                                 spacing: 2
                                 background: Rectangle {
-                                    radius: window.controlRadius
+                                    radius: filterScrollView.window.controlRadius
                                     color: EduStyle.Style.tabTrackColor
                                     border.width: 1
-                                    border.color: window.borderColor
+                                    border.color: filterScrollView.window.borderColor
                                 }
 
                                 StyledTabButton {
@@ -516,7 +517,7 @@ ScrollView {
                                             id: mapLevelLabel
                                             objectName: "mapLevelLabel"
                                             Layout.fillWidth: true
-                                            color: window.textColor
+                                            color: filterScrollView.window.textColor
                                             font.weight: Font.DemiBold
                                             text: "Selecciona distritos en el mapa"
                                         }
@@ -524,31 +525,31 @@ ScrollView {
 
                                     DistrictMap {
                                         id: districtMap
-                                        stateStore: viewModel
+                                        stateStore: filterScrollView.viewModel
                                         objectName: "districtMap"
-                                        schoolOverlayControl: viewModel.dataSource === "offline"
-                                        schoolOverlay: viewModel.dataSource === "offline" && districtMap.schoolLocationsVisible
+                                        schoolOverlayControl: filterScrollView.viewModel.dataSource === "offline"
+                                        schoolOverlay: filterScrollView.viewModel.dataSource === "offline" && districtMap.schoolLocationsVisible
                                         travelEnabled: true
                                         autoSuggestTravelDistricts: true
-                                        travelController: viewModel.travelTimes.offline
-                                        basemapController: viewModel.basemap
+                                        travelController: filterScrollView.viewModel.travelTimes.offline
+                                        basemapController: filterScrollView.viewModel.basemap
                                         selectedSchoolForTravel: filterScrollView.selectedOfflineSchoolDetails.schoolId !== undefined ? filterScrollView.selectedOfflineSchoolDetails : null
                                         Layout.fillWidth: true
                                         Layout.fillHeight: true
                                         Layout.minimumHeight: 250
                                         Layout.preferredHeight: 300
-                                        enabled: !viewModel.scrapeRunning
+                                        enabled: !filterScrollView.viewModel.scrapeRunning
                                         mapLevel: filterScrollView.mapLevel
                                         parentCodes: []
                                         selectionCodes: filterScrollView.selectedDistrictCodes
-                                        departmentMetadata: viewModel.mapDepartmentMetadata
-                                        provinceMetadata: viewModel.mapProvinceMetadata
-                                        districtCodes: viewModel.districtCodes
+                                        departmentMetadata: filterScrollView.viewModel.mapDepartmentMetadata
+                                        provinceMetadata: filterScrollView.viewModel.mapProvinceMetadata
+                                        districtCodes: filterScrollView.viewModel.districtCodes
                                         onSelectedCodesChanged: filterScrollView.filterNotice = ""
                                         onDistrictsSuggested: function (
                                             suggestions, parameters, controller
                                         ) {
-                                            window.showTravelDistrictSuggestions(
+                                            filterScrollView.window.showTravelDistrictSuggestions(
                                                 suggestions, parameters, controller
                                             );
                                         }
@@ -556,21 +557,21 @@ ScrollView {
                                             filterScrollView.updateMapSelection(level, codes);
                                         }
                                         onSchoolSelected: function (schoolId) {
-                                            var details = viewModel.offlineSchoolDetails(schoolId);
+                                            var details = filterScrollView.viewModel.offlineSchoolDetails(schoolId);
                                             if (details.schoolId)
                                                 filterScrollView.selectedOfflineSchoolDetails = details;
                                         }
                                         onOfflineSchoolVisibilityChanged: function (visible) {
-                                            viewModel.setOfflineMapVisible(visible);
+                                            filterScrollView.viewModel.setOfflineMapVisible(visible);
                                         }
                                         Component.onCompleted: Qt.callLater(function () {
-                                            viewModel.setOfflineMapVisible(districtMap.schoolLocationsVisible);
+                                            filterScrollView.viewModel.setOfflineMapVisible(districtMap.schoolLocationsVisible);
                                         })
                                     }
 
                                     Loader {
                                         id: offlineDetailsLoader
-                                        property var ownerWindow: window
+                                        property var ownerWindow: filterScrollView.window
                                         parent: districtMap.mapSurfaceItem
                                         anchors.fill: parent
                                         z: 3
@@ -600,15 +601,15 @@ ScrollView {
                                         id: departmentCombo
                                         objectName: "departmentCombo"
                                         Layout.fillWidth: true
-                                        model: viewModel.regions
+                                        model: filterScrollView.viewModel.regions
                                         textRole: "label"
                                         valueRole: "code"
-                                        enabled: viewModel.regionsEnabled && !viewModel.scrapeRunning
+                                        enabled: filterScrollView.viewModel.regionsEnabled && !filterScrollView.viewModel.scrapeRunning
                                         onActivated: function (index) {
                                             filterScrollView.pendingRegion = ""
                                             filterScrollView.pendingProvince = ""
                                             filterScrollView.pendingDistrict = ""
-                                            viewModel.selectRegion(currentValue);
+                                            filterScrollView.viewModel.selectRegion(currentValue);
                                             provinceCombo.currentIndex = 0;
                                             districtCombo.currentIndex = 0;
                                             filterScrollView.filterNotice = "";
@@ -619,14 +620,14 @@ ScrollView {
                                         id: provinceCombo
                                         objectName: "provinceCombo"
                                         Layout.fillWidth: true
-                                        model: viewModel.provinces
+                                        model: filterScrollView.viewModel.provinces
                                         textRole: "label"
                                         valueRole: "code"
-                                        enabled: viewModel.provincesEnabled && !viewModel.scrapeRunning
+                                        enabled: filterScrollView.viewModel.provincesEnabled && !filterScrollView.viewModel.scrapeRunning
                                         onActivated: function (index) {
                                             filterScrollView.pendingProvince = ""
                                             filterScrollView.pendingDistrict = ""
-                                            viewModel.selectProvince(currentValue);
+                                            filterScrollView.viewModel.selectProvince(currentValue);
                                             districtCombo.currentIndex = 0;
                                             filterScrollView.filterNotice = "";
                                             filterScrollView.scheduleStateSave()
@@ -636,10 +637,10 @@ ScrollView {
                                         id: districtCombo
                                         objectName: "districtCombo"
                                         Layout.fillWidth: true
-                                        model: viewModel.districts
+                                        model: filterScrollView.viewModel.districts
                                         textRole: "label"
                                         valueRole: "code"
-                                        enabled: viewModel.districtsEnabled && !viewModel.scrapeRunning
+                                        enabled: filterScrollView.viewModel.districtsEnabled && !filterScrollView.viewModel.scrapeRunning
                                         onActivated: {
                                             filterScrollView.pendingDistrict = ""
                                             filterScrollView.filterNotice = ""
@@ -668,7 +669,7 @@ ScrollView {
                                 objectName: "selectedDistrictCountLabel"
                                 Layout.fillWidth: true
                                 Layout.maximumWidth: filterGrid.columns === 2 ? 260 : 16777215
-                                color: window.mutedTextColor
+                                color: filterScrollView.window.mutedTextColor
                                 wrapMode: Text.WordWrap
                                 text: {
                                     var count = filterScrollView.effectiveDistrictCodes().length;
@@ -678,7 +679,7 @@ ScrollView {
 
                             Label {
                                 text: "Gestión"
-                                color: window.mutedTextColor
+                                color: filterScrollView.window.mutedTextColor
                                 font.weight: Font.Medium
                             }
                             Flow {
@@ -689,28 +690,28 @@ ScrollView {
                                     id: publicManagement
                                     objectName: "publicManagement"
                                     text: "Pública"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: publicConventionManagement
                                     objectName: "publicConventionManagement"
                                     text: "Parroquial"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: privateManagement
                                     objectName: "privateManagement"
                                     text: "Privada"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                             }
 
                             Label {
                                 text: "Nivel educativo"
-                                color: window.mutedTextColor
+                                color: filterScrollView.window.mutedTextColor
                                 font.weight: Font.Medium
                             }
                             Flow {
@@ -721,63 +722,63 @@ ScrollView {
                                     id: initialLevel
                                     objectName: "initialLevel"
                                     text: "Inicial"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: primaryLevel
                                     objectName: "primaryLevel"
                                     text: "Primaria"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: secondaryLevel
                                     objectName: "secondaryLevel"
                                     text: "Secundaria"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: alternativeLevel
                                     objectName: "alternativeLevel"
                                     text: "Básica Alternativa"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: specialLevel
                                     objectName: "specialLevel"
                                     text: "Educación Especial"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: pedagogicalLevel
                                     objectName: "pedagogicalLevel"
                                     text: "Superior Pedagógica"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: artisticLevel
                                     objectName: "artisticLevel"
                                     text: "Superior Artística"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: technologicalLevel
                                     objectName: "technologicalLevel"
                                     text: "Superior Tecnológica"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: cetproLevel
                                     objectName: "cetproLevel"
                                     text: "CETPRO"
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                             }
@@ -786,9 +787,9 @@ ScrollView {
                                 Layout.fillWidth: true
                                 Layout.maximumWidth: filterGrid.columns === 2 ? 260 : 16777215
                                 text: "Límites INEI 2023; Alto Trujillo y Santa Rosa de Loreto son aproximados."
-                                color: window.mutedTextColor
+                                color: filterScrollView.window.mutedTextColor
                                 wrapMode: Text.WordWrap
-                                font.pixelSize: window.captionFontSize
+                                font.pixelSize: filterScrollView.window.captionFontSize
                             }
 
                             Label {
@@ -796,9 +797,9 @@ ScrollView {
                                 Layout.fillWidth: true
                                 Layout.maximumWidth: filterGrid.columns === 2 ? 260 : 16777215
                                 text: filterScrollView.filterNotice.length ? filterScrollView.filterNotice : "Selecciona ubicación, gestión y nivel educativo."
-                                color: window.mutedTextColor
+                                color: filterScrollView.window.mutedTextColor
                                 wrapMode: Text.WordWrap
-                                font.pixelSize: window.smallFontSize
+                                font.pixelSize: filterScrollView.window.smallFontSize
                             }
 
                             RowLayout {
@@ -813,11 +814,11 @@ ScrollView {
                                     variant: "primary"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    implicitHeight: window.actionButtonHeight
-                                    font.pixelSize: window.bodyFontSize
+                                    implicitHeight: filterScrollView.window.actionButtonHeight
+                                    font.pixelSize: filterScrollView.window.bodyFontSize
                                     padding: 8
                                     text: "Agregar búsqueda"
-                                    enabled: !viewModel.scrapeRunning && filterScrollView.selectedManagement().length > 0 && filterScrollView.selectedLevels().length > 0
+                                    enabled: !filterScrollView.viewModel.scrapeRunning && filterScrollView.selectedManagement().length > 0 && filterScrollView.selectedLevels().length > 0
                                     onClicked: filterScrollView.addFilterSet()
                                 }
 
@@ -827,14 +828,14 @@ ScrollView {
                                     Layout.preferredWidth: 120
                                     Layout.minimumWidth: 110
                                     Layout.maximumWidth: 128
-                                    implicitHeight: window.actionButtonHeight
-                                    font.pixelSize: window.captionFontSize
+                                    implicitHeight: filterScrollView.window.actionButtonHeight
+                                    font.pixelSize: filterScrollView.window.captionFontSize
                                     padding: 4
                                     text: "Limpiar selección"
                                     Accessible.name: "Limpiar selección de tipo de colegio y nivel educativo"
                                     ToolTip.visible: hovered
                                     ToolTip.text: Accessible.name
-                                    enabled: !viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.scrapeRunning
                                         && (filterScrollView.selectedManagement().length > 0
                                             || filterScrollView.selectedLevels().length > 0)
                                     onClicked: filterScrollView.clearCriteriaSelection()
@@ -857,8 +858,8 @@ ScrollView {
                 DataSourcePanel {
                     Layout.fillWidth: true
                     viewModel: filterScrollView.viewModel
-                    windowWidth: window.width
-                    workflowStep: window.workflowStep
+                    windowWidth: filterScrollView.window.width
+                    workflowStep: filterScrollView.window.workflowStep
                     onSelectOfflineDatabaseRequested: filterScrollView.selectOfflineDatabaseRequested()
                     onSaveOfflineDatabaseRequested: filterScrollView.saveOfflineDatabaseRequested()
                 }
@@ -866,11 +867,11 @@ ScrollView {
                 SavedSearchesPanel {
                     id: searchesCard
                     Layout.fillWidth: true
-                    viewModel: window.viewModel
+                    viewModel: filterScrollView.window.viewModel
                     searchModel: filterSetsModel
-                    windowWidth: window.width
-                    windowHeight: window.height
-                    scrapeRunning: window.viewModel ? window.viewModel.scrapeRunning : false
+                    windowWidth: filterScrollView.window.width
+                    windowHeight: filterScrollView.window.height
+                    scrapeRunning: filterScrollView.window.viewModel ? filterScrollView.window.viewModel.scrapeRunning : false
                     filterNotice: filterScrollView.filterNotice
                     onClearSavedSearchesRequested: filterScrollView.clearSavedSearches()
                 }
@@ -890,7 +891,7 @@ ScrollView {
         function onOfflineMapDetailsChanged(schoolIds) {
             var schoolId = filterScrollView.selectedOfflineSchoolDetails.schoolId;
             if (schoolId !== undefined && schoolIds.indexOf(schoolId) >= 0)
-                filterScrollView.selectedOfflineSchoolDetails = viewModel.offlineSchoolDetails(schoolId);
+                filterScrollView.selectedOfflineSchoolDetails = filterScrollView.viewModel.offlineSchoolDetails(schoolId);
         }
     }
 }

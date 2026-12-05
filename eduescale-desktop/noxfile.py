@@ -1,6 +1,8 @@
 import os
 import shutil
+import tempfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 from nox import Session, options
 from nox_uv import session
@@ -98,11 +100,46 @@ def js_tests(session: Session) -> None:
 
 @session(uv_groups=["lint"])
 def lint(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
     session.run("ruff", "check", ".")
     session.run("ruff", "format", "--check", ".")
     session.run("mypy", "eduescale")
     session.run("vulture")
+    _lint_qml(session)
     _lint_javascript(session)
+
+
+def _lint_qml(session: Session) -> None:
+    qml_files = sorted((PROJECT_ROOT / "eduescale" / "gui" / "qml").rglob("*.qml"))
+    qml_files += sorted(
+        (PROJECT_ROOT / "tests" / "integration" / "gui" / "qml" / "quicktest").rglob(
+            "*.qml"
+        )
+    )
+    if not qml_files:
+        session.error("No QML files found to lint.")
+    resource_file = PROJECT_ROOT / "eduescale" / "gui" / "resources.qrc"
+    with tempfile.TemporaryDirectory(prefix="eduescale-qmllint-") as directory:
+        import_path = Path(directory)
+        for resource in ElementTree.parse(resource_file).iter("file"):
+            alias = resource.get("alias", "")
+            if not alias.startswith("qml/EduEscale/") or not alias.endswith(
+                (".qml", "/qmldir")
+            ):
+                continue
+            destination = import_path.joinpath(*alias.split("/")[1:])
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(resource_file.parent / resource.text, destination)
+        session.run(
+            "pyside6-qmllint",
+            "--resource",
+            str(resource_file),
+            "-I",
+            str(import_path),
+            "--max-warnings",
+            "0",
+            *(str(path) for path in qml_files),
+        )
 
 
 def _lint_javascript(session: Session) -> None:

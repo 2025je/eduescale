@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import EduEscale.Gui.Dialogs 1.0
@@ -6,6 +7,8 @@ TestCase {
     id: testCase
     name: "OfflineSummary"
     when: windowShown
+    width: 800
+    height: 600
 
     QtObject {
         id: fakeViewModel
@@ -33,6 +36,19 @@ TestCase {
 
     function cleanup() { dialog.close() }
 
+    function findByText(item, text) {
+        if (item.text === text)
+            return item
+        if (!item.children)
+            return null
+        for (let index = 0; index < item.children.length; index++) {
+            let found = findByText(item.children[index], text)
+            if (found)
+                return found
+        }
+        return null
+    }
+
     function test_emptyAndPopulatedLocations() {
         var list = findChild(dialog, "offlineDatabaseLocationList")
         compare(list.visible, false)
@@ -47,6 +63,9 @@ TestCase {
         }
         compare(list.visible, true)
         tryCompare(list, "count", 2)
+        tryVerify(function() { return list.itemAtIndex(0) !== null })
+        verify(findByText(list.itemAtIndex(0), "Lima / Lima / Lima") !== null)
+        verify(findByText(list.itemAtIndex(0), "2") !== null)
         findChild(dialog, "closeOfflineDatabaseSummaryButton").click()
         tryCompare(dialog, "visible", false)
     }

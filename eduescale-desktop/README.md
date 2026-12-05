@@ -638,11 +638,18 @@ También se puede ejecutar manualmente desde GitHub Actions; ese flujo permite
 descargar la carpeta portable de la interfaz (con el worker dentro) y el
 instalador como artefacto durante siete días.
 
-Para comprobar lint, formato, tipos y código muerto con Ruff, mypy y vulture:
+Para comprobar lint, formato, tipos y código muerto con Ruff, mypy, vulture,
+qmllint y ESLint:
 
 ```powershell
 uv run --group nox nox -s lint
 ```
+
+La sesión ejecuta `pyside6-qmllint` sobre los archivos QML de la aplicación y
+de Qt Quick Test. Reconstruye temporalmente los módulos del archivo de recursos
+para resolver sus imports. Las advertencias y errores hacen fallar la sesión.
+Las propiedades de contexto `schoolWindow` y `testSetup`, inyectadas por el
+entorno de Qt Quick Test, se declaran en su configuración de análisis.
 
 Para aplicar el formato Ruff:
 

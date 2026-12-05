@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import EduEscale.Gui.Dialogs 1.0
@@ -8,7 +9,7 @@ TestCase {
     when: windowShown
 
     QtObject {
-        id: updates
+        id: fakeUpdates
         property bool busy: false
         property bool available: false
         property string status: ""
@@ -19,7 +20,7 @@ TestCase {
     }
     QtObject {
         id: fakeViewModel
-        property var updates: updates
+        property var updates: fakeUpdates
         property var aboutInfo: ({
             application: { name: "EduEscale", version: "1.0", license: "MIT",
                 copyright: "Copyright", licenseText: "Texto de licencia" },
@@ -34,9 +35,9 @@ TestCase {
     property var dialog
 
     function init() {
-        updates.busy = false
-        updates.available = false
-        updates.checks = 0
+        fakeUpdates.busy = false
+        fakeUpdates.available = false
+        fakeUpdates.checks = 0
         dialog = createTemporaryObject(dialogComponent, testCase)
         verify(dialog !== null)
         dialog.open()
@@ -45,11 +46,29 @@ TestCase {
 
     function cleanup() { dialog.close() }
 
+    function findByText(item, text) {
+        if (item.text === text)
+            return item
+        if (!item.children)
+            return null
+        for (let index = 0; index < item.children.length; index++) {
+            let found = findByText(item.children[index], text)
+            if (found)
+                return found
+        }
+        return null
+    }
+
     function test_licenseViewResetsOnClose() {
         var list = findChild(dialog, "aboutComponentList")
         var license = findChild(dialog, "aboutLicenseText")
         compare(list.visible, true)
         compare(list.count, 1)
+        tryVerify(function() { return list.itemAtIndex(0) !== null })
+        verify(findByText(list.itemAtIndex(0), "Qt") !== null)
+        verify(findByText(list.itemAtIndex(0), "v6") !== null)
+        verify(findByText(list.itemAtIndex(0), "Directa") !== null)
+        verify(findByText(list.itemAtIndex(0), "LGPL") !== null)
         compare(license.visible, false)
         findChild(dialog, "aboutLicenseButton").click()
         compare(dialog.showLicense, true)
@@ -69,10 +88,10 @@ TestCase {
         var open = findChild(dialog, "openDesktopUpdateButton")
         compare(open.visible, false)
         check.click()
-        compare(updates.checks, 1)
-        updates.busy = true
+        compare(fakeUpdates.checks, 1)
+        fakeUpdates.busy = true
         compare(check.enabled, false)
-        updates.available = true
+        fakeUpdates.available = true
         compare(open.visible, true)
     }
 }

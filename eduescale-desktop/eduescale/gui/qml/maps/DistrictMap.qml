@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -75,9 +76,9 @@ Rectangle {
 
         var count = 0
         if (mapLevel === "province") {
-            var provinceCodes = Object.keys(provinceMetadata)
-            for (var index = 0; index < provinceCodes.length; index++) {
-                var province = provinceMetadata[provinceCodes[index]]
+            let provinceCodes = Object.keys(provinceMetadata)
+            for (let index = 0; index < provinceCodes.length; index++) {
+                let province = provinceMetadata[provinceCodes[index]]
                 if (parentCodes.indexOf(province.departmentCode) >= 0)
                     count++
             }
@@ -85,8 +86,8 @@ Rectangle {
         }
         if (parentCodes.length === 0)
             return districtCodes.length
-        for (var parentIndex = 0; parentIndex < parentCodes.length; parentIndex++) {
-            var selectedProvince = provinceMetadata[parentCodes[parentIndex]]
+        for (let parentIndex = 0; parentIndex < parentCodes.length; parentIndex++) {
+            let selectedProvince = provinceMetadata[parentCodes[parentIndex]]
             if (selectedProvince)
                 count += selectedProvince.districtCount
         }
@@ -199,12 +200,12 @@ Rectangle {
         var locations = []
         while (locations.length < maxSchoolLocationsPerUpdate
                 && pendingSchoolBatches.length) {
-            var batch = pendingSchoolBatches[0]
-            var count = Math.min(
+            let batch = pendingSchoolBatches[0]
+            let count = Math.min(
                 maxSchoolLocationsPerUpdate - locations.length,
                 batch.locations.length - batch.offset
             )
-            for (var index = 0; index < count; index++)
+            for (let index = 0; index < count; index++)
                 locations.push(batch.locations[batch.offset + index])
             batch.offset += count
             if (batch.offset === batch.locations.length)
@@ -307,10 +308,10 @@ Rectangle {
         appliedBasemapUrl = baseUrl
         var hasOffline = mapStyleModel.count > baseMapStyleCount
         if (baseUrl && !hasOffline) {
-            for (var i = 0; i < offlineStyles.length; ++i)
+            for (let i = 0; i < offlineStyles.length; ++i)
                 mapStyleModel.append(offlineStyles[i])
         } else if (!baseUrl && hasOffline) {
-            var wasOffline = String(mapStyleSelector.currentValue).indexOf("pm-") === 0
+            let wasOffline = String(mapStyleSelector.currentValue).indexOf("pm-") === 0
             mapStyleModel.remove(baseMapStyleCount, offlineStyles.length)
             if (wasOffline)
                 selectMapStyle("liberty")
@@ -595,9 +596,9 @@ Rectangle {
                 ? root.departmentMetadata
                 : root.provinceMetadata
             var uniqueCodes = []
-            for (var index = 0; index < codes.length; index++) {
-                var code = String(codes[index])
-                var knownCode = root.mapLevel === "district"
+            for (let index = 0; index < codes.length; index++) {
+                let code = String(codes[index])
+                let knownCode = root.mapLevel === "district"
                     ? root.districtCodes.indexOf(code) >= 0 : Boolean(metadata[code])
                 if (!knownCode) {
                     root.loadingError = "El mapa devolvió un código desconocido: "
@@ -674,11 +675,11 @@ Rectangle {
                 return
             }
             var suggestions = []
-            for (var index = 0; index < rawSuggestions.length; index++) {
-                var suggestion = rawSuggestions[index]
-                var code = suggestion ? String(suggestion.code) : ""
-                var latitude = suggestion ? Number(suggestion.latitude) : NaN
-                var longitude = suggestion ? Number(suggestion.longitude) : NaN
+            for (let index = 0; index < rawSuggestions.length; index++) {
+                let suggestion = rawSuggestions[index]
+                let code = suggestion ? String(suggestion.code) : ""
+                let latitude = suggestion ? Number(suggestion.latitude) : NaN
+                let longitude = suggestion ? Number(suggestion.longitude) : NaN
                 if (root.districtCodes.indexOf(code) < 0) {
                     reportTravelError(
                         "El área sugirió un código de distrito desconocido: " + code + "."

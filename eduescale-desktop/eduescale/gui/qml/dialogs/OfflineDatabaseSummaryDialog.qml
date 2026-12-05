@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -78,6 +79,8 @@ StyledDialog {
             model: root.viewModel.offlineDatabaseLocationSummary.locations
 
             delegate: Frame {
+                id: locationDelegate
+                required property var modelData
                 width: offlineDatabaseLocationList.width
                     - offlineDatabaseLocationScrollBar.width
                 padding: 8
@@ -92,14 +95,14 @@ StyledDialog {
                     anchors.fill: parent
                     Label {
                         Layout.fillWidth: true
-                        text: modelData.region + " / " + modelData.province
-                            + " / " + modelData.district
+                        text: locationDelegate.modelData.region + " / " + locationDelegate.modelData.province
+                            + " / " + locationDelegate.modelData.district
                         color: EduStyle.Style.textColor
                         wrapMode: Text.WordWrap
                     }
                     Label {
                         Layout.preferredWidth: 90
-                        text: modelData.schools.toLocaleString()
+                        text: locationDelegate.modelData.schools.toLocaleString()
                         color: EduStyle.Style.textColor
                         horizontalAlignment: Text.AlignRight
                     }
