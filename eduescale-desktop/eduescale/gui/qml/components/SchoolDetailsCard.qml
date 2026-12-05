@@ -10,6 +10,8 @@ Frame {
     required property var window
     property var schoolDetails: window.selectedSchoolDetails
     readonly property var qrSchoolId: root.schoolDetails.schoolId
+    readonly property var navigationLinks: root.qrSchoolId !== undefined
+        ? window.viewModel.schoolNavigationLinks(root.schoolDetails) : ({})
     readonly property var navigationQrCodes: qrToggle.checked && root.qrSchoolId !== undefined
         ? window.viewModel.schoolNavigationQrCodes(root.schoolDetails) : ({})
     onQrSchoolIdChanged: qrToggle.checked = false
@@ -498,6 +500,16 @@ Frame {
                         wrapMode: Text.WordWrap
                     }
 
+                    StyledButton {
+                        objectName: "copySchoolAddressButton"
+                        text: "Copiar dirección"
+                        variant: "secondary"
+                        visible: !!String(root.schoolDetails.direccion || "").trim()
+                        onClicked: window.viewModel.copyToClipboard(
+                            root.normalizeSpanishText(root.schoolDetails.direccion)
+                        )
+                    }
+
                     RowLayout {
                         spacing: 4
 
@@ -542,6 +554,30 @@ Frame {
                         checkable: true
                         text: checked ? "Ocultar códigos QR de ubicación"
                                       : "Mostrar códigos QR de ubicación"
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        visible: qrToggle.checked && !!root.navigationLinks.coordinates
+                        spacing: 6
+                        StyledButton {
+                            objectName: "copySchoolCoordinatesButton"
+                            text: "Copiar coordenadas"
+                            variant: "secondary"
+                            onClicked: window.viewModel.copyToClipboard(root.navigationLinks.coordinates)
+                        }
+                        StyledButton {
+                            objectName: "copyGoogleMapsLinkButton"
+                            text: "Copiar enlace de Google Maps"
+                            variant: "secondary"
+                            onClicked: window.viewModel.copyToClipboard(root.navigationLinks.googleMaps)
+                        }
+                        StyledButton {
+                            objectName: "copyWazeLinkButton"
+                            text: "Copiar enlace de Waze"
+                            variant: "secondary"
+                            onClicked: window.viewModel.copyToClipboard(root.navigationLinks.waze)
+                        }
                     }
 
                     Label {

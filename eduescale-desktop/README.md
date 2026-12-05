@@ -40,8 +40,27 @@ La ventana se organiza como un panel de control: el encabezado y la franja de
 estado y acciones permanecen visibles mientras el área central se desplaza.
 En pantallas amplias, los criterios de ubicación y «Mis búsquedas» aparecen
 como paneles contiguos; en ventanas estrechas se apilan para conservar espacio.
+Si el sistema dispone de bandeja, cerrar la ventana la oculta y mantiene las
+búsquedas en curso. El icono permite volver a mostrarla o salir completamente;
+también informa del progreso y avisa al terminar o fallar una búsqueda mientras
+la ventana está oculta o minimizada, si el sistema admite notificaciones. Sin
+bandeja disponible, cerrar la ventana termina la aplicación normalmente.
 
 También se puede iniciar con `uv run python app.py` por compatibilidad.
+
+### Ubicación de datos
+
+La aplicación utiliza las ubicaciones estándar de Qt para datos y caché. En
+Windows, los datos se guardan en `%LOCALAPPDATA%\2025je\EduEscale` y la caché en
+su subcarpeta `cache`. Las exportaciones nuevas proponen la carpeta Documentos;
+se conserva cualquier carpeta elegida anteriormente.
+
+Al iniciar por primera vez, se copian los datos de la ubicación anterior
+`%LOCALAPPDATA%\EduEscale` a las ubicaciones nuevas, incluidos los mapas y las
+bases locales; los originales se conservan. Se actualiza la ruta de la base
+seleccionada si estaba en la carpeta anterior. Los archivos externos no se
+mueven. Si hay un conflicto con un archivo diferente, la migración se detiene
+sin sobrescribirlo y muestra el error.
 
 ## Uso como librería
 
@@ -138,9 +157,8 @@ uv run pyside6-rcc --binary eduescale/gui/resources.qrc -o eduescale/gui/resourc
 ### Registros de diagnóstico
 
 La aplicación guarda eventos de Python y mensajes de Qt/QML en formato JSON,
-usando `structlog` y `logging`. El archivo es `EduEscale/logs/eduescale.log`
-dentro de `%LOCALAPPDATA%` en Windows; en otros sistemas se usa
-`$XDG_STATE_HOME` o `~/.local/state`. Se conservan hasta tres archivos rotados
+usando `structlog` y `logging`. El archivo es `logs/eduescale.log` dentro de
+la ubicación estándar de datos descrita arriba. Se conservan hasta tres archivos rotados
 de 5 MiB, además del archivo activo. Los registros pueden incluir rutas,
 detalles de errores y mensajes de Qt; revísalos antes de compartirlos.
 No se registran las contraseñas de exportación en los eventos de inicio.
@@ -178,7 +196,7 @@ Esto evita mezclar páginas de
 intentos anteriores, pero no garantiza una instantánea coherente si ESCALE
 cambia durante una misma descarga. La descarga completa puede tardar hasta
 60 minutos. Al crear la base por primera vez, se propone
-`%LOCALAPPDATA%\EduEscale\escale.sqlite3` en Windows; puedes elegir otra ruta
+`%LOCALAPPDATA%\2025je\EduEscale\escale.sqlite3` en Windows; puedes elegir otra ruta
 en el diálogo.
 
 Selecciona la ubicación desde la pestaña «Mapa» o con los tres combobox de
@@ -199,6 +217,8 @@ para abrir su ubicación en Google Maps y Waze desde otro dispositivo. La secci�
 está cerrada inicialmente y se despliega al pulsar **Mostrar códigos QR de ubicación**. Los
 códigos se generan localmente; las aplicaciones de destino pueden requerir
 conexión. Si faltan coordenadas válidas, la ficha lo indica.
+La ficha también permite copiar la dirección y, al desplegar los QR, las
+coordenadas y los enlaces de Google Maps y Waze.
 En el mapa de resultados, **Mostrar colegios** permite ocultar y volver a
 mostrar los puntos sin eliminar los datos ni las áreas de alcance. En el mapa
 de selección, la casilla de la base offline también puede ocultarlos sin quitar
@@ -374,7 +394,7 @@ juntos JavaScript, CSS y licencia al atender una actualización. Desde
 `eduescale-desktop`, ejecuta
 `uv run --group nox --group build nox -f noxfile.py -s update_maplibre` para
 descargar y verificar el release fijado, sincronizar esos archivos y regenerar
-`resources.rcc`. La prueba `tests/gui/test_vendor_assets.py` comprueba que la
+`resources.rcc`. La prueba `tests/integration/gui/test_vendor_assets.py` comprueba que la
 versión fijada coincida con el bundle.
 La geometría (punto en polígono, intersecciones y cajas envolventes) usa Turf.js,
 empaquetado con esbuild en `assets/maplibre/vendor/turf/eduescale-geo.js`. Para
@@ -504,25 +524,46 @@ uv run --group nox nox -s tests
 Nox crea el entorno de pruebas con `uv`, instala el grupo `test` desde el
 `uv.lock` y ejecuta `pytest` con `pytest-cov`. Al finalizar muestra la cobertura
 de `eduescale` y las líneas sin cubrir, incluyendo los subprocesos Python.
+Las pruebas aisladas están en `tests/unit` y las que usan componentes reales,
+archivos, SQLite o QML están en `tests/integration`. Los módulos que combinan
+ambos tipos se agrupan en integración. Los benchmarks mantienen su carpeta y
+comando propios. Para ejecutar las pruebas Python por separado:
+
+```powershell
+uv run --group nox nox -s tests_unit
+uv run --group nox nox -s tests_integration
+```
+
+La sesión `tests` sigue ejecutando ambos grupos y es la que usa CI.
 La suite QML incluye un recorrido completo breve y
 escenarios independientes de registros, diseño y filtros, búsqueda y exportación,
 controles offline y mapa offline. Cada escenario se ejecuta en su propio
-subproceso y directorio temporal para aislar Qt WebEngine y el estado. El diseño
+subproceso pytest con `pytest-qt` y un directorio temporal para aislar Qt
+WebEngine y el estado. Los scripts de instrumentación y comprobación del mapa
+están en `tests/integration/gui/qml/js` y se
+verifican con ESLint. El diseño
 se verifica en 560 × 600, 1280 × 720, 1366 × 768, 1600 × 900 y 1920 × 1080.
 Para ejecutarlos por separado usa, por ejemplo:
 
 ```powershell
-uv run --project eduescale-desktop --no-sync pytest eduescale-desktop\tests\gui\qml\test_qml_layout.py -k offline_map
+uv run --project eduescale-desktop --no-sync pytest eduescale-desktop\tests\integration\gui\qml\test_qml_layout.py -k offline_map
 ```
 
 Los dobles y parches de prueba usan la fixture `mocker` de `pytest-mock`; el
 grupo `test` también incluye Hypothesis para pruebas basadas en propiedades.
+Las pruebas Qt usan `pytest-qt` para esperar señales e interacciones; cada
+proceso de pruebas comparte una instancia de `QApplication` y prepara Qt
+WebEngine antes de crearla. Las pruebas QML nativas con `PySide6.QtQuickTest` en
+`tests/integration/gui/qml/quicktest` cubren la ficha de colegio, búsquedas,
+resultados, fuente offline, resumen de ubicaciones, sugerencias de distritos,
+selección del mapa, acciones de búsqueda, importación de búsquedas,
+exportaciones e historial, errores, registros y Acerca de.
 Estas pruebas generan casos de normalización de búsquedas, distancias y geometría
 de las áreas de alcance, además de los ejemplos concretos de la suite.
 Para medir un subconjunto de pruebas con Nox se pueden pasar argumentos a pytest:
 
 ```powershell
-uv run --group nox nox -s tests -- tests\application
+uv run --group nox nox -s tests -- tests\integration\application
 ```
 
 `pytest-timeout` y `pytest-xdist` permiten establecer un límite por prueba y
@@ -537,18 +578,23 @@ según los recursos del equipo; las pruebas QML usan Qt WebEngine.
 El CI de Desktop ejecuta las pruebas con dos procesos y un límite de 150 segundos
 por prueba, antes de ejecutar el lint y la compilación.
 
-Las pruebas unitarias de JavaScript requieren Node.js 24 o superior y usan
+Las pruebas JavaScript requieren Node.js 24 o superior y usan
 [Vitest](https://vitest.dev/) con cobertura V8. Desde `eduescale-desktop` ejecútalas con:
 
 ```powershell
 uv run --group nox nox -s js_tests
 ```
 
-Estas pruebas aíslan los scripts del mapa y complementan los escenarios QML con
-Qt WebEngine. Nox y CI muestran la cobertura de los scripts JavaScript cargados
-por las pruebas unitarias; no incluye la ejecución de Qt WebEngine ni archivos
-que no se carguen en ellas. La cobertura de `pytest-cov` solo corresponde a
-Python.
+Las pruebas de `tests/unit/js` comprueban un controlador del mapa con dobles;
+las de
+`tests/integration/js` prueban la interacción entre scripts reales con un mapa
+simulado. Ambas complementan los escenarios QML con Qt WebEngine. Se pueden
+ejecutar por separado con `npm run test:js:unit` y `npm run test:js:integration`.
+En PowerShell, usa `npm.cmd` si la política de ejecución bloquea `npm.ps1`.
+El helper compartido permanece en `tests/js`. Nox y CI muestran la cobertura
+de los scripts JavaScript cargados por Vitest; no incluye la ejecución de Qt
+WebEngine ni archivos que no se carguen en las pruebas. La cobertura de
+`pytest-cov` solo corresponde a Python.
 
 Los benchmarks (`pytest-benchmark`) miden el procesamiento de lotes de colegios
 y la tabla de resultados con 20 000 colegios. Se desactivan en las pruebas

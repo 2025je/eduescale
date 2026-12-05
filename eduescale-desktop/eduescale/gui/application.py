@@ -1,4 +1,5 @@
 import logging
+import sqlite3
 import sys
 from collections.abc import Callable
 
@@ -8,6 +9,7 @@ from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
+from PySide6.QtWidgets import QApplication, QMessageBox
 
 from eduescale.application.use_cases.export_data import ExportData
 from eduescale.application.use_cases.offline_database import (
@@ -25,6 +27,8 @@ from eduescale.gui.adapters.qt_logging import (
 )
 from eduescale.gui.adapters.resources import resource_path, resource_url
 from eduescale.gui.adapters.scrape_runner import ScrapeRunner
+from eduescale.gui.adapters.standard_paths import prepare_standard_paths
+from eduescale.gui.adapters.system_tray import create_system_tray
 from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
     DistrictMapCatalogPort,
@@ -74,7 +78,11 @@ from eduescale.infrastructure.persistence.local_database import (
     SqliteOfflineDatabaseRepository,
 )
 from eduescale.infrastructure.runtime.logging_config import configure_logging
-from eduescale.infrastructure.runtime.paths import application_data_directory
+from eduescale.infrastructure.runtime.paths import (
+    application_cache_directory,
+    application_data_directory,
+    set_application_directories,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -119,8 +127,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         local_database_search_runner=local_database_search_runner,
     )
     data_directory = providers.Callable(application_data_directory)
-    travel_times = providers.Factory(TravelTimes, data_directory=data_directory)
-    basemap = providers.Factory(BasemapManager, data_directory=data_directory)
+    cache_directory = providers.Callable(application_cache_directory)
+    travel_times = providers.Factory(TravelTimes, data_directory=cache_directory)
+    basemap = providers.Factory(BasemapManager, data_directory=cache_directory)
     export_history_store = providers.Factory(
         QSettingsExportHistoryStore,
         settings=settings,
@@ -282,28 +291,40 @@ def create_view_model(
 def main(
     view_model_factory: Callable[[], SchoolFinderViewModel] = create_view_model,
 ) -> int:
-    log_path = configure_logging()
-    LOGGER.info("Starting EduEscale; log file: %s", log_path)
     qSetMessagePattern(QT_MESSAGE_PATTERN)
     previous_qt_handler = qInstallMessageHandler(log_qt_message)
     try:
         register_basemap_scheme()
         QtWebEngineQuick.initialize()
         QQuickStyle.setStyle("Universal")
-        application = QGuiApplication(sys.argv)
+        application = QApplication(sys.argv)
+        application.setOrganizationName("2025je")
+        application.setApplicationName("EduEscale")
+        application.setApplicationDisplayName("Buscador de colegios - ESCALE")
+        try:
+            data_directory, cache_directory = prepare_standard_paths(QSettings())
+        except (OSError, sqlite3.Error) as error:
+            LOGGER.exception("Could not migrate application data.")
+            QMessageBox.critical(
+                None,
+                "No se pudieron migrar los datos",
+                f"{error}\n\nLos archivos originales se han conservado.",
+            )
+            return 1
+        set_application_directories(data_directory, cache_directory)
+        log_path = configure_logging()
+        LOGGER.info("Starting EduEscale; log file: %s", log_path)
         if not configure_application_font(application):
             return 1
         if not configure_material_symbols_font():
             return 1
         if not configure_application_icon(application):
             return 1
-        application.setOrganizationName("2025je")
-        application.setApplicationName("EduEscale")
-        application.setApplicationDisplayName("Buscador de colegios - ESCALE")
         engine = QQmlApplicationEngine()
         engine.addImportPath(resource_url("qml").toString())
         view_model = view_model_factory()
-        engine.setInitialProperties({"viewModel": view_model})
+        tray = create_system_tray(application, view_model)
+        engine.setInitialProperties({"viewModel": view_model, "trayController": tray})
         qml_url = resource_url("qml/Main.qml")
         engine.load(qml_url)
         if not engine.rootObjects():
@@ -312,6 +333,13 @@ def main(
             )
             view_model.shutdown()
             return 1
+        if tray is not None:
+            from PySide6.QtQuick import QQuickWindow
+
+            window = engine.rootObjects()[0]
+            if not isinstance(window, QQuickWindow):
+                raise TypeError("The main QML root must be a QQuickWindow.")
+            tray.set_window(window)
         exit_code = application.exec()
         LOGGER.info("EduEscale exited with code %d.", exit_code)
         return exit_code

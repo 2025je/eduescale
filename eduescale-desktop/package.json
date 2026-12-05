@@ -3,8 +3,10 @@
   "private": true,
   "scripts": {
     "build:geo": "node scripts/geo/build.mjs",
-    "lint:js": "eslint eduescale/gui/assets/maplibre/*.js scripts tests/js vitest.config.mjs",
-    "test:js": "vitest run"
+    "lint:js": "eslint eduescale/gui/assets/maplibre/*.js scripts tests/js tests/unit/js tests/integration/js tests/integration/gui/qml/js/*.js vitest.config.mjs",
+    "test:js": "vitest run",
+    "test:js:unit": "vitest run tests/unit/js",
+    "test:js:integration": "vitest run tests/integration/js"
   },
   "devDependencies": {
     "@eslint/js": "9.39.5",

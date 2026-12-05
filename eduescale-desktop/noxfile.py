@@ -41,6 +41,30 @@ def tests(session: Session) -> None:
 
 
 @session(uv_groups=["test"], default=False)
+def tests_unit(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    session.run(
+        "pytest",
+        "tests/unit",
+        "--cov=eduescale",
+        "--cov-report=term-missing",
+        *session.posargs,
+    )
+
+
+@session(uv_groups=["test"], default=False)
+def tests_integration(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    session.run(
+        "pytest",
+        "tests/integration",
+        "--cov=eduescale",
+        "--cov-report=term-missing",
+        *session.posargs,
+    )
+
+
+@session(uv_groups=["test"], default=False)
 def benchmarks(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
     session.run(

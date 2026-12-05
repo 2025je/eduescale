@@ -1,0 +1,38 @@
+import importlib
+import os
+import sys
+from pathlib import Path
+
+
+def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
+    scenario = os.environ["EDUESCALE_QML_SCENARIO"]
+    settings_path = os.environ["EDUESCALE_QML_SETTINGS"]
+    assets_path = Path(__file__).parents[4] / "eduescale" / "gui" / "assets"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["pytest", "qrc:/eduescale/gui/qml/Main.qml", settings_path, str(assets_path)],
+    )
+    common = importlib.import_module("qml_smoke_common")
+    module = importlib.import_module(f"qml_scenario_{scenario}")
+    try:
+        module.run(qtbot)
+    finally:
+        if scenario != "logs":
+            common.view_model.shutdown()
+
+    messages = "\n".join(record.message for record in qtlog.records)
+    for warning in (
+        'Binding loop detected for property "height"',
+        'Binding loop detected for property "contentHeight"',
+        "Could not convert argument",
+        'unknown property "updateable"',
+        'source "schools-live" not found',
+        "Cannot read property 'exportsAvailable' of null",
+        "scrapeRunning' of null",
+        "exportHistory' of null",
+        "roadGraph' of null",
+        "Cannot set ",
+        "QML WebEngineProfile: Please use WebEngineProfilePrototype",
+    ):
+        assert warning not in messages

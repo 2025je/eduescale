@@ -20,6 +20,7 @@ from PySide6.QtCore import (
 
 class TravelDistrictSuggestionModel(QAbstractListModel):
     countChanged = Signal()
+    selectedCountChanged = Signal()
 
     _FIELDS = (
         "code",
@@ -55,11 +56,16 @@ class TravelDistrictSuggestionModel(QAbstractListModel):
         super().__init__(parent)
         self.setObjectName("travelDistrictSuggestionModel")
         self._rows: list[dict[str, Any]] = []
+        self._selected_count = 0
         self._collator = QCollator()
 
     @Property(int, notify=countChanged)
     def count(self) -> int:
         return len(self._rows)
+
+    @Property(int, notify=selectedCountChanged)
+    def selectedCount(self) -> int:
+        return self._selected_count
 
     def roleNames(self) -> dict[int, QByteArray]:
         return {
@@ -101,17 +107,25 @@ class TravelDistrictSuggestionModel(QAbstractListModel):
         position = len(self._rows)
         self.beginInsertRows(QModelIndex(), position, position)
         self._rows.append(dict(row))
+        selected = bool(row["selected"])
+        self._selected_count += int(selected)
         self.endInsertRows()
         self.countChanged.emit()
+        if selected:
+            self.selectedCountChanged.emit()
 
     @Slot()
     def clear(self) -> None:
         if not self._rows:
             return
+        had_selection = self._selected_count > 0
         self.beginResetModel()
         self._rows.clear()
+        self._selected_count = 0
         self.endResetModel()
         self.countChanged.emit()
+        if had_selection:
+            self.selectedCountChanged.emit()
 
     @Slot(int, str, "QVariant")
     def setRoleData(self, row: int, field: str, value: Any) -> None:
@@ -122,9 +136,17 @@ class TravelDistrictSuggestionModel(QAbstractListModel):
             raise ValueError(f"Unknown suggestion role: {field}.")
         if self._rows[row][field] == value:
             return
+        selection_delta = (
+            int(bool(value)) - int(bool(self._rows[row][field]))
+            if field == "selected"
+            else 0
+        )
         self._rows[row][field] = value
+        self._selected_count += selection_delta
         index = self.index(row, 0)
         self.dataChanged.emit(index, index, [role])
+        if selection_delta:
+            self.selectedCountChanged.emit()
 
     @Slot(str, bool)
     def sortRows(self, field: str, ascending: bool) -> None:

@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 from typing import Protocol
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QStandardPaths
 
 from eduescale.gui.contracts.ports import DataSource
 
@@ -92,12 +92,16 @@ class QSettingsDesktopPreferences:
         return self._sync()
 
     def last_export_directory(self) -> Path:
-        value = self._settings.value("export/lastDirectory", str(Path.home()))
+        documents = QStandardPaths.writableLocation(
+            QStandardPaths.StandardLocation.DocumentsLocation
+        )
+        default_directory = Path(documents) if documents else Path.home()
+        value = self._settings.value("export/lastDirectory", str(default_directory))
         if isinstance(value, str):
             directory = Path(value)
             if directory.is_dir():
                 return directory
-        return Path.home()
+        return default_directory
 
     def save_last_export_directory(self, directory: Path) -> bool:
         self._settings.setValue("export/lastDirectory", str(directory))

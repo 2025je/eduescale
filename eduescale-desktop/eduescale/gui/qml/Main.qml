@@ -11,6 +11,7 @@ import EduEscale.Gui.Styles 1.0 as EduStyle
 ApplicationWindow {
     id: window
     required property var viewModel
+    property var trayController: null
     width: viewModel.windowWidth
     height: viewModel.windowHeight
     minimumWidth: 560
@@ -89,7 +90,13 @@ ApplicationWindow {
 
     onClosing: {
         viewModel.saveWindowSize(width, height)
-        viewModel.shutdown()
+        if (trayController && trayController.hideToTray()) {
+            close.accepted = false
+        } else if (trayController) {
+            trayController.shutdown()
+        } else {
+            viewModel.shutdown()
+        }
     }
 
     function effectiveDistrictCodes() { return searchConfiguration.effectiveDistrictCodes() }
@@ -476,14 +483,7 @@ ApplicationWindow {
         property point dragStartGlobal: Qt.point(0, 0)
         property real dragStartX: 0
         property real dragStartY: 0
-        readonly property int selectedDistrictCount: {
-            var count = 0;
-            for (var index = 0; index < travelDistrictSuggestionModel.count; index++) {
-                if (travelDistrictSuggestionModel.get(index).selected)
-                    count++;
-            }
-            return count;
-        }
+        readonly property int selectedDistrictCount: travelDistrictSuggestionModel.selectedCount
         title: "Distritos dentro del área de alcance"
         modal: true
         width: Math.min(window.width - 40, 760)

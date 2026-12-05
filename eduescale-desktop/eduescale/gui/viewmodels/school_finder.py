@@ -10,6 +10,7 @@ from PySide6.QtCore import (
     Signal,
     Slot,
 )
+from PySide6.QtGui import QGuiApplication
 
 from eduescale.application.errors import DataAccessError
 from eduescale.application.export_policy import (
@@ -52,6 +53,7 @@ from eduescale.gui.viewmodels.travel_district_suggestion_model import (
     TravelDistrictSuggestionModel,
 )
 from eduescale.gui.viewmodels.updates import UpdateViewModel
+from eduescale.infrastructure.navigation import google_maps_url, waze_url
 
 LOGGER = logging.getLogger(__name__)
 
@@ -289,6 +291,29 @@ class SchoolFinderViewModel(QObject):
     @Slot("QVariantMap", result="QVariantMap")
     def schoolNavigationQrCodes(self, details: dict) -> dict[str, str]:
         return school_navigation_qr_codes(details)
+
+    @Slot("QVariantMap", result="QVariantMap")
+    def schoolNavigationLinks(self, details: dict) -> dict[str, str]:
+        google = google_maps_url(details)
+        waze = waze_url(details)
+        if google is None or waze is None:
+            return {}
+        return {
+            "googleMaps": google,
+            "waze": waze,
+            "coordinates": f"{details['latitud']}, {details['longitud']}",
+        }
+
+    @Slot(str)
+    def copyToClipboard(self, text: str) -> None:
+        clipboard = QGuiApplication.clipboard()
+        if clipboard is None:
+            LOGGER.error("The system clipboard is not available.")
+            self.errorRaised.emit(
+                "No se pudo copiar", "El portapapeles no está disponible."
+            )
+            return
+        clipboard.setText(text)
 
     @Slot(str, result="QVariant")
     def offlineSchoolDetails(self, school_id: str) -> dict[str, object]:

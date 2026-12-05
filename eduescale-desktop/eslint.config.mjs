@@ -39,7 +39,26 @@ export default [
         },
     },
     {
-        files: ["scripts/**/*.mjs", "tests/js/**/*.mjs", "vitest.config.mjs"],
+        files: ["tests/integration/gui/qml/js/*.js"],
+        languageOptions: {
+            sourceType: "script",
+            globals: {
+                ...globals.browser,
+                map: "readonly",
+                maplibregl: "readonly",
+                bridge: "readonly",
+                schoolLayer: "readonly",
+                travelLayer: "readonly",
+                cameraBeforeMaximize: "readonly",
+                currentFeatures: "readonly",
+                featureCode: "readonly",
+                insidePolygon: "readonly",
+                interiorPoint: "readonly",
+            },
+        },
+    },
+    {
+        files: ["scripts/**/*.mjs", "tests/**/*.mjs", "vitest.config.mjs"],
         languageOptions: { sourceType: "module", globals: globals.node },
     },
 ];
