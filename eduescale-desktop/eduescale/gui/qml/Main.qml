@@ -12,8 +12,6 @@ ApplicationWindow {
     id: window
     required property var viewModel
     property var trayController: null
-    width: viewModel.windowWidth
-    height: viewModel.windowHeight
     minimumWidth: 560
     minimumHeight: 600
     visible: true
@@ -107,6 +105,8 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        width = viewModel.windowWidth
+        height = viewModel.windowHeight
         var exportState = JSON.parse(viewModel.loadUiState("export"))
         if (typeof exportState.compressed === "boolean")
             eduEscaleOptionsDialog.compressed = exportState.compressed

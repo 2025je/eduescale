@@ -35,6 +35,8 @@ def run(qtbot):
     if phase == "write":
         qtbot.waitUntil(lambda: district_map.property("mapReady"), timeout=10000)
         window.setProperty("windowStateReady", True)
+        window.resize(1030, 700)
+        qtbot.waitUntil(lambda: window.width() == 1030 and window.height() == 700)
         window.setPosition(30, 40)
         assert QMetaObject.invokeMethod(window, "saveWindowState")
         window.showMaximized()
@@ -98,6 +100,7 @@ def run(qtbot):
             qml_value(district_map, "savedCamera"),
         )
     else:
+        assert (window.width(), window.height()) == (1030, 700)
         assert public.property("checked")
         assert primary.property("checked")
         assert qml_value(window, "selectedDistrictCodes") == ["150101"]

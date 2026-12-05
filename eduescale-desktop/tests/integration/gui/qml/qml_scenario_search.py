@@ -118,6 +118,9 @@ def run(qtbot):
     wait_for_map_count(qtbot, district_map, expected_district_count)
     window.resize(1920, 1080)
     wait_for_frame(qtbot)
+    resized_window_size = (window.width(), window.height())
+    view_model.stateChanged.emit()
+    assert (window.width(), window.height()) == resized_window_size
     window_content = window.contentItem()
     select_map_codes(qtbot, district_webview, district_map, ("150101", "130112"))
     assert qml_value(district_map, "selectedCodes") == ["150101", "130112"]
