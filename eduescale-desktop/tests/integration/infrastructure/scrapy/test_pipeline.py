@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from openpyxl import load_workbook
+from scrapy.utils.misc import load_object
 
 from eduescale.application.export_policy import android_data_path
 from eduescale.infrastructure.exports import files as export_files
@@ -14,7 +15,12 @@ from eduescale.infrastructure.exports.excel import export_excel
 from eduescale.infrastructure.persistence.local_database import (
     read_local_database_metadata,
 )
-from eduescale.infrastructure.scrapy.pipelines import ExcelPipeline
+from eduescale.infrastructure.scrapy.pipelines import SchoolDataPipeline
+from eduescale.scrapy_settings import ITEM_PIPELINES
+
+
+def test_scrapy_loads_school_data_pipeline():
+    assert SchoolDataPipeline in (load_object(path) for path in ITEM_PIPELINES)
 
 
 def test_saves_one_excel_sheet_per_district_with_tables_per_level():
@@ -69,7 +75,7 @@ def test_saves_one_excel_sheet_per_district_with_tables_per_level():
             resumed_pages=0,
             started_monotonic=time.monotonic(),
         )
-        pipeline = ExcelPipeline()
+        pipeline = SchoolDataPipeline()
         pipeline.crawler = SimpleNamespace(spider=spider)
         pipeline.open_spider()
         pipeline.process_item(first_record)
@@ -266,7 +272,7 @@ def test_failed_excel_replace_preserves_both_existing_exports(mocker):
             pages_received=1,
             failed_pages={},
         )
-        pipeline = ExcelPipeline()
+        pipeline = SchoolDataPipeline()
         pipeline.crawler = SimpleNamespace(spider=spider)
         pipeline.open_spider()
         pipeline.process_item(record)

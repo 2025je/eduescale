@@ -51,7 +51,7 @@ class _SchoolSpiderState(Protocol):
     started_monotonic: float
 
 
-class ExcelPipeline:
+class SchoolDataPipeline:
     crawler: Crawler
 
     @classmethod

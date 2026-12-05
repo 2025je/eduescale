@@ -3,8 +3,9 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QSettings, QStandardPaths
 
+from eduescale.gui.adapters import standard_paths
 from eduescale.gui.adapters.standard_paths import (
     MIGRATION_MARKER,
     migrate_legacy_data,
@@ -109,3 +110,63 @@ def test_migration_recovers_after_marker_failure_and_remaps_other_databases(
             encoding="utf-8"
         ) == database.name
     assert (data / MIGRATION_MARKER).is_file()
+
+
+@pytest.mark.parametrize("destination", ["same", "child", "parent", "cache-child"])
+def test_migration_rejects_overlapping_directories(tmp_path, destination):
+    legacy = tmp_path / "old"
+    legacy.mkdir()
+    data = tmp_path / "data"
+    cache = tmp_path / "cache"
+    if destination == "same":
+        data = legacy
+    elif destination == "child":
+        data = legacy / "nested"
+    elif destination == "parent":
+        data = tmp_path
+    else:
+        cache = legacy / "cache"
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+
+    with pytest.raises(OSError, match="destino coincide"):
+        migrate_legacy_data(legacy, data, cache, settings)
+    assert not (legacy / MIGRATION_MARKER).exists()
+
+
+def test_prepare_standard_paths_migrates_to_qt_directories(tmp_path, mocker):
+    data, cache, legacy = (tmp_path / name for name in ("data", "cache", "old"))
+    legacy.mkdir()
+    (legacy / "saved.txt").write_text("saved", encoding="utf-8")
+    locations = {
+        QStandardPaths.StandardLocation.AppLocalDataLocation: str(data),
+        QStandardPaths.StandardLocation.CacheLocation: str(cache),
+    }
+    mocker.patch.object(
+        standard_paths.QStandardPaths,
+        "writableLocation",
+        side_effect=lambda location: locations[location],
+    )
+    mocker.patch.object(standard_paths, "legacy_data_directory", return_value=legacy)
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+
+    assert standard_paths.prepare_standard_paths(settings) == (data, cache)
+    assert (data / "saved.txt").read_text(encoding="utf-8") == "saved"
+    assert (data / MIGRATION_MARKER).exists()
+
+
+def test_prepare_standard_paths_reports_missing_qt_location(mocker):
+    mocker.patch.object(
+        standard_paths.QStandardPaths, "writableLocation", return_value=""
+    )
+    with pytest.raises(OSError, match="Qt no proporcionó"):
+        standard_paths.prepare_standard_paths(None)
+
+
+def test_migration_preserves_external_selected_database_setting(tmp_path):
+    legacy, data, cache = (tmp_path / name for name in ("old", "data", "cache"))
+    legacy.mkdir()
+    external = tmp_path / "external.sqlite3"
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    settings.setValue("data/offlineDatabasePath", str(external))
+    migrate_legacy_data(legacy, data, cache, settings)
+    assert settings.value("data/offlineDatabasePath") == str(external)

@@ -210,3 +210,74 @@ def test_initialization_exception_is_logged_and_reraised(mocker, caplog):
     assert "EduEscale terminated unexpectedly" in caplog.text
     assert "initialization failed" in caplog.text
     assert handlers == [app_module.log_qt_message, previous_handler]
+
+
+@pytest.mark.parametrize(
+    ("font_id", "families", "expected"),
+    [(-1, [], False), (1, ["Other"], False), (1, ["Roboto"], True)],
+)
+def test_application_font_requires_expected_family(mocker, font_id, families, expected):
+    mocker.patch.object(
+        app_module.QFontDatabase, "addApplicationFont", return_value=font_id
+    )
+    mocker.patch.object(
+        app_module.QFontDatabase, "applicationFontFamilies", return_value=families
+    )
+    application = mocker.Mock()
+    assert app_module.configure_application_font(application) is expected
+    if expected:
+        assert application.setFont.call_args.args[0].family() == "Roboto"
+    else:
+        application.setFont.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("font_id", "families", "expected"),
+    [(-1, [], False), (1, ["Other"], False), (1, ["Material Symbols Outlined"], True)],
+)
+def test_material_symbols_font_requires_expected_family(
+    mocker, font_id, families, expected
+):
+    mocker.patch.object(
+        app_module.QFontDatabase, "addApplicationFont", return_value=font_id
+    )
+    mocker.patch.object(
+        app_module.QFontDatabase, "applicationFontFamilies", return_value=families
+    )
+    assert app_module.configure_material_symbols_font() is expected
+
+
+def test_application_icon_rejects_missing_resource(mocker):
+    mocker.patch.object(app_module, "resource_path", return_value="missing-icon.png")
+    application = mocker.Mock()
+    assert not app_module.configure_application_icon(application)
+    application.setWindowIcon.assert_not_called()
+
+
+def test_application_reports_migration_failure(mocker):
+    handlers = []
+    previous_handler = lambda *_: None
+    mocker.patch.object(
+        app_module,
+        "qInstallMessageHandler",
+        side_effect=lambda handler: handlers.append(handler) or previous_handler,
+    )
+    mocker.patch.object(app_module, "configure_source_app_id")
+    mocker.patch.object(app_module, "register_basemap_scheme")
+    mocker.patch.object(
+        app_module, "QtWebEngineQuick", SimpleNamespace(initialize=lambda: None)
+    )
+    mocker.patch.object(
+        app_module, "QQuickStyle", SimpleNamespace(setStyle=lambda _: None)
+    )
+    mocker.patch.object(app_module, "QApplication", return_value=mocker.Mock())
+    mocker.patch.object(app_module, "QSettings", return_value=mocker.Mock())
+    mocker.patch.object(
+        app_module, "prepare_standard_paths", side_effect=OSError("migration failed")
+    )
+    critical = mocker.patch.object(app_module.QMessageBox, "critical")
+
+    assert app_module.main() == 1
+    assert "migration failed" in critical.call_args.args[2]
+    assert "originales se han conservado" in critical.call_args.args[2]
+    assert handlers == [app_module.log_qt_message, previous_handler]

@@ -2,10 +2,12 @@ import json
 
 import pytest
 
+from eduescale.application.errors import SearchCancelled
 from eduescale.domain.travel_time import straight_line_area
 from eduescale.gui.adapters.travel_time import (
     RoadGraphManager,
     TravelTimeController,
+    _DownloadJob,
     _TravelJob,
 )
 
@@ -266,4 +268,134 @@ def test_district_metrics_keep_straight_values_when_road_graph_is_missing(
     assert metrics["straight"]["state"] == "ready"
     assert metrics["road"]["state"] == "error"
     assert "Descarga primero" in metrics["road"]["error"]
+    controller.shutdown()
+
+
+def test_graph_manager_download_reports_progress_and_completion(
+    tmp_path, mocker, qtbot
+):
+    def download(path, cancelled, progress):
+        assert not cancelled()
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"graph")
+        progress(1, 2)
+        progress(2, 2)
+
+    mocker.patch(
+        "eduescale.gui.adapters.travel_time.download_graph", side_effect=download
+    )
+    manager = RoadGraphManager(tmp_path)
+    if not manager.supported:
+        pytest.skip("Road routing requires Python 3.12 or newer")
+    manager.download()
+    qtbot.waitUntil(lambda: not manager.busy, timeout=5000)
+    assert manager.available
+    assert manager.progress == 1
+    assert manager.error == ""
+    manager.shutdown()
+
+
+def test_graph_manager_download_exposes_failure(tmp_path, mocker, qtbot):
+    mocker.patch(
+        "eduescale.gui.adapters.travel_time.download_graph",
+        side_effect=OSError("network unavailable"),
+    )
+    manager = RoadGraphManager(tmp_path)
+    if not manager.supported:
+        pytest.skip("Road routing requires Python 3.12 or newer")
+    manager.download()
+    qtbot.waitUntil(lambda: not manager.busy, timeout=5000)
+    assert manager.error == "network unavailable"
+    assert not manager.available
+    manager.shutdown()
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_download_job_reports_failure_or_cancellation(
+    tmp_path, mocker, qtbot, cancelled
+):
+    error = SearchCancelled() if cancelled else OSError("download failed")
+    mocker.patch("eduescale.gui.adapters.travel_time.download_graph", side_effect=error)
+    job = _DownloadJob(tmp_path / "graph")
+    failures = []
+    completions = []
+    job.signals.failed.connect(failures.append)
+    job.signals.completed.connect(lambda: completions.append(True))
+    with qtbot.waitSignal(job.signals.finished, timeout=5000):
+        job.run()
+    assert failures == ([] if cancelled else ["download failed"])
+    assert completions == []
+
+
+@pytest.mark.parametrize(
+    ("latitude", "minutes", "method", "transport", "speed", "message"),
+    [
+        (91, 60, "straight", "auto", 60, "punto de partida"),
+        (0, 0, "straight", "auto", 60, "tiempo"),
+        (0, 60, "unknown", "auto", 60, "tiempo"),
+        (0, 60, "straight", "bicycle", 60, "transporte"),
+        (0, 60, "road", "auto", 60, "red vial"),
+    ],
+)
+def test_area_calculation_rejects_invalid_requests(
+    tmp_path, latitude, minutes, method, transport, speed, message
+):
+    manager = RoadGraphManager(tmp_path)
+    if method == "road" and not manager.supported:
+        pytest.skip("Road routing requires Python 3.12 or newer")
+    controller = TravelTimeController(manager)
+    controller.calculate(latitude, 0, minutes, method, transport, speed)
+    assert message in controller.status
+    assert not controller.busy
+    assert not controller.hasArea
+    controller.shutdown()
+
+
+def test_area_rendering_tracks_errors_and_ignores_stale_requests(tmp_path):
+    controller = TravelTimeController(RoadGraphManager(tmp_path))
+    request_id = controller._request_id
+    controller._area_ready(request_id, "straight", "{}", {"calculation": 1})
+    controller.reportAreaRendering(request_id, 0.5, "")
+    assert controller.timings == {"calculation": 1, "rendering": 0.5}
+    controller.reportAreaRendering(request_id, 0, "render failed")
+    assert controller.timings == {"calculation": 1, "renderError": "render failed"}
+    controller.reportAreaRendering(request_id, -1, "")
+    assert controller.timings["renderError"] == "La duración del dibujo no es válida."
+    controller.reportAreaRendering(request_id - 1, 1, "")
+    assert "rendering" not in controller.timings
+    controller.invalidate()
+    assert controller.timings == {}
+    controller.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("destinations", "latitude", "longitude", "transport", "speed", "message"),
+    [
+        ("[]", 91, 0, "auto", 60, "origen"),
+        ("[]", 0, 0, "bicycle", 60, "transporte"),
+        ("[]", 0, 0, "auto", 0, "velocidad"),
+        ("not json", 0, 0, "auto", 60, "lista"),
+        ("[]", 0, 0, "auto", 60, "destinos"),
+        ('["invalid"]', 0, 0, "auto", 60, "distritos"),
+        (
+            '[{"code":"150101","latitude":true,"longitude":0}]',
+            0,
+            0,
+            "auto",
+            60,
+            "punto",
+        ),
+        ('[{"code":"bad","latitude":0,"longitude":0}]', 0, 0, "auto", 60, "punto"),
+    ],
+)
+def test_district_metrics_reject_invalid_input(
+    tmp_path, destinations, latitude, longitude, transport, speed, message
+):
+    controller = TravelTimeController(RoadGraphManager(tmp_path))
+    controller.calculateDistrictDistanceTimes(
+        destinations, latitude, longitude, transport, speed
+    )
+    assert message in controller.districtMetricsError
+    assert not controller.districtMetricsBusy
+    assert controller.districtMetrics == {}
     controller.shutdown()

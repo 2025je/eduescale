@@ -1,11 +1,16 @@
+import asyncio
 import json
 import logging
 
+import pytest
 import scrapy
+from scrapy.exceptions import CloseSpider
 from scrapy.http import Response, TextResponse
+from twisted.python.failure import Failure
 
 from eduescale.infrastructure.persistence.download_checkpoints import DownloadCheckpoint
 from eduescale.infrastructure.scrapy.spiders.schools import (
+    PAGE_VALIDATION_RETRIES,
     RECORD_FIELDS,
     SchoolsSpider,
 )
@@ -372,3 +377,102 @@ class TestSchoolsSpiderPage:
 
         assert store_path is not None
         assert not store_path.exists()
+
+
+def test_spider_starts_one_count_request_per_unique_filter():
+    spider = SchoolsSpider(
+        output="unused.xlsx",
+        filters_json=json.dumps([{"region_code": "01"}, {"region_code": "02"}]),
+    )
+
+    async def collect():
+        return [request async for request in spider.start()]
+
+    requests = asyncio.run(collect())
+    assert len(requests) == 2
+    assert [request.meta["filter_index"] for request in requests] == [0, 1]
+    assert all("/instituciones/cuenta?" in request.url for request in requests)
+
+
+@pytest.mark.parametrize(
+    ("status", "body"), [(500, b"1"), (200, b"invalid"), (200, b"-1")]
+)
+def test_invalid_count_stops_spider(status, body):
+    spider = SchoolsSpider(output="unused.xlsx")
+    request = scrapy.Request("https://example.test/count", meta={"filter_index": 0})
+    response = TextResponse(
+        request.url, request=request, status=status, body=body, encoding="utf-8"
+    )
+    with pytest.raises(CloseSpider):
+        list(spider.parse_count(response))
+    assert not spider.count_received
+
+
+def test_count_refuses_excel_overflow_but_allows_database(mocker):
+    mocker.patch(
+        "eduescale.infrastructure.scrapy.spiders.schools.EXCEL_MAX_DATA_ROWS", 1
+    )
+    request = scrapy.Request("https://example.test/count", meta={"filter_index": 0})
+    response = TextResponse(request.url, request=request, body=b"2", encoding="utf-8")
+    with pytest.raises(CloseSpider) as error:
+        list(SchoolsSpider(output="unused.xlsx").parse_count(response))
+    assert "límite de filas" in error.value.reason
+    pages = list(SchoolsSpider(output="unused.sqlite3").parse_count(response))
+    assert len(pages) == 1
+
+
+def test_failed_page_and_exhausted_validation_retries_are_recorded(tmp_path):
+    spider = SchoolsSpider(
+        output="unused.xlsx",
+        checkpoint_dir=str(tmp_path / "checkpoint"),
+        checkpoint_fingerprint="filter",
+    )
+    request = scrapy.Request(
+        "https://example.test/page",
+        meta={"filter_index": 0, "filter_total": 1, "offset": 0, "retry_times": 2},
+    )
+    failure = Failure(OSError("network unavailable"))
+    failure.request = request
+    spider.page_request_failed(failure)
+    assert spider.failed_pages[(0, 0)] == "network unavailable"
+    assert spider.pages_retried == 2
+
+    exhausted = request.replace(
+        meta={
+            **request.meta,
+            "offset": 50,
+            "validation_retry_times": PAGE_VALIDATION_RETRIES,
+        }
+    )
+    response = Response(exhausted.url, request=exhausted, body=b"invalid xml")
+    assert list(spider.parse_page(response)) == []
+    assert "XML no válido" in spider.failed_pages[(0, 50)]
+    spider.closed("finished")
+    manifest = json.loads(
+        (tmp_path / "checkpoint" / "manifest.json").read_text(encoding="utf-8")
+    )
+    assert len(manifest["last_failures"]) == 2
+    assert "network unavailable" in manifest["last_failures"][0]
+    assert "XML no válido" in manifest["last_failures"][1]
+
+
+def test_page_http_error_does_not_yield_records():
+    spider = SchoolsSpider(output="unused.xlsx")
+    request = scrapy.Request(
+        "https://example.test/page",
+        meta={"filter_index": 0, "filter_total": 1, "offset": 0},
+    )
+    assert (
+        list(spider.parse_page(Response(request.url, status=503, request=request)))
+        == []
+    )
+    assert spider.failed_pages[(0, 0)] == "ESCALE respondió con HTTP 503."
+    assert spider.items_received == 0
+
+
+def test_deduplication_rejects_nonfinite_numbers():
+    spider = SchoolsSpider(output="unused.xlsx")
+    record = dict.fromkeys(RECORD_FIELDS)
+    record["latitud"] = float("nan")
+    with pytest.raises(ValueError, match="finitos"):
+        spider._is_new_record(record)

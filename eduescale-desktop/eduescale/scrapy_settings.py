@@ -13,5 +13,5 @@ RETRY_TIMES = 5
 USER_AGENT = "eduescale/0.1 (consulta educativa; contacto: usuario local)"
 
 ITEM_PIPELINES = {
-    "eduescale.infrastructure.scrapy.pipelines.ExcelPipeline": 300,
+    "eduescale.infrastructure.scrapy.pipelines.SchoolDataPipeline": 300,
 }

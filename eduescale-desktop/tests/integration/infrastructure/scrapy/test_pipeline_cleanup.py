@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from eduescale.infrastructure.scrapy.pipelines import ExcelPipeline
+from eduescale.infrastructure.scrapy.pipelines import SchoolDataPipeline
 
 
 def test_incomplete_extraction_closes_and_removes_spool_database():
@@ -20,7 +20,7 @@ def test_incomplete_extraction_closes_and_removes_spool_database():
             pages_received=0,
             failed_pages={},
         )
-        pipeline = ExcelPipeline()
+        pipeline = SchoolDataPipeline()
         pipeline.crawler = SimpleNamespace(spider=spider)
         pipeline.open_spider()
         spool_path = pipeline._spool_path
