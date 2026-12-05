@@ -47,6 +47,13 @@ la ventana está oculta o minimizada, si el sistema admite notificaciones. Sin
 bandeja disponible, cerrar la ventana termina la aplicación normalmente.
 
 También se puede iniciar con `uv run python app.py` por compatibilidad.
+En Windows, la ejecución desde el código usa una identidad propia en la barra
+de tareas, separada de la aplicación instalada.
+La aplicación guarda automáticamente la posición y maximización de la ventana,
+las búsquedas y filtros en curso, la pestaña de ubicación y las opciones de
+mapa, viaje y exportación. Al reiniciar los restaura sin reanudar búsquedas ni
+abrir diálogos; las contraseñas nunca se guardan. Si un monitor ya no está
+disponible, la ventana se abre en una posición visible.
 
 ### Ubicación de datos
 

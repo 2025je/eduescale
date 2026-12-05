@@ -43,6 +43,10 @@
         suggestDistrictsWithinTravelArea: travelLayer.suggestDistrictsWithinTravelArea,
         resizeMap() { if (map) map.resize(); }
     });
+    window.restoreMapCamera = function(camera) {
+        if (map)
+            map.jumpTo({center: [camera.longitude, camera.latitude], zoom: camera.zoom});
+    };
 
     function applyMapStyle(styleKey, force) {
         const styleConfig = MAP_STYLES[styleKey];
@@ -137,6 +141,12 @@
         map.on("load", () => {
             addBoundaryLayers(map, boundaryController, schoolLayer, travelLayer);
             bridge.initializeMapView();
+        });
+        map.on("moveend", () => {
+            if (bridge) {
+                const center = map.getCenter();
+                bridge.reportCamera(center.lng, center.lat, map.getZoom());
+            }
         });
 
         map.on("click", event => {

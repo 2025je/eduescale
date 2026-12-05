@@ -1,12 +1,21 @@
+import ctypes
+import json
 import logging
 import sqlite3
 import sys
 from collections.abc import Callable
 
 from dependency_injector import containers, providers
-from PySide6.QtCore import QSettings, qInstallMessageHandler, qSetMessagePattern
+from PySide6.QtCore import (
+    QMetaObject,
+    QRect,
+    QSettings,
+    qInstallMessageHandler,
+    qSetMessagePattern,
+)
 from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
 from PySide6.QtWidgets import QApplication, QMessageBox
@@ -85,6 +94,19 @@ from eduescale.infrastructure.runtime.paths import (
 )
 
 LOGGER = logging.getLogger(__name__)
+
+
+def configure_source_app_id() -> None:
+    if sys.platform != "win32" or getattr(sys, "frozen", False):
+        return
+    set_app_id = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID
+    set_app_id.argtypes = [ctypes.c_wchar_p]
+    set_app_id.restype = ctypes.c_long
+    result = set_app_id("EduEscale.Desktop.Source")
+    if result:
+        raise OSError(
+            f"Could not set Windows AppUserModelID (HRESULT 0x{result & 0xFFFFFFFF:08X})"
+        )
 
 
 class ApplicationContainer(containers.DeclarativeContainer):
@@ -228,6 +250,23 @@ def configure_application_icon(application: QGuiApplication) -> bool:
     return True
 
 
+def restore_window_position(
+    window: QQuickWindow, application: QGuiApplication, state: dict[str, object]
+) -> None:
+    x, y = state.get("x"), state.get("y")
+    if type(x) is not int or type(y) is not int:
+        return
+    restored_rect = QRect(x, y, window.width(), window.height())
+    if any(
+        restored_rect.intersected(screen.availableGeometry()).width() >= 100
+        and restored_rect.intersected(screen.availableGeometry()).height() >= 100
+        for screen in application.screens()
+    ):
+        window.setPosition(x, y)
+    else:
+        LOGGER.warning("Saved window position is outside the available screens.")
+
+
 def create_view_model(
     location_service: LocationServicePort | None = None,
     scrape_runner: ScrapeRunnerPort | None = None,
@@ -294,6 +333,7 @@ def main(
     qSetMessagePattern(QT_MESSAGE_PATTERN)
     previous_qt_handler = qInstallMessageHandler(log_qt_message)
     try:
+        configure_source_app_id()
         register_basemap_scheme()
         QtWebEngineQuick.initialize()
         QQuickStyle.setStyle("Universal")
@@ -324,7 +364,9 @@ def main(
         engine.addImportPath(resource_url("qml").toString())
         view_model = view_model_factory()
         tray = create_system_tray(application, view_model)
-        engine.setInitialProperties({"viewModel": view_model, "trayController": tray})
+        engine.setInitialProperties(
+            {"viewModel": view_model, "trayController": tray, "visible": False}
+        )
         qml_url = resource_url("qml/Main.qml")
         engine.load(qml_url)
         if not engine.rootObjects():
@@ -333,13 +375,31 @@ def main(
             )
             view_model.shutdown()
             return 1
+        window = engine.rootObjects()[0]
+        if not isinstance(window, QQuickWindow):
+            raise TypeError("The main QML root must be a QQuickWindow.")
+        window.create()
+        window.setIcon(application.windowIcon())
         if tray is not None:
-            from PySide6.QtQuick import QQuickWindow
-
-            window = engine.rootObjects()[0]
-            if not isinstance(window, QQuickWindow):
-                raise TypeError("The main QML root must be a QQuickWindow.")
             tray.set_window(window)
+        window_state = json.loads(view_model.loadUiState("window"))
+        restore_window_position(window, application, window_state)
+        if not window.setProperty(
+            "windowNormalX", window.x()
+        ) or not window.setProperty("windowNormalY", window.y()):
+            raise RuntimeError("Could not initialize the normal window position.")
+        if window_state.get("maximized") is True:
+            window.showMaximized()
+        else:
+            window.show()
+        if not window.setProperty("windowStateReady", True):
+            raise RuntimeError("Could not initialize window state persistence.")
+
+        def save_ui_state_on_exit() -> None:
+            if not QMetaObject.invokeMethod(window, "saveUiStateOnExit"):
+                LOGGER.error("Could not save UI state before exiting.")
+
+        application.aboutToQuit.connect(save_ui_state_on_exit)
         exit_code = application.exec()
         LOGGER.info("EduEscale exited with code %d.", exit_code)
         return exit_code

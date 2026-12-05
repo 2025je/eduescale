@@ -87,9 +87,85 @@ ApplicationWindow {
 
     property string travelDistrictSortKey: ""
     property bool travelDistrictSortAscending: true
+    property bool windowStateReady: false
+    property bool exportStateReady: false
+    property bool includeGoogleMapsDefault: false
+
+    function saveExportState() {
+        if (exportStateReady)
+            viewModel.saveUiState("export", JSON.stringify({
+                compressed: eduEscaleOptionsDialog.compressed,
+                protectedFile: eduEscaleOptionsDialog.protectedFile,
+                includeGoogleMaps: includeGoogleMapsDefault
+            }))
+    }
+    function saveUiStateOnExit() {
+        saveWindowState()
+        searchConfiguration.saveState()
+        schoolWizardPage.saveMapState()
+        saveExportState()
+    }
+
+    Component.onCompleted: {
+        var exportState = JSON.parse(viewModel.loadUiState("export"))
+        if (typeof exportState.compressed === "boolean")
+            eduEscaleOptionsDialog.compressed = exportState.compressed
+        if (typeof exportState.protectedFile === "boolean")
+            eduEscaleOptionsDialog.protectedFile = exportState.protectedFile
+        if (typeof exportState.includeGoogleMaps === "boolean")
+            includeGoogleMapsDefault = exportState.includeGoogleMaps
+        exportStateReady = true
+    }
+    Connections {
+        target: eduEscaleOptionsDialog
+        function onCompressedChanged() { window.saveExportState() }
+        function onProtectedFileChanged() { window.saveExportState() }
+    }
+    Connections {
+        target: exportConfirmationDialog
+        function onIncludeGoogleMapsChanged() {
+            if (exportConfirmationDialog.visible && exportConfirmationDialog.showGoogleMapsOption) {
+                window.includeGoogleMapsDefault = exportConfirmationDialog.includeGoogleMaps
+                window.saveExportState()
+            }
+        }
+    }
+
+    function saveWindowState() {
+        if (!windowStateReady || visibility === Window.Minimized || !visible)
+            return
+        var maximized = visibility === Window.Maximized || visibility === Window.FullScreen
+        if (!maximized) {
+            windowNormalX = x
+            windowNormalY = y
+            viewModel.saveWindowSize(width, height)
+        }
+        viewModel.saveUiState("window", JSON.stringify({
+            x: maximized ? windowNormalX : x,
+            y: maximized ? windowNormalY : y,
+            maximized: maximized
+        }))
+    }
+
+    property int windowNormalX: x
+    property int windowNormalY: y
+    function scheduleWindowState() {
+        if (windowStateReady && visible && visibility !== Window.Minimized)
+            windowStateTimer.restart()
+    }
+    onXChanged: scheduleWindowState()
+    onYChanged: scheduleWindowState()
+    onWidthChanged: scheduleWindowState()
+    onHeightChanged: scheduleWindowState()
+    onVisibilityChanged: scheduleWindowState()
+    Timer {
+        id: windowStateTimer
+        interval: 500
+        onTriggered: window.saveWindowState()
+    }
 
     onClosing: {
-        viewModel.saveWindowSize(width, height)
+        saveWindowState()
         if (trayController && trayController.hideToTray()) {
             close.accepted = false
         } else if (trayController) {
@@ -319,7 +395,8 @@ ApplicationWindow {
         exportConfirmationDialog.destinationName = fileNameFromUrl(pendingOutputUrl)
         exportConfirmationDialog.searchSummary = currentSearchSummary()
         exportConfirmationDialog.showGoogleMapsOption = operation === "excel" || operation === "pdf"
-        exportConfirmationDialog.includeGoogleMaps = false
+        exportConfirmationDialog.includeGoogleMaps = exportConfirmationDialog.showGoogleMapsOption
+            && includeGoogleMapsDefault
         exportConfirmationDialog.open()
     }
 

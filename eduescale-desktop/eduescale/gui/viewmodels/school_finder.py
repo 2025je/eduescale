@@ -464,6 +464,19 @@ class SchoolFinderViewModel(QObject):
         if not self._preferences.save_window_size(width, height):
             LOGGER.error("No se pudo guardar el tamaño de la ventana.")
 
+    @Slot(str, result=str)
+    def loadUiState(self, section: str) -> str:
+        return self._preferences.ui_state(section)
+
+    @Slot(str, str)
+    def saveUiState(self, section: str, state: str):
+        if not self._preferences.save_ui_state(section, state):
+            LOGGER.error("No se pudo guardar el estado de la interfaz: %s.", section)
+            self.errorRaised.emit(
+                "No se pudo guardar el estado",
+                "No se pudieron guardar las preferencias de la interfaz.",
+            )
+
     @Slot(str)
     def setDataSource(self, source: str):
         if source not in {"online", "offline"}:

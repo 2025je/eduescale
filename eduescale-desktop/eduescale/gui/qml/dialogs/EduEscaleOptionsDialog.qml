@@ -9,6 +9,8 @@ StyledDialog {
     objectName: "eduEscaleOptionsDialog"
     property string outputUrl: ""
     property string validationMessage: ""
+    property alias compressed: compressEduEscaleCheckBox.checked
+    property alias protectedFile: protectEduEscaleCheckBox.checked
     required property var viewModel
     signal optionsAccepted(string outputUrl, string password, bool protectedFile, bool compressed)
     title: "Opciones del archivo .eduescale"

@@ -11,6 +11,10 @@ import pytest
     ("end_to_end", "logs", "layout", "search", "offline_controls", "offline_map"),
 )
 def test_main_qml_scenarios(tmp_path, scenario):
+    run_scenario(tmp_path, scenario)
+
+
+def run_scenario(tmp_path, scenario, phase=None):
     environment = os.environ.copy()
     environment.setdefault("QT_QPA_PLATFORM", "offscreen")
     environment.setdefault(
@@ -20,6 +24,8 @@ def test_main_qml_scenarios(tmp_path, scenario):
     )
     environment["EDUESCALE_QML_SCENARIO"] = scenario
     environment["EDUESCALE_QML_SETTINGS"] = str(tmp_path / "settings.ini")
+    if phase is not None:
+        environment["EDUESCALE_QML_STATE_PHASE"] = phase
     result = subprocess.run(
         [
             sys.executable,
@@ -50,3 +56,15 @@ def test_main_qml_scenarios(tmp_path, scenario):
     assert "QML WebEngineProfile: Please use WebEngineProfilePrototype" not in (
         result.stderr
     )
+
+
+def test_state_is_restored_after_restart(tmp_path):
+    run_scenario(tmp_path, "state", "write")
+    import json
+
+    from PySide6.QtCore import QSettings
+
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    state = json.loads(settings.value("uiState/selectionMap"))
+    assert state["camera"]["zoom"] == 5
+    run_scenario(tmp_path, "state", "restore")

@@ -1,0 +1,127 @@
+import json
+import os
+
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject
+from qml_smoke_common import (
+    child,
+    district_map,
+    district_webview,
+    qml_value,
+    select_map_codes,
+    view_model,
+    wait_for_web_condition,
+    window,
+)
+
+
+def run(qtbot):
+    phase = os.environ["EDUESCALE_QML_STATE_PHASE"]
+    searches = child("filterSetsModel")
+    public = child("publicManagement")
+    primary = child("primaryLevel")
+    cluster = child("selectionSchoolClusterCheckBox")
+    minutes = child("travelMinutes")
+    speed = child("travelSpeed")
+    transport = child("travelTransport")
+    style = child("mapStyleSelector")
+    options = child("eduEscaleOptionsDialog")
+    tabs = child("locationTabs")
+    department = child("departmentCombo")
+    province = child("provinceCombo")
+    district = child("districtCombo")
+    results_map = child("liveSchoolsMap")
+    results_minutes = results_map.findChild(QObject, "travelMinutes")
+    results_cluster = child("liveSchoolClusterCheckBox")
+    if phase == "write":
+        qtbot.waitUntil(lambda: district_map.property("mapReady"), timeout=10000)
+        window.setProperty("windowStateReady", True)
+        window.setPosition(30, 40)
+        assert QMetaObject.invokeMethod(window, "saveWindowState")
+        window.showMaximized()
+        qtbot.waitUntil(lambda: window.visibility() == window.Visibility.Maximized)
+        assert QMetaObject.invokeMethod(window, "saveWindowState")
+        geometry = json.loads(view_model.loadUiState("window"))
+        assert geometry == {"x": 30, "y": 40, "maximized": True}
+        window.showNormal()
+        public.click()
+        primary.click()
+        select_map_codes(qtbot, district_webview, district_map, ["150101"])
+        assert QMetaObject.invokeMethod(window, "addFilterSet")
+        assert searches.property("count") == 1
+        tabs.setProperty("currentIndex", 1)
+        department.setProperty("currentIndex", 1)
+        assert QMetaObject.invokeMethod(department, "activated", Q_ARG(int, 1))
+        qtbot.waitUntil(lambda: len(qml_value(department, "model")) > 1)
+        qtbot.waitUntil(lambda: len(qml_value(province, "model")) > 1)
+        province.setProperty("currentIndex", 1)
+        assert QMetaObject.invokeMethod(province, "activated", Q_ARG(int, 1))
+        qtbot.waitUntil(lambda: len(qml_value(district, "model")) > 1)
+        district.setProperty("currentIndex", 1)
+        assert QMetaObject.invokeMethod(district, "activated", Q_ARG(int, 1))
+        assert QMetaObject.invokeMethod(
+            district_map, "selectMapStyle", Q_ARG("QVariant", "dark")
+        )
+        cluster.setProperty("checked", True)
+        minutes.setProperty("value", 37)
+        transport.setProperty("currentIndex", 1)
+        speed.setProperty("value", 8)
+        results_minutes.setProperty("value", 23)
+        results_cluster.setProperty("checked", True)
+        options.setProperty("compressed", True)
+        child("eduEscalePasswordField").setProperty("text", "never-persist-this")
+        assert QMetaObject.invokeMethod(
+            district_webview,
+            "runJavaScript",
+            Q_ARG(
+                str,
+                "window.restoreMapCamera({longitude:-76.5,latitude:-10,zoom:5})",
+            ),
+        )
+        qtbot.waitUntil(
+            lambda: (
+                bool(qml_value(district_map, "savedCamera"))
+                and abs(qml_value(district_map, "savedCamera")["zoom"] - 5) < 0.01
+            ),
+            timeout=10000,
+        )
+        qtbot.waitUntil(
+            lambda: (
+                json.loads(view_model.loadUiState("search")).get("district") == "150101"
+            ),
+            timeout=5000,
+        )
+        assert QMetaObject.invokeMethod(window, "saveUiStateOnExit")
+        assert "never-persist-this" not in view_model.loadUiState("export")
+        saved = json.loads(view_model.loadUiState("selectionMap"))
+        assert saved["camera"] is not None, (
+            saved,
+            qml_value(district_map, "savedCamera"),
+        )
+    else:
+        assert public.property("checked")
+        assert primary.property("checked")
+        assert qml_value(window, "selectedDistrictCodes") == ["150101"]
+        assert searches.property("count") == 1
+        assert tabs.property("currentIndex") == 1
+        qtbot.waitUntil(lambda: department.property("currentValue") == "15")
+        qtbot.waitUntil(lambda: province.property("currentValue") == "1501")
+        qtbot.waitUntil(lambda: district.property("currentValue") == "150101")
+        tabs.setProperty("currentIndex", 0)
+        qtbot.waitUntil(lambda: bool(district_map.property("mapReady")), timeout=10000)
+        assert style.property("currentValue") == "dark"
+        assert cluster.property("checked")
+        assert minutes.property("value") == 37
+        assert transport.property("currentIndex") == 1
+        assert speed.property("value") == 8
+        assert options.property("compressed")
+        assert results_minutes.property("value") == 23
+        assert results_cluster.property("checked")
+        wait_for_web_condition(
+            qtbot,
+            district_webview,
+            district_map,
+            "Math.abs(map.getZoom() - 5) < 0.01"
+            " && Math.abs(map.getCenter().lng + 76.5) < 0.01"
+            " && Math.abs(map.getCenter().lat + 10) < 0.01",
+            "La cámara del mapa no se restauró",
+        )

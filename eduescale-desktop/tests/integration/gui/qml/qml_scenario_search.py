@@ -720,7 +720,7 @@ def run(qtbot):
         qtbot.waitUntil(lambda: confirmation_dialog.property("visible"))
         maps_checkbox = child("googleMapsCheckBox")
         assert maps_checkbox.property("visible")
-        assert not maps_checkbox.property("checked")
+        assert maps_checkbox.property("checked") == (kind == "pdf")
         maps_checkbox.setProperty("checked", True)
         child("confirmActionButton").click()
         qtbot.waitUntil(

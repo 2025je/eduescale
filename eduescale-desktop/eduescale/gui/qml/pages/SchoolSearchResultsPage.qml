@@ -19,6 +19,7 @@ Item {
     z: 10
     visible: window.workflowStep >= 2
     property bool showTable: false
+    function saveMapState() { liveSchoolsMap.saveState() }
 
     function openSchool(row) {
         var details = window.viewModel.schoolDetails(
@@ -158,6 +159,7 @@ Item {
 
             DistrictMap {
                 id: liveSchoolsMap
+                stateStore: window.viewModel
                 objectName: "liveSchoolsMap"
                 anchors.fill: parent
                 schoolMode: true

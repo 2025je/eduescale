@@ -40,3 +40,25 @@ def test_preferences_persist_values_and_clamp_window_size(tmp_path):
     assert preferences.window_size() == (560, 600)
     assert preferences.last_export_directory() == tmp_path
     assert application is not None
+
+
+def test_ui_state_round_trip_and_reject_invalid_values(tmp_path, caplog):
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    preferences = QSettingsDesktopPreferences(settings)
+
+    assert preferences.ui_state("search") == "{}"
+    assert preferences.save_ui_state("search", '{"districts":["150101"]}')
+    assert (
+        QSettingsDesktopPreferences(
+            QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+        ).ui_state("search")
+        == '{"districts":["150101"]}'
+    )
+    assert not preferences.save_ui_state("search", "[]")
+    assert not preferences.save_ui_state("unexpected", "{}")
+    assert not preferences.save_ui_state("export", '{"password":"secret"}')
+    assert not preferences.save_ui_state("selectionMap", '{"camera":{"zoom":NaN}}')
+    assert not preferences.save_ui_state("search", '{"searches":[{"name":"bad"}]}')
+    settings.setValue("uiState/search", "{invalid")
+    assert preferences.ui_state("search") == "{}"
+    assert "invalid saved UI state" in caplog.text

@@ -25,6 +25,11 @@ Rectangle {
     property bool schoolLocationsVisible: true
     property var travelController: null
     property var basemapController: null
+    property var stateStore: null
+    property bool stateReady: false
+    property bool cameraRestored: false
+    property var savedCamera: null
+    property string savedStyle: ""
     property string appliedBasemapUrl: ""
     readonly property int baseMapStyleCount: 8
     property bool travelEnabled: false
@@ -90,6 +95,60 @@ Rectangle {
     signal mapSelectionChanged(string level, var codes)
     signal schoolSelected(string schoolId)
     signal schoolLocationsBatchSent(int count)
+
+    function scheduleStateSave() {
+        if (stateReady && stateStore)
+            mapStateTimer.restart()
+    }
+
+    function saveState() {
+        if (!stateReady || !stateStore)
+            return
+        stateStore.saveUiState(schoolMode ? "resultsMap" : "selectionMap", JSON.stringify({
+            camera: savedCamera,
+            style: savedStyle || String(mapStyleSelector.currentValue || "osm"),
+            visible: schoolLocationsVisible,
+            clustering: schoolClusterCheckBox.checked,
+            minutes: travelMinutes.value,
+            straight: travelStraightCheckBox.checked,
+            road: travelRoadCheckBox.checked,
+            transport: travelTransport.currentIndex,
+            speed: travelSpeed.value
+        }))
+    }
+
+    Component.onCompleted: {
+        if (!stateStore)
+            return
+        var state = JSON.parse(stateStore.loadUiState(schoolMode ? "resultsMap" : "selectionMap"))
+        if (state.camera && Number.isFinite(state.camera.longitude)
+                && Number.isFinite(state.camera.latitude) && Number.isFinite(state.camera.zoom)
+                && Math.abs(state.camera.longitude) <= 180 && Math.abs(state.camera.latitude) <= 90
+                && state.camera.zoom >= 1 && state.camera.zoom <= 19)
+            savedCamera = state.camera
+        if (typeof state.style === "string")
+            savedStyle = state.style
+        if (typeof state.visible === "boolean")
+            schoolLocationsVisible = state.visible
+        if (typeof state.clustering === "boolean")
+            schoolClusterCheckBox.checked = state.clustering
+        if (Number.isInteger(state.minutes) && state.minutes >= 1 && state.minutes <= 1440)
+            travelMinutes.value = state.minutes
+        if (typeof state.straight === "boolean")
+            travelStraightCheckBox.checked = state.straight
+        if (typeof state.road === "boolean")
+            travelRoadCheckBox.checked = state.road
+        if (state.transport === 0 || state.transport === 1)
+            travelTransport.currentIndex = state.transport
+        if (Number.isInteger(state.speed) && state.speed >= 1 && state.speed <= 200)
+            travelSpeed.value = state.speed
+        stateReady = true
+    }
+    Timer {
+        id: mapStateTimer
+        interval: 300
+        onTriggered: root.saveState()
+    }
 
     function syncMapView(force) {
         if (!mapReady && !force)
@@ -236,7 +295,9 @@ Rectangle {
         if (index < 0)
             return
         mapStyleSelector.currentIndex = index
+        savedStyle = ""
         webView.runJavaScript("window.setMapStyle(" + JSON.stringify(styleKey) + ")")
+        scheduleStateSave()
     }
 
     function syncOfflineBasemap() {
@@ -255,6 +316,10 @@ Rectangle {
                 selectMapStyle("liberty")
         }
         webView.runJavaScript("window.setOfflineMapBase(" + JSON.stringify(baseUrl) + ")")
+        if (baseUrl && savedStyle && mapStyleSelector.indexOfValue(savedStyle) >= 0) {
+            selectMapStyle(savedStyle)
+            savedStyle = ""
+        }
     }
 
     function syncTravelEnabled() {
@@ -425,6 +490,18 @@ Rectangle {
         syncTravelEnabled()
         flushSchoolLocations()
         scheduleTravelDistrictSuggestions()
+        if (mapReady && stateReady && !cameraRestored) {
+            if (savedStyle) {
+                if (mapStyleSelector.indexOfValue(savedStyle) >= 0) {
+                    selectMapStyle(savedStyle)
+                    savedStyle = ""
+                } else
+                    console.warn("No se pudo restaurar el estilo del mapa: " + savedStyle)
+            }
+            cameraRestored = true
+            if (savedCamera)
+                webView.runJavaScript("window.restoreMapCamera(" + JSON.stringify(savedCamera) + ")")
+        }
     }
 
     Connections {
@@ -565,6 +642,15 @@ Rectangle {
 
         function setTravelOriginDistrictFromWeb(districtName) {
             root.travelOriginDistrict = String(districtName || "")
+        }
+
+        function reportCamera(longitude, latitude, zoom) {
+            if (!root.cameraRestored)
+                return
+            root.savedCamera = {
+                longitude: Number(longitude), latitude: Number(latitude), zoom: Number(zoom)
+            }
+            root.scheduleStateSave()
         }
 
         function reportTravelError(message) {
@@ -739,7 +825,10 @@ Rectangle {
             settings.localContentCanAccessRemoteUrls: true
 
             onLoadingChanged: function(loadRequest) {
-                if (loadRequest.status === WebEngineView.LoadFailedStatus) {
+                if (loadRequest.status === WebEngineView.LoadStartedStatus) {
+                    root.mapReady = false
+                    root.cameraRestored = false
+                } else if (loadRequest.status === WebEngineView.LoadFailedStatus) {
                     root.mapReady = false
                     root.loadingError = "No se pudo abrir el mapa local."
                 }
@@ -985,6 +1074,8 @@ Rectangle {
                             ListElement { label: "Satélite"; styleKey: "satellite" }
                         }
                         onActivated: function(index) {
+                            root.savedStyle = ""
+                            root.scheduleStateSave()
                             webView.runJavaScript(
                                 "window.setMapStyle("
                                     + JSON.stringify(model.get(index).styleKey) + ")"
@@ -1033,6 +1124,7 @@ Rectangle {
                         Accessible.name: text
                         onCheckedChanged: {
                             root.schoolLocationsVisible = checked
+                            root.scheduleStateSave()
                             root.syncSchoolsVisible()
                             if (root.schoolOverlayControl)
                                 root.offlineSchoolVisibilityChanged(checked)
@@ -1048,7 +1140,10 @@ Rectangle {
                         enabled: root.mapReady && root.schoolLocationsVisible
                         text: "Agrupar colegios"
                         Accessible.name: text
-                        onCheckedChanged: root.syncSchoolClustering()
+                        onCheckedChanged: {
+                            root.syncSchoolClustering()
+                            root.scheduleStateSave()
+                        }
                     }
                 }
 
@@ -1249,7 +1344,10 @@ Rectangle {
                             to: 1440
                             value: 60
                             editable: true
-                            onValueChanged: root.scheduleTravel()
+                            onValueChanged: {
+                                root.scheduleTravel()
+                                root.scheduleStateSave()
+                            }
                         }
                         Label { text: "Áreas que se mostrarán" }
                         StyledCheckBox {
@@ -1257,14 +1355,20 @@ Rectangle {
                             objectName: "travelStraightCheckBox"
                             text: "Línea recta (rojo)"
                             checked: true
-                            onClicked: root.changeTravelAreas()
+                            onClicked: {
+                                root.changeTravelAreas()
+                                root.scheduleStateSave()
+                            }
                         }
                         StyledCheckBox {
                             id: travelRoadCheckBox
                             objectName: "travelRoadCheckBox"
                             text: "Por carretera (azul)"
                             checked: true
-                            onClicked: root.changeTravelAreas()
+                            onClicked: {
+                                root.changeTravelAreas()
+                                root.scheduleStateSave()
+                            }
                         }
                         Label { text: "Medio de transporte" }
                         StyledComboBox {
@@ -1276,6 +1380,7 @@ Rectangle {
                                 travelSpeed.value = currentIndex === 0 ? 40 : 5
                                 root.scheduleTravel()
                                 root.scheduleSelectedSchoolTravel()
+                                root.scheduleStateSave()
                             }
                         }
                         Label {
@@ -1293,6 +1398,7 @@ Rectangle {
                             onValueChanged: {
                                 root.scheduleTravel()
                                 root.scheduleSelectedSchoolTravel()
+                                root.scheduleStateSave()
                             }
                         }
                         Label {

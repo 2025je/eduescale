@@ -22,8 +22,128 @@ ScrollView {
     property alias selectedProvinceCodes: mapSelection.provinceCodes
     property alias selectedDistrictCodes: mapSelection.districtCodes
     property alias searchModel: filterSetsModel
+    property bool stateReady: false
+    property string pendingRegion: ""
+    property string pendingProvince: ""
+    property string pendingDistrict: ""
     signal selectOfflineDatabaseRequested
     signal saveOfflineDatabaseRequested
+
+    function scheduleStateSave() {
+        if (stateReady)
+            searchStateTimer.restart()
+    }
+
+    function saveState() {
+        if (!stateReady)
+            return
+        districtMap.saveState()
+        var searches = []
+        for (var index = 0; index < filterSetsModel.count; index++) {
+            var item = filterSetsModel.get(index)
+            searches.push({
+                name: item.name, regionCode: item.regionCode,
+                provinceCode: item.provinceCode, districtCode: item.districtCode,
+                regionLabel: item.regionLabel, provinceLabel: item.provinceLabel,
+                districtLabel: item.districtLabel, management: item.management,
+                level: item.level
+            })
+        }
+        viewModel.saveUiState("search", JSON.stringify({
+            searches: searches,
+            tab: locationTabs.currentIndex,
+            districts: codeList(selectedDistrictCodes),
+            region: pendingRegion || String(departmentCombo.currentValue || ""),
+            province: pendingProvince || String(provinceCombo.currentValue || ""),
+            district: pendingDistrict || String(districtCombo.currentValue || ""),
+            management: selectedManagement(),
+            levels: selectedLevels()
+        }))
+    }
+
+    function restoreLocations() {
+        if (pendingRegion) {
+            var regionIndex = departmentCombo.indexOfValue(pendingRegion)
+            if (regionIndex < 0)
+                return
+            var region = pendingRegion
+            pendingRegion = ""
+            departmentCombo.currentIndex = regionIndex
+            viewModel.selectRegion(region)
+        }
+        if (pendingProvince) {
+            var provinceIndex = provinceCombo.indexOfValue(pendingProvince)
+            if (provinceIndex < 0)
+                return
+            var province = pendingProvince
+            pendingProvince = ""
+            provinceCombo.currentIndex = provinceIndex
+            viewModel.selectProvince(province)
+        }
+        if (pendingDistrict) {
+            var districtIndex = districtCombo.indexOfValue(pendingDistrict)
+            if (districtIndex < 0)
+                return
+            districtCombo.currentIndex = districtIndex
+            pendingDistrict = ""
+        }
+    }
+
+    Component.onCompleted: {
+        var state = JSON.parse(viewModel.loadUiState("search"))
+        var management = typeof state.management === "string" ? state.management.split(",") : []
+        var levels = typeof state.levels === "string" ? state.levels.split(",") : []
+        publicManagement.checked = management.indexOf("publica_directa") >= 0
+        publicConventionManagement.checked = management.indexOf("publica_convenio") >= 0
+        privateManagement.checked = management.indexOf("privada") >= 0
+        initialLevel.checked = levels.indexOf("inicial") >= 0
+        primaryLevel.checked = levels.indexOf("primaria") >= 0
+        secondaryLevel.checked = levels.indexOf("secundaria") >= 0
+        alternativeLevel.checked = levels.indexOf("basica_alternativa") >= 0
+        specialLevel.checked = levels.indexOf("educacion_especial") >= 0
+        pedagogicalLevel.checked = levels.indexOf("superior_pedagogica") >= 0
+        artisticLevel.checked = levels.indexOf("superior_artistica") >= 0
+        technologicalLevel.checked = levels.indexOf("superior_tecnologica") >= 0
+        cetproLevel.checked = levels.indexOf("cetpro") >= 0
+        if (Array.isArray(state.searches))
+            for (var i = 0; i < state.searches.length; i++)
+                filterSetsModel.append(state.searches[i])
+        if (Array.isArray(state.districts)) {
+            var knownDistricts = state.districts.filter(
+                code => viewModel.districtCodes.indexOf(String(code)) >= 0
+            )
+            if (knownDistricts.length !== state.districts.length)
+                console.warn("Se omitieron distritos guardados que ya no existen.")
+            mapSelection.update("district", knownDistricts)
+        }
+        if (state.tab === 1)
+            locationTabs.currentIndex = 1
+        pendingRegion = typeof state.region === "string" ? state.region : ""
+        pendingProvince = typeof state.province === "string" ? state.province : ""
+        pendingDistrict = typeof state.district === "string" ? state.district : ""
+        restoreLocations()
+        stateReady = true
+    }
+    Timer {
+        id: searchStateTimer
+        interval: 300
+        onTriggered: filterScrollView.saveState()
+    }
+    Connections {
+        target: viewModel
+        function onRegionsChanged() { Qt.callLater(filterScrollView.restoreLocations) }
+        function onProvincesChanged() { Qt.callLater(filterScrollView.restoreLocations) }
+        function onDistrictsChanged() { Qt.callLater(filterScrollView.restoreLocations) }
+    }
+    Connections {
+        target: filterSetsModel
+        function onCountChanged() { filterScrollView.scheduleStateSave() }
+        function onDataChanged() { filterScrollView.scheduleStateSave() }
+    }
+    Connections {
+        target: mapSelection
+        function onDistrictCodesChanged() { filterScrollView.scheduleStateSave() }
+    }
 
     ListModel {
         id: filterSetsModel
@@ -343,6 +463,7 @@ ScrollView {
 
                             TabBar {
                                 id: locationTabs
+                                onCurrentIndexChanged: filterScrollView.scheduleStateSave()
                                 objectName: "locationTabs"
                                 Layout.fillWidth: true
                                 enabled: !viewModel.scrapeRunning
@@ -403,6 +524,7 @@ ScrollView {
 
                                     DistrictMap {
                                         id: districtMap
+                                        stateStore: viewModel
                                         objectName: "districtMap"
                                         schoolOverlayControl: viewModel.dataSource === "offline"
                                         schoolOverlay: viewModel.dataSource === "offline" && districtMap.schoolLocationsVisible
@@ -483,10 +605,14 @@ ScrollView {
                                         valueRole: "code"
                                         enabled: viewModel.regionsEnabled && !viewModel.scrapeRunning
                                         onActivated: function (index) {
+                                            filterScrollView.pendingRegion = ""
+                                            filterScrollView.pendingProvince = ""
+                                            filterScrollView.pendingDistrict = ""
                                             viewModel.selectRegion(currentValue);
                                             provinceCombo.currentIndex = 0;
                                             districtCombo.currentIndex = 0;
                                             filterScrollView.filterNotice = "";
+                                            filterScrollView.scheduleStateSave()
                                         }
                                     }
                                     StyledComboBox {
@@ -498,9 +624,12 @@ ScrollView {
                                         valueRole: "code"
                                         enabled: viewModel.provincesEnabled && !viewModel.scrapeRunning
                                         onActivated: function (index) {
+                                            filterScrollView.pendingProvince = ""
+                                            filterScrollView.pendingDistrict = ""
                                             viewModel.selectProvince(currentValue);
                                             districtCombo.currentIndex = 0;
                                             filterScrollView.filterNotice = "";
+                                            filterScrollView.scheduleStateSave()
                                         }
                                     }
                                     StyledComboBox {
@@ -511,7 +640,11 @@ ScrollView {
                                         textRole: "label"
                                         valueRole: "code"
                                         enabled: viewModel.districtsEnabled && !viewModel.scrapeRunning
-                                        onActivated: filterScrollView.filterNotice = ""
+                                        onActivated: {
+                                            filterScrollView.pendingDistrict = ""
+                                            filterScrollView.filterNotice = ""
+                                            filterScrollView.scheduleStateSave()
+                                        }
                                     }
                                     Item {
                                         Layout.fillHeight: true
@@ -557,21 +690,21 @@ ScrollView {
                                     objectName: "publicManagement"
                                     text: "Pública"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: publicConventionManagement
                                     objectName: "publicConventionManagement"
                                     text: "Parroquial"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: privateManagement
                                     objectName: "privateManagement"
                                     text: "Privada"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                             }
 
@@ -589,63 +722,63 @@ ScrollView {
                                     objectName: "initialLevel"
                                     text: "Inicial"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: primaryLevel
                                     objectName: "primaryLevel"
                                     text: "Primaria"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: secondaryLevel
                                     objectName: "secondaryLevel"
                                     text: "Secundaria"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: alternativeLevel
                                     objectName: "alternativeLevel"
                                     text: "Básica Alternativa"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: specialLevel
                                     objectName: "specialLevel"
                                     text: "Educación Especial"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: pedagogicalLevel
                                     objectName: "pedagogicalLevel"
                                     text: "Superior Pedagógica"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: artisticLevel
                                     objectName: "artisticLevel"
                                     text: "Superior Artística"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: technologicalLevel
                                     objectName: "technologicalLevel"
                                     text: "Superior Tecnológica"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: cetproLevel
                                     objectName: "cetproLevel"
                                     text: "CETPRO"
                                     enabled: !viewModel.scrapeRunning
-                                    onToggled: filterScrollView.filterNotice = ""
+                                    onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                             }
 
