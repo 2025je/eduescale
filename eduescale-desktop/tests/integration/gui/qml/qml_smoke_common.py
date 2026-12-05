@@ -5,10 +5,12 @@ from pathlib import Path
 from packaging.version import Version
 from PySide6.QtCore import (
     Q_ARG,
+    QCoreApplication,
     QMetaObject,
     QObject,
     QPointF,
     QSettings,
+    QStandardPaths,
     Qt,
     QUrl,
     Signal,
@@ -123,6 +125,8 @@ if application is None:
     QtWebEngineQuick.initialize()
     QQuickStyle.setStyle("Universal")
     application = QGuiApplication([])
+assert QStandardPaths.isTestModeEnabled()
+assert QCoreApplication.applicationName().startswith("test-")
 assert configure_application_font(application), (
     "No Fluent-compatible UI font could be loaded"
 )
@@ -334,11 +338,22 @@ def assert_map_maximizes(
         button_center = button.mapToItem(
             window.contentItem(), QPointF(button.width() / 2, button.height() / 2)
         ).toPoint()
-        qtbot.mouseClick(window, Qt.LeftButton, Qt.NoModifier, button_center)
+        qtbot.mouseMove(window, button_center)
+        qtbot.mousePress(window, Qt.LeftButton, Qt.NoModifier, button_center)
+        assert button.property("pressed"), {
+            "position": (button_center.x(), button_center.y()),
+            "window": (window.width(), window.height()),
+            "surface": (surface.width(), surface.height()),
+            "maximized": map_item.property("maximized"),
+            "enabled": button.property("enabled"),
+            "visible": button.property("visible"),
+        }
+        with qtbot.waitSignal(button.clicked, timeout=5000):
+            qtbot.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, button_center)
+    qtbot.waitUntil(lambda: not map_item.property("maximized"), timeout=5000)
     qtbot.waitUntil(
         lambda: (
-            not map_item.property("maximized")
-            and abs(surface.width() - original_size[0]) <= 1
+            abs(surface.width() - original_size[0]) <= 1
             and abs(surface.height() - original_size[1]) <= 1
         ),
         timeout=5000,

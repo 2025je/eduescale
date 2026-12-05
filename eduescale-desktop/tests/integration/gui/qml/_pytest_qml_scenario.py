@@ -3,6 +3,8 @@ import os
 import sys
 from pathlib import Path
 
+from PySide6.QtCore import QStandardPaths
+
 
 def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
     scenario = os.environ["EDUESCALE_QML_SCENARIO"]
@@ -16,6 +18,22 @@ def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
     common = importlib.import_module("qml_smoke_common")
     module = importlib.import_module(f"qml_scenario_{scenario}")
     try:
+        cache_root = Path(
+            QStandardPaths.writableLocation(
+                QStandardPaths.StandardLocation.CacheLocation
+            )
+        )
+        storage_root = Path(
+            QStandardPaths.writableLocation(
+                QStandardPaths.StandardLocation.AppDataLocation
+            )
+        )
+        for name in ("districtMapWebView", "liveSchoolsMapWebView"):
+            profile = common.child(name).property("profile")
+            assert Path(profile.property("cachePath")).is_relative_to(cache_root)
+            assert Path(profile.property("persistentStoragePath")).is_relative_to(
+                storage_root
+            )
         module.run(qtbot)
     finally:
         if scenario != "logs":

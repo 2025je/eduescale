@@ -4,6 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from qt_test_environment import WEBENGINE_CACHE_ERRORS
+
 
 def test_qml_with_qt_quick_test(tmp_path):
     directory = Path(__file__).parent / "quicktest"
@@ -34,6 +36,10 @@ def test_qml_with_qt_quick_test(tmp_path):
         else ""
     )
     assert result.returncode == 0, f"{report}\n{result.stdout}\n{result.stderr}"
+    for error in WEBENGINE_CACHE_ERRORS:
+        assert error not in result.stdout + result.stderr, (
+            f"{result.stdout}\n{result.stderr}"
+        )
     expected_cases = (
         "About::test_licenseViewResetsOnClose",
         "About::test_updateControlsFollowState",

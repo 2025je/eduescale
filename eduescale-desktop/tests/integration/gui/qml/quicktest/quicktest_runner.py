@@ -11,6 +11,8 @@ from PySide6.QtWebEngineQuick import QtWebEngineQuick
 
 from eduescale.gui.adapters.basemap_scheme import register_basemap_scheme
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+importlib.import_module("qt_test_environment").isolate_qt_test_storage()
 importlib.import_module("eduescale.gui.adapters.resources")
 register_basemap_scheme()
 QtWebEngineQuick.initialize()
