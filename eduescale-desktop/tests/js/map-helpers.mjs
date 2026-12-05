@@ -65,10 +65,13 @@ export function createMapContext(...scripts) {
 
 export function loadScripts(context, ...scripts) {
     for (const script of scripts) {
+        const scriptPath = script.startsWith("vendor/")
+            ? path.join(assets, script)
+            : path.join(assets, "generated", script);
         vm.runInContext(
-            fs.readFileSync(path.join(assets, script), "utf8"),
+            fs.readFileSync(scriptPath, "utf8"),
             context,
-            { filename: path.join(assets, script) },
+            { filename: scriptPath },
         );
     }
 }

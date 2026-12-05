@@ -1,13 +1,14 @@
 (() => {
-    let map = null;
-    let bridge = null;
+    let map: import("maplibre-gl").Map | null = null;
+    let bridge: MapBridge | null = null;
     let currentMapStyle = "osm";
     let mapStyleChangeId = 0;
     let pendingError = "";
-    let popup = null;
+    let popup: import("maplibre-gl").Popup | null = null;
 
-    function reportError(error) {
-        const message = error && error.message ? error.message : String(error);
+    function reportError(error: unknown) {
+        const message = error && typeof error === "object" && "message" in error
+            ? String(error.message) : String(error);
         if (bridge)
             bridge.reportMapError(message);
         else
@@ -26,7 +27,8 @@
         setSelectedCodes: boundaryController.setSelectedCodes,
         setMapView: boundaryController.setMapView,
         selectBoundary: boundaryController.selectBoundary,
-        searchPlaces: query => JSON.stringify(boundaryController.searchPlaces(query)),
+        searchPlaces: (query: string) =>
+            JSON.stringify(boundaryController.searchPlaces(query)),
         focusPlace: boundaryController.focusPlace,
         clearPlaceHighlight: boundaryController.clearPlaceHighlight,
         appendSchoolLocations: schoolLayer.appendSchoolLocations,
@@ -48,7 +50,7 @@
             map.jumpTo({center: [camera.longitude, camera.latitude], zoom: camera.zoom});
     };
 
-    function applyMapStyle(styleKey, force) {
+    function applyMapStyle(styleKey: string, force: boolean) {
         const styleConfig = MAP_STYLES[styleKey];
         if (!styleConfig) {
             reportError(new Error("El estilo de mapa seleccionado no es válido."));
@@ -64,7 +66,9 @@
                 return;
             addBoundaryLayers(map, boundaryController, schoolLayer, travelLayer);
             boundaryController.restoreAfterStyle(() => changeId === mapStyleChangeId);
-            const schoolsSource = map.getSource("schools-live");
+            const schoolsSource = map.getSource<
+                import("maplibre-gl").GeoJSONSource
+            >("schools-live");
             const schoolFeatures = schoolLayer.features;
             if (schoolFeatures.length)
                 schoolsSource.updateData({add: schoolFeatures});
@@ -81,9 +85,10 @@
     maplibregl.addProtocol("pmtiles", pmtilesProtocol.tile);
 
     class BasemapSource {
-        constructor(url) { this.url = url; }
+        readonly url: string;
+        constructor(url: string) { this.url = url; }
         getKey() { return this.url; }
-        async getBytes(offset, length, signal) {
+        async getBytes(offset: number, length: number, signal?: AbortSignal) {
             const response = await fetch(
                 `${this.url}?offset=${offset}&length=${length}`, {signal}
             );
@@ -94,9 +99,14 @@
     }
 
     class BufferSource {
-        constructor(key, buffer) { this.key = key; this.buffer = buffer; }
+        readonly key: string;
+        readonly buffer: ArrayBuffer;
+        constructor(key: string, buffer: ArrayBuffer) {
+            this.key = key;
+            this.buffer = buffer;
+        }
         getKey() { return this.key; }
-        async getBytes(offset, length) {
+        async getBytes(offset: number, length: number) {
             return {data: this.buffer.slice(offset, offset + length)};
         }
     }
@@ -174,9 +184,12 @@
                 const clusters = map.queryRenderedFeatures(event.point, {
                     layers: ["school-clusters", "school-cluster-count"]
                 });
-                if (clusters.length) {
+                if (clusters.length && clusters[0].geometry.type === "Point") {
                     map.easeTo({
-                        center: clusters[0].geometry.coordinates,
+                        center: [
+                            clusters[0].geometry.coordinates[0],
+                            clusters[0].geometry.coordinates[1]
+                        ],
                         zoom: Math.min(map.getZoom() + 2, map.getMaxZoom()),
                         duration: 250
                     });
@@ -191,7 +204,12 @@
                 let nearestSchool = null;
                 let nearestDistance = Infinity;
                 for (const feature of nearbyPoints) {
-                    const screenPoint = map.project(feature.geometry.coordinates);
+                    if (feature.geometry.type !== "Point")
+                        continue;
+                    const screenPoint = map.project([
+                        feature.geometry.coordinates[0],
+                        feature.geometry.coordinates[1]
+                    ]);
                     const distance = Math.hypot(
                         screenPoint.x - event.point.x,
                         screenPoint.y - event.point.y
@@ -213,7 +231,9 @@
                     layers: ["boundary-fill"]
                 });
                 if (boundaries.length)
-                    boundaryController.selectBoundary(boundaryController.featureCode(boundaries[0]));
+                    boundaryController.selectBoundary(
+                        String(boundaries[0].properties?.mapId)
+                    );
             }
         });
 

@@ -5,24 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Mapa distrital</title>
     <link rel="stylesheet" href="vendor/maplibre-gl-js/maplibre-gl.css">
-    <style>
-        html, body, #map {
-            width: 100%;
-            height: 100%;
-            margin: 0;
-            overflow: hidden;
-        }
-
-        body {
-            background: #F4F7F5;
-            font-family: sans-serif;
-        }
-
-        .maplibregl-popup-content {
-            color: #1C262B;
-            font-size: 12px;
-        }
-    </style>
+    <link rel="stylesheet" href="map.css">
     <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
     <script src="vendor/maplibre-gl-js/maplibre-gl.js"></script>
     <script src="vendor/pmtiles/pmtiles.js"></script>
@@ -31,11 +14,11 @@
 </head>
 <body>
     <div id="map" aria-label="Mapa jerárquico para seleccionar departamentos, provincias y distritos"></div>
-    <script src="map-styles.js"></script>
-    <script src="map-boundaries.js"></script>
-    <script src="map-layers.js"></script>
-    <script src="map-schools.js"></script>
-    <script src="map-travel.js"></script>
-    <script src="map.js"></script>
+    <script src="generated/map-styles.js"></script>
+    <script src="generated/map-boundaries.js"></script>
+    <script src="generated/map-layers.js"></script>
+    <script src="generated/map-schools.js"></script>
+    <script src="generated/map-travel.js"></script>
+    <script src="generated/map.js"></script>
 </body>
 </html>

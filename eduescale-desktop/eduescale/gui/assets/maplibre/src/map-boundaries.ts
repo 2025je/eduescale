@@ -1,16 +1,24 @@
-window.createBoundaryController = function(getMap, getBridge, getTravel, reportError) {
+window.createBoundaryController = function(
+    getMap,
+    getBridge,
+    getTravel,
+    reportError
+): BoundaryController {
     const tileLayer = "boundaries";
-    let hierarchy = null;
+    let hierarchy: MapHierarchy | null = null;
     let currentLevel = "department";
-    let currentFeatures = [];
-    let selectedCodes = new Set();
-    let appliedSelectedCodes = new Set();
+    let currentFeatures: MapFeature[] = [];
+    let selectedCodes = new Set<string>();
+    let appliedSelectedCodes = new Set<string>();
     let currentRequestId = 0;
-    let currentSelectionCodes = [];
-    let placeEntries = null;
-    let placeHighlight = null;
-    const emptyCollection = {type: "FeatureCollection", features: []};
-    function visibleCodesFilter(features) {
+    let currentSelectionCodes: string[] = [];
+    let placeEntries: PlaceEntry[] | null = null;
+    let placeHighlight: MapFeature | null = null;
+    const emptyCollection: import("geojson").FeatureCollection = {
+        type: "FeatureCollection",
+        features: []
+    };
+    function visibleCodesFilter(features: MapFeature[]): MapFilter {
         return ["in", ["get", "mapId"], ["literal", features.map(featureCode)]];
     }
 
@@ -23,17 +31,20 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         map.setFilter("boundary-outline", visible);
         map.setFilter("boundary-labels", [
             "all", visible, ["!=", ["get", "mapLevel"], "district"]
-        ]);
+        ] as MapFilter);
         map.setFilter("boundary-district-labels", [
             "all", visible, ["==", ["get", "mapLevel"], "district"]
-        ]);
+        ] as MapFilter);
     }
 
-    function featureCode(feature) {
+    function featureCode(feature: MapFeature): string {
         return String(feature.properties.mapId);
     }
 
-    function normalizeFeatures(features, level) {
+    function normalizeFeatures(
+        features: MapFeature[],
+        level: string
+    ): MapFeature[] {
         return features.map(feature => {
             const properties = {...feature.properties};
             const code = level === "district"
@@ -48,7 +59,10 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         });
     }
 
-    function getVisibleFeatures(level, parentCodes) {
+    function getVisibleFeatures(
+        level: string,
+        parentCodes: string[]
+    ): Promise<MapFeature[]> {
         if (level === "department")
             return Promise.resolve(
                 normalizeFeatures(hierarchy.departments.features, level)
@@ -81,22 +95,24 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         return Promise.reject(new Error("Nivel geográfico desconocido."));
     }
 
-    function boundsOf(features) {
+    function boundsOf(features: MapFeature[]) {
         const bounds = new maplibregl.LngLatBounds();
-        function extendCoordinates(coordinates) {
+        function extendCoordinates(coordinates: CoordinateTree) {
             if (typeof coordinates[0] === "number") {
-                bounds.extend(coordinates);
+                bounds.extend([coordinates[0], coordinates[1]] as MapCoordinate);
                 return;
             }
-            for (const child of coordinates)
-                extendCoordinates(child);
+            for (const child of coordinates) {
+                if (Array.isArray(child))
+                    extendCoordinates(child);
+            }
         }
         for (const feature of features)
             extendCoordinates(feature.geometry.coordinates);
         return bounds;
     }
 
-    function fitFeatures(features) {
+    function fitFeatures(features: MapFeature[]) {
         const bounds = boundsOf(features);
         if (bounds.isEmpty())
             throw new Error("No hay geometrías para mostrar en este nivel.");
@@ -108,39 +124,39 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         getMap().easeTo({...camera, duration: 250});
     }
 
-    function searchText(value) {
+    function searchText(value: unknown): string {
         return String(value || "").normalize("NFD")
             .replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
     }
 
-    function placeIndex() {
+    function placeIndex(): PlaceEntry[] {
         if (placeEntries)
             return placeEntries;
         placeEntries = [
             ...hierarchy.departments.features.map(feature => ({
-                level: "department",
+                level: "department" as const,
                 code: String(feature.properties.code),
-                label: feature.properties.name,
+                label: String(feature.properties.name),
                 subtitle: "Departamento",
             })),
             ...hierarchy.provinces.features.map(feature => ({
-                level: "province",
+                level: "province" as const,
                 code: String(feature.properties.code),
-                label: feature.properties.name,
-                subtitle: "Provincia · " + feature.properties.department,
+                label: String(feature.properties.name),
+                subtitle: "Provincia · " + String(feature.properties.department),
             })),
             ...hierarchy.districts.features.map(feature => ({
-                level: "district",
+                level: "district" as const,
                 code: String(feature.properties.ubigeo),
-                label: feature.properties.district,
+                label: String(feature.properties.district),
                 subtitle: "Distrito · " + feature.properties.province
-                    + ", " + feature.properties.department,
+                    + ", " + String(feature.properties.department),
             })),
         ].map(entry => ({...entry, key: searchText(entry.label)}));
         return placeEntries;
     }
 
-    function searchPlaces(query, limit = 8) {
+    function searchPlaces(query: string, limit = 8): PlaceSearchResult[] {
         const needle = searchText(query);
         if (!hierarchy || !needle)
             return [];
@@ -161,7 +177,7 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
             }));
     }
 
-    function placeFeature(level, code) {
+    function placeFeature(level: string, code: string): MapFeature | null {
         const collection = {
             department: hierarchy.departments.features,
             province: hierarchy.provinces.features,
@@ -173,14 +189,17 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         ) || null;
     }
 
-    function setPlaceHighlight(feature) {
+    function setPlaceHighlight(feature: MapFeature | null) {
         placeHighlight = feature;
-        const source = getMap() && getMap().getSource("place-highlight");
+        const source = getMap()
+            && getMap().getSource<import("maplibre-gl").GeoJSONSource>(
+                "place-highlight"
+            );
         if (source)
             source.setData(feature || emptyCollection);
     }
 
-    function focusPlace(level, code) {
+    function focusPlace(level: string, code: string): boolean {
         const feature = hierarchy && placeFeature(String(level), code);
         if (!getMap() || !feature)
             return false;
@@ -199,7 +218,9 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         setPlaceHighlight(null);
     }
 
-    function polygons(geometry) {
+    function polygons(
+        geometry: import("geojson").Geometry
+    ): PolygonCoordinates[] {
         if (geometry.type === "Polygon")
             return [geometry.coordinates];
         if (geometry.type === "MultiPolygon")
@@ -207,35 +228,42 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         return [];
     }
 
-    function polygonFeature(polygon) {
+    function polygonFeature(
+        polygon: PolygonCoordinates
+    ): import("geojson").Feature<import("geojson").Polygon> {
         return {type: "Feature", properties: {}, geometry: {type: "Polygon", coordinates: polygon}};
     }
 
-    function insidePolygon(point, polygon) {
+    function insidePolygon(point: number[], polygon: PolygonCoordinates) {
         return EduescaleGeo.booleanPointInPolygon(point, polygonFeature(polygon));
     }
 
-    function polygonBounds(polygon) {
+    function polygonBounds(polygon: PolygonCoordinates) {
         const [minX, minY, maxX, maxY] = EduescaleGeo.bbox(polygonFeature(polygon));
         return {minX, minY, maxX, maxY};
     }
 
-    function boundsIntersect(left, right) {
+    function boundsIntersect(left: ReturnType<typeof polygonBounds>, right: ReturnType<typeof polygonBounds>) {
         return left.minX <= right.maxX && left.maxX >= right.minX
             && left.minY <= right.maxY && left.maxY >= right.minY;
     }
 
-    function polygonIntersects(left, right) {
+    function polygonIntersects(left: PolygonCoordinates, right: PolygonCoordinates) {
         return EduescaleGeo.booleanIntersects(polygonFeature(left), polygonFeature(right));
     }
 
-    function districtSuggestionsForAreas(areas) {
+    function districtSuggestionsForAreas(areas: unknown[]) {
         if (!Array.isArray(areas) || areas.length === 0)
             return Promise.reject(new Error("No hay áreas de alcance para analizar."));
 
-        const areaPolygons = [];
-        function addGeometry(geometry) {
-            const geometryPolygons = polygons(geometry);
+        const areaPolygons: Array<{
+            polygon: PolygonCoordinates;
+            bounds: ReturnType<typeof polygonBounds>;
+        }> = [];
+        function addGeometry(geometry: unknown) {
+            if (!geometry || typeof geometry !== "object" || !("type" in geometry))
+                throw new Error("El área de alcance no contiene geometrías válidas.");
+            const geometryPolygons = polygons(geometry as MapGeometry);
             if (geometryPolygons.length === 0)
                 throw new Error("El área de alcance no contiene polígonos válidos.");
             for (const polygon of geometryPolygons) {
@@ -247,11 +275,19 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
             }
         }
         for (const area of areas) {
-            if (area && area.type === "FeatureCollection"
-                    && Array.isArray(area.features)) {
-                for (const feature of area.features)
-                    addGeometry(feature && feature.geometry);
-            } else if (area && area.type === "Feature") {
+            if (area && typeof area === "object" && "type" in area
+                    && area.type === "FeatureCollection"
+                    && "features" in area && Array.isArray(area.features)) {
+                for (const feature of area.features) {
+                    if (!feature || typeof feature !== "object"
+                            || !("geometry" in feature))
+                        throw new Error(
+                            "El área de alcance contiene una geometría inválida."
+                        );
+                    addGeometry(feature.geometry);
+                }
+            } else if (area && typeof area === "object" && "type" in area
+                    && area.type === "Feature" && "geometry" in area) {
                 addGeometry(area.geometry);
             } else {
                 addGeometry(area);
@@ -288,7 +324,9 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         );
     }
 
-    function interiorPoint(geometry) {
+    function interiorPoint(
+        geometry: import("geojson").Geometry
+    ): MapCoordinate | null {
         let best = null, widest = 0;
         for (const polygon of polygons(geometry)) {
             let minY = Infinity, maxY = -Infinity;
@@ -311,7 +349,10 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
                     const width = crossings[i + 1] - crossings[i];
                     if (width > widest) {
                         widest = width;
-                        best = [(crossings[i] + crossings[i + 1]) / 2, y];
+                        best = [
+                            (crossings[i] + crossings[i + 1]) / 2,
+                            y
+                        ] as MapCoordinate;
                     }
                 }
             }
@@ -319,7 +360,7 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         return best;
     }
 
-    function applySelection(codes) {
+    function applySelection(codes: string[]) {
         const availableCodes = new Set(currentFeatures.map(featureCode));
         const nextCodes = new Set(
             codes.map(String).filter(code => availableCodes.has(code))
@@ -342,7 +383,7 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         appliedSelectedCodes = new Set(nextCodes);
     }
 
-    function reportMapReady(requestId) {
+    function reportMapReady(requestId: number) {
         if (currentRequestId !== requestId)
             return;
         getBridge().reportMapReady(
@@ -355,7 +396,7 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         );
     }
 
-    function setSelectedCodes(codes) {
+    function setSelectedCodes(codes: string[]) {
         if (!getMap() || !Array.isArray(codes))
             return;
         currentSelectionCodes = codes.map(String);
@@ -366,7 +407,12 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         applySelection(currentSelectionCodes);
     }
 
-    function setMapView(level, parentCodes, codes, requestId) {
+    function setMapView(
+        level: string,
+        parentCodes: string[],
+        codes: string[],
+        requestId: number
+    ) {
         if (!getMap())
             return;
         currentLevel = String(level);
@@ -395,7 +441,7 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
             .catch(reportError);
     }
 
-    function selectBoundary(code) {
+    function selectBoundary(code: string) {
         if (!getMap() || !getBridge())
             return;
         const normalizedCode = String(code);
@@ -426,7 +472,7 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
     };
 
 
-    function restoreAfterStyle(isCurrent) {
+    function restoreAfterStyle(isCurrent: () => boolean) {
         selectedCodes = new Set();
         appliedSelectedCodes = new Set();
         if (!isCurrent() || !getMap().getSource("boundaries"))
@@ -435,7 +481,7 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         applySelection(currentSelectionCodes);
     }
 
-    return Object.freeze({
+    const controller: BoundaryController = {
         setHierarchy(value) { hierarchy = value; placeEntries = null; },
         get level() { return currentLevel; },
         get placeHighlight() { return placeHighlight || emptyCollection; },
@@ -447,5 +493,6 @@ window.createBoundaryController = function(getMap, getBridge, getTravel, reportE
         insidePolygon, interiorPoint, districtSuggestionsForAreas,
         setSelectedCodes, setMapView,
         selectBoundary, restoreAfterStyle
-    });
+    };
+    return Object.freeze(controller);
 };

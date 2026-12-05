@@ -40,13 +40,15 @@ jobs:
       - name: Run JavaScript tests with coverage
         run: uv run --locked --group nox nox -s js_tests
         working-directory: eduescale-desktop
-      - name: Verify the Turf bundle is up to date
+      - name: Verify generated map and Turf bundles are up to date
         shell: pwsh
         working-directory: eduescale-desktop
         run: |
           npm ci
+          npm run typecheck:maplibre
+          npm run build:maplibre
           npm run build:geo
-          git diff --exit-code -- eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js
+          git diff --exit-code -- eduescale/gui/assets/maplibre/generated/map-*.js eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js
       - name: Run lint and Windows builds
         run: uv run --locked --group nox nox -s lint build
         working-directory: eduescale-desktop

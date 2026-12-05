@@ -105,6 +105,7 @@ def test_boundary_index_and_tiles_cover_every_boundary():
 
 def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():
     map_page = (MAPLIBRE_ASSETS_PATH / "map.html").read_text(encoding="utf-8")
+    map_css = (MAPLIBRE_ASSETS_PATH / "map.css").read_bytes()
     scripts = (
         "map-styles.js",
         "map-boundaries.js",
@@ -114,18 +115,20 @@ def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():
         "map.js",
     )
     map_script = "\n".join(
-        (MAPLIBRE_ASSETS_PATH / script).read_text(encoding="utf-8")
+        (MAPLIBRE_ASSETS_PATH / "generated" / script).read_text(encoding="utf-8")
         for script in scripts
     )
 
     assert 'href="vendor/maplibre-gl-js/maplibre-gl.css"' in map_page
-    positions = [map_page.index(f'src="{script}"') for script in scripts]
+    assert 'href="map.css"' in map_page
+    assert read_resource_bytes("assets/maplibre/map.css") == map_css
+    positions = [map_page.index(f'src="generated/{script}"') for script in scripts]
     assert map_page.index('src="vendor/maplibre-gl-js/maplibre-gl.js"') < positions[0]
     assert positions == sorted(positions)
     for script in scripts:
         assert (
-            read_resource_bytes(f"assets/maplibre/{script}")
-            == (MAPLIBRE_ASSETS_PATH / script).read_bytes()
+            read_resource_bytes(f"assets/maplibre/generated/{script}")
+            == (MAPLIBRE_ASSETS_PATH / "generated" / script).read_bytes()
         )
     assert 'fetch("../boundaries_index.json")' in map_script
     assert 'fetch("../limites.pmtiles")' in map_script

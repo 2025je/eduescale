@@ -1,4 +1,9 @@
-function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
+function addBoundaryLayers(
+    map: import("maplibre-gl").Map,
+    boundaries: BoundaryController,
+    schoolLayer: SchoolLayer,
+    travelLayer: TravelLayer
+) {
     for (const layer of map.getStyle().layers) {
         if (layer.type === "symbol")
             map.setLayoutProperty(layer.id, "visibility", "none");
@@ -6,7 +11,7 @@ function addBoundaryLayers(map, boundaries, schoolLayer, travelLayer) {
     const initialFilter = [
         "in", ["get", "mapId"],
         ["literal", boundaries.departmentFeatures().map(boundaries.featureCode)]
-    ];
+    ] as MapFilter;
     map.addSource("boundaries", {
         type: "vector",
         url: "pmtiles://limites",

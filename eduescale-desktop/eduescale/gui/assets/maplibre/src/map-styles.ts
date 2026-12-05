@@ -1,4 +1,4 @@
-const MAP_STYLES = {
+const MAP_STYLES: Record<string, MapStyleConfig> = {
     liberty: {
         type: "style",
         url: "https://tiles.openfreemap.org/styles/liberty"
@@ -50,11 +50,11 @@ const MAP_STYLES = {
 
 let offlineMapBase = "";
 
-function setOfflineMapBaseUrl(baseUrl) {
+function setOfflineMapBaseUrl(baseUrl: string) {
     offlineMapBase = String(baseUrl || "").replace(/\/+$/, "");
 }
 
-function protomapsStyle(flavor) {
+function protomapsStyle(flavor: string): import("maplibre-gl").StyleSpecification {
     return {
         version: 8,
         glyphs: offlineMapBase + "/fonts/{fontstack}/{range}.pbf",
@@ -71,7 +71,9 @@ function protomapsStyle(flavor) {
     };
 }
 
-function mapStyleDefinition(styleConfig) {
+function mapStyleDefinition(
+    styleConfig: MapStyleConfig
+): string | import("maplibre-gl").StyleSpecification {
     if (styleConfig.type === "protomaps")
         return protomapsStyle(styleConfig.flavor);
     if (styleConfig.type === "style")

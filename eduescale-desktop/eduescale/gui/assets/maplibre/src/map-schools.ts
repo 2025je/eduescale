@@ -1,13 +1,18 @@
-window.createSchoolLayer = function(getMap, getBridge) {
+window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
     const schoolState = {
-        schoolFeatures: [],
+        schoolFeatures: [] as Array<
+            import("geojson").Feature<
+                import("geojson").Point,
+                MapProperties
+            >
+        >,
         schoolFeatureIds: new Set(),
         schoolMode: false,
         schoolOverlay: false,
         schoolsVisible: true,
         schoolClustering: false,
         schoolLayerReady: false,
-        schoolFitReportTimer: null
+        schoolFitReportTimer: null as number | null
     };
 
     function fitAllSchoolFeatures() {
@@ -15,7 +20,10 @@ window.createSchoolLayer = function(getMap, getBridge) {
             return;
         const bounds = new maplibregl.LngLatBounds();
         for (const feature of schoolState.schoolFeatures)
-            bounds.extend(feature.geometry.coordinates);
+            bounds.extend([
+                feature.geometry.coordinates[0],
+                feature.geometry.coordinates[1]
+            ]);
         getMap().resize();
         const camera = getMap().cameraForBounds(bounds, {padding: 48});
         if (schoolState.schoolFeatures.length === 1)
@@ -34,7 +42,7 @@ window.createSchoolLayer = function(getMap, getBridge) {
         }, 300);
     }
 
-    function focusSchool(longitude, latitude) {
+    function focusSchool(longitude: number, latitude: number) {
         if (!getMap() || !Number.isFinite(longitude) || !Number.isFinite(latitude))
             return;
         getMap().resize();
@@ -45,11 +53,13 @@ window.createSchoolLayer = function(getMap, getBridge) {
         });
     }
 
-    function appendSchoolLocations(locations) {
+    function appendSchoolLocations(locations: SchoolLocation[]) {
         if (!getMap() || !Array.isArray(locations) || !locations.length)
             return;
-        const source = getMap().getSource("schools-live");
-        const additions = [];
+        const source = getMap().getSource<import("maplibre-gl").GeoJSONSource>(
+            "schools-live"
+        );
+        const additions: typeof schoolState.schoolFeatures = [];
         for (const location of locations) {
             if (!location || typeof location.schoolId !== "string"
                     || !location.schoolId.length
@@ -59,7 +69,7 @@ window.createSchoolLayer = function(getMap, getBridge) {
                     || Math.abs(location.latitud) > 90
                     || schoolState.schoolFeatureIds.has(location.schoolId))
                 continue;
-            const feature = {
+            const feature: typeof schoolState.schoolFeatures[number] = {
                 type: "Feature",
                 id: location.schoolId,
                 properties: {
@@ -92,7 +102,10 @@ window.createSchoolLayer = function(getMap, getBridge) {
         }
         schoolState.schoolFeatures = [];
         schoolState.schoolFeatureIds.clear();
-        const source = getMap() && getMap().getSource("schools-live");
+        const source = getMap()
+            && getMap().getSource<import("maplibre-gl").GeoJSONSource>(
+                "schools-live"
+            );
         if (source)
             source.updateData({removeAll: true});
     };
@@ -114,7 +127,7 @@ window.createSchoolLayer = function(getMap, getBridge) {
         }
     }
 
-    function setSchoolMode(enabled) {
+    function setSchoolMode(enabled: boolean) {
         schoolState.schoolMode = Boolean(enabled);
         if (!getMap() || !schoolState.schoolLayerReady)
             return;
@@ -135,21 +148,24 @@ window.createSchoolLayer = function(getMap, getBridge) {
             fitSchoolFeatures();
     };
 
-    function setSchoolOverlay(enabled) {
+    function setSchoolOverlay(enabled: boolean) {
         schoolState.schoolOverlay = Boolean(enabled);
         syncSchoolLayerVisibility();
     };
 
-    function setSchoolsVisible(visible) {
+    function setSchoolsVisible(visible: boolean) {
         schoolState.schoolsVisible = Boolean(visible);
         syncSchoolLayerVisibility();
         if (!schoolState.schoolsVisible && getMap())
             getMap().getCanvas().style.cursor = "";
     };
 
-    function setSchoolClustering(enabled) {
+    function setSchoolClustering(enabled: boolean) {
         schoolState.schoolClustering = Boolean(enabled);
-        const source = getMap() && getMap().getSource("schools-live");
+        const source = getMap()
+            && getMap().getSource<import("maplibre-gl").GeoJSONSource>(
+                "schools-live"
+            );
         if (source)
             source.setClusterOptions({cluster: schoolState.schoolClustering});
     };

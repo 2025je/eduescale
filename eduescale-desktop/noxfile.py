@@ -37,6 +37,8 @@ def _find_inno_compiler() -> str | None:
 @session(uv_groups=["test"])
 def tests(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
+    _prepare_maplibre(session)
+    _compile_resources(session)
     session.run(
         "pytest", "--cov=eduescale", "--cov-report=term-missing", *session.posargs
     )
@@ -57,6 +59,8 @@ def tests_unit(session: Session) -> None:
 @session(uv_groups=["test"], default=False)
 def tests_integration(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
+    _prepare_maplibre(session)
+    _compile_resources(session)
     session.run(
         "pytest",
         "tests/integration",
@@ -81,11 +85,7 @@ def benchmarks(session: Session) -> None:
 @session(venv_backend="none", default=False)
 def js_tests(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
-    npm = shutil.which("npm")
-    if npm is None:
-        session.error("npm is required to run JavaScript tests with Vitest.")
-    if not (PROJECT_ROOT / "node_modules" / "vitest").is_dir():
-        session.run(npm, "ci", external=True)
+    npm = _prepare_maplibre(session)
     session.run(
         npm,
         "exec",
@@ -147,11 +147,35 @@ def _lint_javascript(session: Session) -> None:
     if npm is None:
         if os.environ.get("CI"):
             session.error("npm is required to lint JavaScript with ESLint.")
-        session.warn("npm no está instalado; se omite ESLint.")
+        session.warn("npm no está instalado; se omite el chequeo TypeScript y ESLint.")
         return
-    if not (PROJECT_ROOT / "node_modules" / "eslint").is_dir():
-        session.run(npm, "ci", external=True)
+    _prepare_maplibre(session)
     session.run(npm, "run", "lint:js", external=True)
+
+
+def _prepare_maplibre(session: Session) -> str:
+    npm = shutil.which("npm")
+    if npm is None:
+        session.error("Node.js/npm is required to build the desktop map scripts.")
+    node_modules = PROJECT_ROOT / "node_modules"
+    if any(
+        not (node_modules / package).is_dir()
+        for package in ("esbuild", "eslint", "typescript", "vitest")
+    ):
+        session.run(npm, "ci", external=True)
+    session.run(npm, "run", "typecheck:maplibre", external=True)
+    session.run(npm, "run", "build:maplibre", external=True)
+    return npm
+
+
+def _compile_resources(session: Session) -> None:
+    session.run(
+        "pyside6-rcc",
+        "--binary",
+        "eduescale/gui/resources.qrc",
+        "-o",
+        "eduescale/gui/resources.rcc",
+    )
 
 
 @session(uv_groups=["lint"])
@@ -169,13 +193,8 @@ def build(session: Session) -> None:
             "Install it and make ISCC.exe available on PATH."
         )
 
-    session.run(
-        "pyside6-rcc",
-        "--binary",
-        "eduescale/gui/resources.qrc",
-        "-o",
-        "eduescale/gui/resources.rcc",
-    )
+    _prepare_maplibre(session)
+    _compile_resources(session)
     session.run(
         "pyinstaller",
         "--noconfirm",
@@ -209,10 +228,5 @@ def build(session: Session) -> None:
 def update_maplibre(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
     session.run("python", "scripts/maintenance/update_maplibre.py")
-    session.run(
-        "pyside6-rcc",
-        "--binary",
-        "eduescale/gui/resources.qrc",
-        "-o",
-        "eduescale/gui/resources.rcc",
-    )
+    _prepare_maplibre(session)
+    _compile_resources(session)

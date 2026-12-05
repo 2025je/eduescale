@@ -1,0 +1,296 @@
+"use strict";
+(() => {
+  let map = null;
+  let bridge = null;
+  let currentMapStyle = "osm";
+  let mapStyleChangeId = 0;
+  let pendingError = "";
+  let popup = null;
+  function reportError(error) {
+    const message = error && typeof error === "object" && "message" in error ? String(error.message) : String(error);
+    if (bridge)
+      bridge.reportMapError(message);
+    else
+      pendingError = message;
+  }
+  window.addEventListener("error", (event) => reportError(event.message));
+  window.addEventListener("unhandledrejection", (event) => reportError(event.reason));
+  const boundaryController = window.createBoundaryController(
+    () => map,
+    () => bridge,
+    () => travelLayer,
+    reportError
+  );
+  const schoolLayer = window.createSchoolLayer(() => map, () => bridge);
+  const travelLayer = window.createTravelLayer(() => map, () => bridge, boundaryController);
+  Object.assign(window, {
+    setSelectedCodes: boundaryController.setSelectedCodes,
+    setMapView: boundaryController.setMapView,
+    selectBoundary: boundaryController.selectBoundary,
+    searchPlaces: (query) => JSON.stringify(boundaryController.searchPlaces(query)),
+    focusPlace: boundaryController.focusPlace,
+    clearPlaceHighlight: boundaryController.clearPlaceHighlight,
+    appendSchoolLocations: schoolLayer.appendSchoolLocations,
+    fitSchoolFeatures: schoolLayer.fitSchoolFeatures,
+    focusSchool: schoolLayer.focusSchool,
+    clearSchoolLocations: schoolLayer.clearSchoolLocations,
+    setSchoolMode: schoolLayer.setSchoolMode,
+    setSchoolOverlay: schoolLayer.setSchoolOverlay,
+    setSchoolsVisible: schoolLayer.setSchoolsVisible,
+    setSchoolClustering: schoolLayer.setSchoolClustering,
+    pickTravelOrigin: travelLayer.pickTravelOrigin,
+    setTravelEnabled: travelLayer.setTravelEnabled,
+    setTravelArea: travelLayer.setTravelArea,
+    suggestDistrictsWithinTravelArea: travelLayer.suggestDistrictsWithinTravelArea,
+    resizeMap() {
+      if (map) map.resize();
+    }
+  });
+  window.restoreMapCamera = function(camera) {
+    if (map)
+      map.jumpTo({ center: [camera.longitude, camera.latitude], zoom: camera.zoom });
+  };
+  function applyMapStyle(styleKey, force) {
+    const styleConfig = MAP_STYLES[styleKey];
+    if (!styleConfig) {
+      reportError(new Error("El estilo de mapa seleccionado no es v\xE1lido."));
+      return;
+    }
+    if (!map || !force && styleKey === currentMapStyle)
+      return;
+    currentMapStyle = styleKey;
+    const changeId = ++mapStyleChangeId;
+    map.once("style.load", () => {
+      if (changeId !== mapStyleChangeId)
+        return;
+      addBoundaryLayers(map, boundaryController, schoolLayer, travelLayer);
+      boundaryController.restoreAfterStyle(() => changeId === mapStyleChangeId);
+      const schoolsSource = map.getSource("schools-live");
+      const schoolFeatures = schoolLayer.features;
+      if (schoolFeatures.length)
+        schoolsSource.updateData({ add: schoolFeatures });
+      schoolLayer.setSchoolMode(schoolLayer.mode);
+    });
+    map.setStyle(mapStyleDefinition(styleConfig));
+  }
+  window.setMapStyle = function(styleName) {
+    applyMapStyle(String(styleName), false);
+  };
+  const pmtilesProtocol = new pmtiles.Protocol();
+  maplibregl.addProtocol("pmtiles", pmtilesProtocol.tile);
+  class BasemapSource {
+    url;
+    constructor(url) {
+      this.url = url;
+    }
+    getKey() {
+      return this.url;
+    }
+    async getBytes(offset, length, signal) {
+      const response = await fetch(
+        `${this.url}?offset=${offset}&length=${length}`,
+        { signal }
+      );
+      if (!response.ok)
+        throw new Error("No se pudo leer el mapa offline.");
+      return { data: await response.arrayBuffer() };
+    }
+  }
+  class BufferSource {
+    key;
+    buffer;
+    constructor(key, buffer) {
+      this.key = key;
+      this.buffer = buffer;
+    }
+    getKey() {
+      return this.key;
+    }
+    async getBytes(offset, length) {
+      return { data: this.buffer.slice(offset, offset + length) };
+    }
+  }
+  window.setOfflineMapBase = function(baseUrl) {
+    setOfflineMapBaseUrl(baseUrl);
+    if (offlineMapBase)
+      pmtilesProtocol.add(
+        new pmtiles.PMTiles(new BasemapSource(offlineMapBase + "/peru.pmtiles"))
+      );
+    if (MAP_STYLES[currentMapStyle].type === "protomaps")
+      applyMapStyle(currentMapStyle, true);
+  };
+  function createMap() {
+    map = new maplibregl.Map({
+      container: "map",
+      center: [-75, -9],
+      zoom: 3,
+      minZoom: 1,
+      maxZoom: 19,
+      dragRotate: false,
+      pitchWithRotate: false,
+      attributionControl: false,
+      style: mapStyleDefinition(MAP_STYLES[currentMapStyle])
+    });
+    map.addControl(
+      new maplibregl.AttributionControl({ compact: false }),
+      "bottom-right"
+    );
+    map.addControl(
+      new maplibregl.NavigationControl({ showCompass: false }),
+      "top-right"
+    );
+    popup = new maplibregl.Popup({
+      closeButton: false,
+      closeOnClick: false,
+      offset: 8
+    });
+    map.on("load", () => {
+      addBoundaryLayers(map, boundaryController, schoolLayer, travelLayer);
+      bridge.initializeMapView();
+    });
+    map.on("moveend", () => {
+      if (bridge) {
+        const center = map.getCenter();
+        bridge.reportCamera(center.lng, center.lat, map.getZoom());
+      }
+    });
+    map.on("click", (event) => {
+      if (travelLayer.pickMode) {
+        const mode = travelLayer.pickMode;
+        travelLayer.pickTravelOrigin("");
+        if (mode === "point") {
+          travelLayer.setOrigin([event.lngLat.lng, event.lngLat.lat]);
+        } else {
+          const point = [event.lngLat.lng, event.lngLat.lat];
+          travelLayer.findDistrictAtPoint(point).then((district) => {
+            const center = district && boundaryController.interiorPoint(district.geometry);
+            if (center) {
+              travelLayer.setOrigin(
+                center,
+                travelLayer.districtLabel(district)
+              );
+            } else {
+              bridge.reportTravelError("No se encontr\xF3 un distrito en ese punto.");
+            }
+          }).catch((error) => bridge.reportTravelError(String(error)));
+        }
+        return;
+      }
+      if ((schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible && schoolLayer.ready) {
+        const clusters = map.queryRenderedFeatures(event.point, {
+          layers: ["school-clusters", "school-cluster-count"]
+        });
+        if (clusters.length && clusters[0].geometry.type === "Point") {
+          map.easeTo({
+            center: [
+              clusters[0].geometry.coordinates[0],
+              clusters[0].geometry.coordinates[1]
+            ],
+            zoom: Math.min(map.getZoom() + 2, map.getMaxZoom()),
+            duration: 250
+          });
+          return;
+        }
+        const hitTolerance = 8;
+        const nearbyPoints = map.queryRenderedFeatures([
+          [event.point.x - hitTolerance, event.point.y - hitTolerance],
+          [event.point.x + hitTolerance, event.point.y + hitTolerance]
+        ], { layers: ["school-points"] });
+        let nearestSchool = null;
+        let nearestDistance = Infinity;
+        for (const feature of nearbyPoints) {
+          if (feature.geometry.type !== "Point")
+            continue;
+          const screenPoint = map.project([
+            feature.geometry.coordinates[0],
+            feature.geometry.coordinates[1]
+          ]);
+          const distance = Math.hypot(
+            screenPoint.x - event.point.x,
+            screenPoint.y - event.point.y
+          );
+          if (distance < nearestDistance) {
+            nearestSchool = feature;
+            nearestDistance = distance;
+          }
+        }
+        if (bridge && nearestSchool && nearestSchool.properties) {
+          bridge.selectSchoolFromWeb(
+            String(nearestSchool.properties.schoolId)
+          );
+          return;
+        }
+      }
+      if (!schoolLayer.mode) {
+        const boundaries = map.queryRenderedFeatures(event.point, {
+          layers: ["boundary-fill"]
+        });
+        if (boundaries.length)
+          boundaryController.selectBoundary(
+            String(boundaries[0].properties?.mapId)
+          );
+      }
+    });
+    map.on("mouseenter", "school-clusters", () => {
+      if ((schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible)
+        map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", "school-clusters", () => {
+      if ((schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible)
+        map.getCanvas().style.cursor = "";
+    });
+    map.on("mouseenter", "school-points", () => {
+      if ((schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible)
+        map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", "school-points", () => {
+      if ((schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible)
+        map.getCanvas().style.cursor = "";
+    });
+    map.on("mousemove", "boundary-fill", (event) => {
+      if (schoolLayer.mode)
+        return;
+      const feature = event.features && event.features[0];
+      if (!feature || !feature.properties)
+        return;
+      map.getCanvas().style.cursor = "pointer";
+      const properties = feature.properties;
+      const label = document.createElement("span");
+      label.textContent = boundaryController.level === "department" ? properties.name : boundaryController.level === "province" ? properties.name + " \xB7 " + properties.department : properties.district + " \xB7 " + properties.province;
+      popup.setLngLat(event.lngLat).setDOMContent(label).addTo(map);
+    });
+    map.on("mouseleave", "boundary-fill", () => {
+      if (!schoolLayer.mode)
+        map.getCanvas().style.cursor = "";
+      popup.remove();
+    });
+  }
+  new QWebChannel(qt.webChannelTransport, (channel) => {
+    bridge = channel.objects.mapBridge;
+    if (pendingError) {
+      reportError(pendingError);
+      return;
+    }
+    Promise.all([
+      fetch("../boundaries_index.json").then((response) => {
+        if (!response.ok)
+          throw new Error("No se pudo leer el \xEDndice geogr\xE1fico local.");
+        return response.json();
+      }),
+      fetch("../limites.pmtiles").then((response) => {
+        if (!response.ok)
+          throw new Error("No se pudo leer las teselas de l\xEDmites.");
+        return response.arrayBuffer();
+      })
+    ]).then(([index, tiles]) => {
+      if (index.metadata.department_count !== 25 || index.metadata.province_count !== 196 || index.metadata.district_count !== 1892 || index.departments.features.length !== 25 || index.provinces.features.length !== 196 || index.districts.features.length !== 1892) {
+        throw new Error(
+          "La capa geogr\xE1fica jer\xE1rquica est\xE1 incompleta."
+        );
+      }
+      pmtilesProtocol.add(new pmtiles.PMTiles(new BufferSource("limites", tiles)));
+      boundaryController.setHierarchy(index);
+      createMap();
+    }).catch(reportError);
+  });
+})();

@@ -119,9 +119,12 @@ interfaz. Los tokens visuales compartidos por las vistas se definen en el
 singleton QML `eduescale/gui/qml/styles/Style.qml`; todos los desplegables usan
 el componente `eduescale/gui/qml/components/StyledComboBox.qml` para mantener
 el mismo estilo en su lista emergente. El mapa separa su estructura en
-`eduescale/gui/assets/maplibre/map.html` y su lógica en archivos JavaScript
-para estilos, límites, capas, colegios y alcance; `map.js` inicializa y
-mantiene privada la instancia del mapa. Los scripts se cargan en orden desde
+`eduescale/gui/assets/maplibre/map.html`, su lógica fuente TypeScript en
+`eduescale/gui/assets/maplibre/src/` y los JavaScript compilados en
+`eduescale/gui/assets/maplibre/generated/` para Qt WebEngine. La fuente incluye
+`map-styles.ts`, `map-boundaries.ts`,
+`map-layers.ts`, `map-schools.ts`, `map-travel.ts` y `map.ts`;
+`map.ts` inicializa y mantiene privada la instancia del mapa. Los scripts se cargan en orden desde
 el HTML: los controladores de navegación, colegios y alcance mantienen su
 estado por instancia y reciben explícitamente sus dependencias. El puente
 público conserva las operaciones que utiliza QML.
@@ -396,21 +399,25 @@ Este comando también genera `colegios_escale.eduescale` en la misma carpeta.
 ### Límites del mapa
 
 La versión de MapLibre GL JS está fijada en `package.json` para que Dependabot
-pueda avisar de nuevos releases. Ese manifiesto solo gestiona la dependencia:
-la compilación de la GUI no usa Node. Como el bundle está vendorizado, actualiza
+pueda avisar de nuevos releases. Como el bundle está vendorizado, actualiza
 juntos JavaScript, CSS y licencia al atender una actualización. Desde
 `eduescale-desktop`, ejecuta
 `uv run --group nox --group build nox -f noxfile.py -s update_maplibre` para
 descargar y verificar el release fijado, sincronizar esos archivos y regenerar
 `resources.rcc`. La prueba `tests/integration/gui/test_vendor_assets.py` comprueba que la
 versión fijada coincida con el bundle.
+Los scripts TypeScript del mapa se verifican y compilan con Node.js 24 o superior.
+Desde `eduescale-desktop`, ejecuta `npm ci`, `npm run typecheck:maplibre` y
+`npm run build:maplibre`; este último actualiza los JavaScript versionados que
+carga Qt WebEngine. Nox vuelve a compilarlos y reconstruye `resources.rcc` al
+ejecutar pruebas, lint o build. Node se necesita para desarrollo y para crear
+paquetes; no es requisito para ejecutar la aplicación instalada.
 La geometría (punto en polígono, intersecciones y cajas envolventes) usa Turf.js,
 empaquetado con esbuild en `assets/maplibre/vendor/turf/eduescale-geo.js`. Para
-regenerarlo, ejecuta `npm install` y `npm run build:geo` desde `eduescale-desktop`
-(requiere Node); el archivo generado se versiona, por lo que compilar la GUI no
-necesita Node. `nox -s lint` también ejecuta ESLint sobre el JavaScript del mapa
-(`npm run lint:js`); si `npm` no está instalado, lo omite con una advertencia,
-salvo en CI, donde es obligatorio.
+regenerarlo, ejecuta `npm ci` y `npm run build:geo` desde `eduescale-desktop`.
+`nox -s lint` verifica los tipos TypeScript y ejecuta ESLint sobre el JavaScript
+generado (`npm run lint:js`); si `npm` no está instalado, omite ambos con una
+advertencia, salvo en CI, donde es obligatorio.
 
 Las capas GeoJSON están incluidas localmente. Como fondo, ambos mapas muestran
 por defecto el mapa estándar de OpenStreetMap, con

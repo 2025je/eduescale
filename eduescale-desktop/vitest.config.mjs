@@ -5,7 +5,7 @@ export default defineConfig({
         include: ["tests/{unit,integration}/js/**/*.test.mjs"],
         coverage: {
             provider: "v8",
-            include: ["eduescale/gui/assets/maplibre/map*.js"],
+            include: ["eduescale/gui/assets/maplibre/generated/map*.js"],
             reporter: ["text"],
         },
     },

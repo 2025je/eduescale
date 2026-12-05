@@ -1,16 +1,23 @@
-window.createTravelLayer = function(getMap, getBridge, boundaries) {
+window.createTravelLayer = function(
+    getMap,
+    getBridge,
+    boundaries
+): TravelLayer {
     const travelState = {
-        travelArea: null,
-        travelRoadArea: null,
-        travelRoadCircle: null,
-        travelRenderMeasurement: null,
-        travelOriginMarker: null,
+        travelArea: null as import("geojson").GeoJSON | null,
+        travelRoadArea: null as import("geojson").GeoJSON | null,
+        travelRoadCircle: null as import("geojson").GeoJSON | null,
+        travelRenderMeasurement: null as TravelRenderMeasurement | null,
+        travelOriginMarker: null as import("maplibre-gl").Marker | null,
         travelOriginLookupId: 0,
         travelPickMode: "",
         travelEnabled: false
     };
 
-    function setTravelOrigin(coordinates, districtName) {
+    function setTravelOrigin(
+        coordinates: MapCoordinate,
+        districtName = ""
+    ) {
         const lookupId = ++travelState.travelOriginLookupId;
         if (!travelState.travelOriginMarker) {
             travelState.travelOriginMarker = new maplibregl.Marker({color: "#D14333", draggable: true})
@@ -44,7 +51,7 @@ window.createTravelLayer = function(getMap, getBridge, boundaries) {
         }
     }
 
-    function districtTravelLabel(feature) {
+    function districtTravelLabel(feature: MapFeature): string {
         const properties = feature.properties;
         return [
             properties.district,
@@ -53,7 +60,7 @@ window.createTravelLayer = function(getMap, getBridge, boundaries) {
         ].filter(Boolean).join(" · ");
     }
 
-    function findDistrictAtPoint(point) {
+    function findDistrictAtPoint(point: number[]): Promise<MapFeature | null | undefined> {
         if (!boundaries.provinces
                 || !Array.isArray(boundaries.provinces.features)) {
             return Promise.reject(
@@ -72,12 +79,12 @@ window.createTravelLayer = function(getMap, getBridge, boundaries) {
         ));
     }
 
-    function pickTravelOrigin(mode) {
+    function pickTravelOrigin(mode: string) {
         travelState.travelPickMode = mode;
         getMap().getCanvas().style.cursor = mode ? "crosshair" : "";
     };
 
-    function setTravelEnabled(enabled) {
+    function setTravelEnabled(enabled: boolean) {
         travelState.travelEnabled = Boolean(enabled);
         if (!travelState.travelEnabled) {
             pickTravelOrigin("");
@@ -98,7 +105,11 @@ window.createTravelLayer = function(getMap, getBridge, boundaries) {
         travelState.travelRenderMeasurement = null;
     }
 
-    function setTravelArea(area, requestId, method) {
+    function setTravelArea(
+        area: import("geojson").GeoJSON | null,
+        requestId?: number | null,
+        method = ""
+    ) {
         const road = method === "road";
         const circle = method === "road-circle";
         const sourceId = circle ? "travel-road-circle" : road ? "travel-road-area" : "travel-area";
@@ -110,7 +121,8 @@ window.createTravelLayer = function(getMap, getBridge, boundaries) {
             travelState.travelRoadArea = area;
         else
             travelState.travelArea = area;
-        const source = getMap() && getMap().getSource(sourceId);
+        const source = getMap()
+            && getMap().getSource<import("maplibre-gl").GeoJSONSource>(sourceId);
         if (!source) {
             if (area && getBridge() && requestId != null)
                 getBridge().reportTravelAreaRendered(requestId, 0, "Capa del mapa no disponible.");
@@ -125,12 +137,12 @@ window.createTravelLayer = function(getMap, getBridge, boundaries) {
             return;
         }
         const started = performance.now();
-        const measurement = {
-            onSourceData: null,
-            onRender: null,
-            timeout: null
+        const measurement: TravelRenderMeasurement = {
+            onSourceData: () => {},
+            onRender: () => {},
+            timeout: 0
         };
-        const finish = error => {
+        const finish = (error: string) => {
             if (travelState.travelRenderMeasurement !== measurement)
                 return;
             const seconds = (performance.now() - started) / 1000;
@@ -159,8 +171,11 @@ window.createTravelLayer = function(getMap, getBridge, boundaries) {
         source.setData(area);
     };
 
-    function suggestDistrictsWithinTravelArea(includeStraight, includeRoad) {
-        const areas = [];
+    function suggestDistrictsWithinTravelArea(
+        includeStraight: boolean,
+        includeRoad: boolean
+    ): Promise<void> {
+        const areas: import("geojson").GeoJSON[] = [];
         if (includeStraight && travelState.travelArea)
             areas.push(travelState.travelArea);
         if (includeRoad && travelState.travelRoadArea)
