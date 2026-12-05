@@ -31,6 +31,9 @@ Text {
         case "location_on": return "\uE0C8"
         case "place": return "\uE55F"
         case "menu_book": return "\uEA19"
+        case "tune": return "\uE8EF"
+        case "checklist": return "\uE85D"
+        case "map": return "\uE55F"
         default: return ""
         }
     }

@@ -44,12 +44,12 @@ ComboBox {
     }
 
     background: Rectangle {
-        radius: EduStyle.Style.controlRadius
+        radius: height / 2
         color: !control.enabled
             ? EduStyle.Style.disabledSurfaceColor
             : control.popup.visible
             ? EduStyle.Style.primarySubtleColor
-            : EduStyle.Style.surfaceColor
+            : EduStyle.Style.subtleSurfaceColor
         border.width: 1
         border.color: !control.enabled
             ? EduStyle.Style.disabledBorderColor

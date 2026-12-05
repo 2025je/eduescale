@@ -14,9 +14,9 @@ TextField {
     padding: 8
 
     background: Rectangle {
-        radius: EduStyle.Style.controlRadius
+        radius: height / 2
         color: control.enabled
-            ? EduStyle.Style.surfaceColor
+            ? EduStyle.Style.subtleSurfaceColor
             : EduStyle.Style.disabledSurfaceColor
         border.width: control.activeFocus ? 2 : 1
         border.color: !control.enabled

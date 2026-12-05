@@ -8,7 +8,7 @@ from PySide6.QtCore import (
     QObject,
     QPointF,
 )
-from PySide6.QtGui import QImageReader
+from PySide6.QtGui import QImageReader, QRawFont
 from qml_smoke_common import (
     action_bar,
     action_buttons,
@@ -110,6 +110,25 @@ def run(qtbot):
     assert map_style_selector.property("width") >= 148
     assert map_style_selector.property("height") <= 40
     assert map_style_selector.property("background").property("color").alpha() == 255
+    symbol_font = QRawFont(
+        str(Path(sys.argv[3]).parent / "fonts" / "MaterialSymbolsOutlined.ttf"), 18
+    )
+    assert symbol_font.isValid()
+
+    def find_visual_child(item, name):
+        if item.objectName() == name:
+            return item
+        for nested in item.childItems():
+            found = find_visual_child(nested, name)
+            if found:
+                return found
+        return None
+
+    for index in range(4):
+        icon = find_visual_child(window.contentItem(), f"workflowStepIcon{index}")
+        assert icon is not None
+        symbol = icon.property("text")
+        assert symbol and symbol_font.glyphIndexesForString(symbol)[0] != 0
     for popup_name in (
         "departmentComboPopup",
         "provinceComboPopup",

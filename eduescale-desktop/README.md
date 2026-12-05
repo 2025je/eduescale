@@ -22,7 +22,8 @@ uv sync
 uv run eduescale-gui
 ```
 
-Se abrirá una ventana con diseño Fluent para crear combinaciones de ubicación,
+Se abrirá una ventana con paneles redondeados y superficies adaptadas a los temas
+claro y oscuro para crear combinaciones de ubicación,
 gestión y nivel educativo. La ubicación se puede seleccionar desde la pestaña
 «Mapa» o desde «Por ubicación», que contiene combobox encadenados de departamento,
 provincia y distrito. El mapa muestra todos los distritos y añade sus geometrías

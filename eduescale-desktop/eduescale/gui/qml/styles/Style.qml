@@ -5,13 +5,13 @@ import QtQuick
 QtObject {
     property bool darkTheme: false
 
-    readonly property color canvasColor: darkTheme ? "#101412" : "#F4F7F4"
-    readonly property color surfaceColor: darkTheme ? "#151A18" : "#FFFEFC"
-    readonly property color subtleSurfaceColor: darkTheme ? "#1D2420" : "#F1F4F1"
-    readonly property color tabTrackColor: darkTheme ? "#29332E" : "#E1E5E1"
-    readonly property color disabledSurfaceColor: darkTheme ? "#2A332E" : "#E7ECE8"
-    readonly property color disabledBorderColor: darkTheme ? "#45514A" : "#C8D0CA"
-    readonly property color disabledTextColor: darkTheme ? "#A5B0A9" : "#68736C"
+    readonly property color canvasColor: darkTheme ? "#101111" : "#F2F5F3"
+    readonly property color surfaceColor: darkTheme ? "#1B1D1C" : "#FFFEFC"
+    readonly property color subtleSurfaceColor: darkTheme ? "#292C2A" : "#F1F4F1"
+    readonly property color tabTrackColor: darkTheme ? "#252826" : "#E8EDE9"
+    readonly property color disabledSurfaceColor: darkTheme ? "#303431" : "#E7ECE8"
+    readonly property color disabledBorderColor: darkTheme ? "#4A504C" : "#C8D0CA"
+    readonly property color disabledTextColor: darkTheme ? "#AAB2AC" : "#68736C"
     readonly property color primaryColor: darkTheme ? "#78D9B2" : "#176B50"
     readonly property color primaryHoverColor: darkTheme ? "#94E4C2" : "#125C45"
     readonly property color primaryActiveColor: darkTheme ? "#B1EBD0" : "#0C4C39"
@@ -19,9 +19,9 @@ QtObject {
     readonly property color primarySubtleHoverColor: darkTheme ? "#2D493B" : "#A3DDBE"
     readonly property color primaryBorderColor: darkTheme ? "#476C58" : "#74B99A"
     readonly property color primaryEmphasisColor: darkTheme ? "#B9EBD0" : "#002114"
-    readonly property color borderColor: darkTheme ? "#414A45" : "#E1E5E1"
-    readonly property color textColor: darkTheme ? "#E0E4E1" : "#1A1C1A"
-    readonly property color mutedTextColor: darkTheme ? "#C0C9C3" : "#414A44"
+    readonly property color borderColor: darkTheme ? "#383D3A" : "#E1E7E2"
+    readonly property color textColor: darkTheme ? "#F0F2F0" : "#1A1C1A"
+    readonly property color mutedTextColor: darkTheme ? "#BFC7C1" : "#414A44"
     readonly property color dangerColor: darkTheme ? "#FF8A80" : "#B42318"
     readonly property color dangerSurfaceColor: darkTheme ? "#442622" : "#FCE8E6"
     readonly property color dangerHoverColor: darkTheme ? "#59332D" : "#FFF4F2"
@@ -35,8 +35,8 @@ QtObject {
     readonly property color logCriticalColor: darkTheme ? "#FF91C4" : "#A51651"
     readonly property color logDetailColor: darkTheme ? "#A3C9FF" : "#005EAA"
 
-    readonly property int appTitleFontSize: 22
-    readonly property int sectionTitleFontSize: 18
+    readonly property int appTitleFontSize: 24
+    readonly property int sectionTitleFontSize: 19
     readonly property int bodyFontSize: 14
     readonly property int smallFontSize: 12
     readonly property int captionFontSize: 11

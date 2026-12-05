@@ -71,6 +71,21 @@ from qml_smoke_common import (
 from eduescale.gui.adapters import travel_time as travel_time_adapter
 
 
+def contrast_ratio(first, second):
+    def luminance(color):
+        channels = (color.redF(), color.greenF(), color.blueF())
+        linear = (
+            value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+            for value in channels
+        )
+        return sum(
+            weight * value for weight, value in zip((0.2126, 0.7152, 0.0722), linear)
+        )
+
+    brighter, darker = sorted((luminance(first), luminance(second)), reverse=True)
+    return (brighter + 0.05) / (darker + 0.05)
+
+
 def run(qtbot):
     disable_map_travel_suggestions(district_map)
     disable_map_travel_suggestions(live_schools_map)
@@ -939,10 +954,52 @@ def run(qtbot):
     assert window.property("canvasColor") != light_canvas
     assert settings.value("appearance/themeMode") == "dark"
 
+    def check_appearance():
+        header_background = child("dashboardHeader").property("background")
+        source = child("sourceBar")
+        primary_background = download_button.property("background")
+        combo_background = theme_selector.property("background")
+        assert header_background.property("color") == window.property("surfaceColor")
+        assert header_background.property("radius") > 0
+        assert source.property("color") == window.property("surfaceColor")
+        assert source.property("radius") > 0
+        assert (
+            window.property("primaryColor").name()
+            in child("sourceLabel").property("text").lower()
+        )
+        assert combo_background.property("color") == window.property(
+            "subtleSurfaceColor"
+        )
+        assert (
+            combo_background.property("radius")
+            == combo_background.property("height") / 2
+        )
+        assert (
+            primary_background.property("radius")
+            == primary_background.property("height") / 2
+        )
+        assert (
+            contrast_ratio(
+                window.property("textColor"), window.property("surfaceColor")
+            )
+            >= 4.5
+        )
+        assert (
+            contrast_ratio(
+                scrape_button_label.property("color"),
+                primary_background.property("color"),
+            )
+            >= 4.5
+        )
+
+    wait_for_frame(qtbot)
+    check_appearance()
     assert QMetaObject.invokeMethod(theme_selector, "activated", Q_ARG(int, 1))
     qtbot.waitUntil(lambda: view_model.darkTheme is False)
     assert theme_selector.property("currentText") == "Claro"
     assert view_model.themeMode == "light"
+    wait_for_frame(qtbot)
+    check_appearance()
     criteria_before_search_clear = {
         name: child(name).property("checked")
         for name in (

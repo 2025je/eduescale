@@ -165,10 +165,10 @@ ApplicationWindow {
         onTriggered: window.saveWindowState()
     }
 
-    onClosing: {
+    onClosing: function(closeEvent) {
         saveWindowState()
         if (trayController && trayController.hideToTray()) {
-            close.accepted = false
+            closeEvent.accepted = false
         } else if (trayController) {
             trayController.shutdown()
         } else {
@@ -466,7 +466,8 @@ ApplicationWindow {
             padding: 4
             background: Rectangle {
                 radius: window.cardRadius
-                color: "transparent"
+                color: window.surfaceColor
+                border.color: window.borderColor
             }
 
             RowLayout {
@@ -503,12 +504,21 @@ ApplicationWindow {
                             spacing: 6
 
                             MaterialSymbol {
-                                symbolName: workflowStepDelegate.index < window.workflowStep
-                                    ? "check_circle" : workflowStepDelegate.modelData.icon
+                                objectName: "workflowStepIcon" + workflowStepDelegate.index
+                                visible: workflowStepDelegate.index >= window.workflowStep
+                                symbolName: workflowStepDelegate.modelData.icon
                                 symbolSize: 18
                                 symbolColor: workflowStepDelegate.index <= window.workflowStep
                                     ? window.primaryColor
                                     : window.mutedTextColor
+                            }
+
+                            Label {
+                                visible: workflowStepDelegate.index < window.workflowStep
+                                text: "✓"
+                                color: window.primaryColor
+                                font.pixelSize: 18
+                                font.weight: Font.DemiBold
                             }
 
                             Label {

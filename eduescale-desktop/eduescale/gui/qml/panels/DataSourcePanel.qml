@@ -14,14 +14,15 @@ Rectangle {
     objectName: "sourceBar"
     Layout.fillWidth: true
     visible: sourceBar.workflowStep === 0
-    implicitHeight: sourceContent.implicitHeight + 8
-    color: EduStyle.Style.canvasColor
+    implicitHeight: sourceContent.implicitHeight + 20
+    radius: EduStyle.Style.cardRadius
+    color: EduStyle.Style.surfaceColor
     border.color: EduStyle.Style.borderColor
 
     ColumnLayout {
         id: sourceContent
         anchors.fill: parent
-        anchors.margins: 4
+        anchors.margins: 10
         spacing: 6
 
         RowLayout {
@@ -40,7 +41,9 @@ Rectangle {
                 Layout.fillWidth: true
                 verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.WordWrap
-                text: '<a href="https://escale.minedu.gob.pe/padron-de-iiee">Fuente: Padrón de IIEE de ESCALE</a>'
+                text: '<a href="https://escale.minedu.gob.pe/padron-de-iiee" style="color:'
+                    + EduStyle.Style.primaryColor
+                    + '">Fuente: Padrón de IIEE de ESCALE</a>'
                 textFormat: Text.RichText
                 onLinkActivated: link => Qt.openUrlExternally(link)
                 palette.link: EduStyle.Style.primaryColor

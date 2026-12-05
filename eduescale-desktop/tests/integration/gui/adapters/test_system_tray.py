@@ -143,7 +143,7 @@ def test_tray_exit_requests_quit_and_cleans_up_once(qapp, qtbot, monkeypatch):
     assert not controller._tray.isVisible()
 
 
-def test_qml_clipboard_and_close_to_tray(qapp, qtbot, monkeypatch, tmp_path):
+def test_qml_clipboard_and_close_to_tray(qapp, qtbot, qtlog, monkeypatch, tmp_path):
     qml_tests = Path(__file__).parents[1] / "qml"
     monkeypatch.syspath_prepend(str(qml_tests))
     monkeypatch.setattr(
@@ -212,3 +212,7 @@ def test_qml_clipboard_and_close_to_tray(qapp, qtbot, monkeypatch, tmp_path):
     qtbot.waitUntil(window.isVisible)
     assert window.close()
     assert shutdown_calls == [True, True]
+    assert not any(
+        'Parameter "close" is not declared' in record.message
+        for record in qtlog.records
+    )

@@ -39,7 +39,7 @@ Button {
                 ? EduStyle.Style.surfaceColor
                 : control.variant === "danger" || control.variant === "quiet"
                 ? EduStyle.Style.dangerColor
-                : EduStyle.Style.primaryColor
+                : EduStyle.Style.textColor
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
@@ -49,8 +49,7 @@ Button {
     }
 
     background: Rectangle {
-        radius: control.variant === "quiet" || control.variant === "map"
-            ? height / 2 : EduStyle.Style.controlRadius
+        radius: height / 2
         color: !control.enabled
             ? EduStyle.Style.disabledSurfaceColor
             : control.variant === "primary"
@@ -77,7 +76,7 @@ Button {
             ? EduStyle.Style.primarySubtleHoverColor
             : control.hovered
             ? EduStyle.Style.primarySubtleColor
-            : EduStyle.Style.surfaceColor
+            : EduStyle.Style.subtleSurfaceColor
         border.width: control.variant === "quiet"
             ? 0
             : control.activeFocus ? 2 : 1

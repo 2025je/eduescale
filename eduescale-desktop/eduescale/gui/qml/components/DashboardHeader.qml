@@ -15,8 +15,9 @@ Frame {
     padding: 12
 
     background: Rectangle {
-        radius: 0
+        radius: EduStyle.Style.cardRadius
         color: EduStyle.Style.surfaceColor
+        border.color: EduStyle.Style.borderColor
     }
 
     RowLayout {
