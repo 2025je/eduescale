@@ -218,6 +218,17 @@ def qml_value(item, name):
     return value.toVariant() if hasattr(value, "toVariant") else value
 
 
+def disable_map_travel_suggestions(map_item):
+    # A QML assignment removes the existing binding; QObject.setProperty does not.
+    expression = QQmlExpression(
+        QQmlEngine.contextForObject(map_item),
+        map_item,
+        "autoSuggestTravelDistricts = false",
+    )
+    expression.evaluate()
+    assert not expression.hasError(), expression.error().toString()
+
+
 def wait_for_web_check(qtbot, webview, map_item, script):
     previous_district = map_item.property("travelOriginDistrict")
     marker = "__web_check_complete__"
@@ -347,6 +358,9 @@ def assert_map_maximizes(
             "maximized": map_item.property("maximized"),
             "enabled": button.property("enabled"),
             "visible": button.property("visible"),
+            "suggestions_dialog_visible": child(
+                "travelDistrictSuggestionsDialog"
+            ).property("visible"),
         }
         with qtbot.waitSignal(button.clicked, timeout=5000):
             qtbot.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, button_center)

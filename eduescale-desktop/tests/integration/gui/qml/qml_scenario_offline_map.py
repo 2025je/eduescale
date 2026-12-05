@@ -17,6 +17,7 @@ from PySide6.QtCore import (
 from qml_smoke_common import (
     assert_map_maximizes,
     child,
+    disable_map_travel_suggestions,
     district_map,
     live_schools_map,
     qml_value,
@@ -38,8 +39,8 @@ from eduescale.gui.models.school_map import SchoolMapAccumulator
 
 
 def run(qtbot):
-    district_map.setProperty("autoSuggestTravelDistricts", False)
-    live_schools_map.setProperty("autoSuggestTravelDistricts", False)
+    disable_map_travel_suggestions(district_map)
+    disable_map_travel_suggestions(live_schools_map)
 
     def wait_for_offline_condition(condition, message):
         wait_for_web_condition(

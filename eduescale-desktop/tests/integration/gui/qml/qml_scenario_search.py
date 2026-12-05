@@ -21,6 +21,7 @@ from qml_smoke_common import (
     assert_persistent_header,
     child,
     clear_saved_searches_button,
+    disable_map_travel_suggestions,
     district_map,
     district_webview,
     download_button,
@@ -71,8 +72,8 @@ from eduescale.gui.adapters import travel_time as travel_time_adapter
 
 
 def run(qtbot):
-    district_map.setProperty("autoSuggestTravelDistricts", False)
-    live_schools_map.setProperty("autoSuggestTravelDistricts", False)
+    disable_map_travel_suggestions(district_map)
+    disable_map_travel_suggestions(live_schools_map)
 
     def wait_for_web_check(script):
         check_web(qtbot, live_webview, live_schools_map, script)
@@ -409,6 +410,8 @@ def run(qtbot):
 
     database_path = Path(sys.argv[2]).parent / "schools.sqlite3"
     scrape_runner.completed.emit(str(database_path), 1, 1, 1)
+    assert window.property("workflowStep") == 3
+    assert not live_schools_map.property("autoSuggestTravelDistricts")
     qtbot.waitUntil(
         lambda: bool(live_schools_map.property("schoolMapBoundsJson")), timeout=10000
     )
@@ -596,6 +599,7 @@ def run(qtbot):
     set_origin_and_wait(
         qtbot, live_webview, live_schools_map, live_controller, -77.2, -12.1
     )
+    assert not child("travelDistrictSuggestionsDialog").property("visible")
     assert_map_maximizes(
         qtbot,
         live_schools_map,
