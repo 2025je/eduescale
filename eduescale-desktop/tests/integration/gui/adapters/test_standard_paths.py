@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -27,14 +28,14 @@ def test_migration_preserves_data_and_remaps_database_and_checkpoint(tmp_path):
     checkpoint.mkdir(parents=True)
     (checkpoint / "manifest.json").write_text("checkpoint", encoding="utf-8")
 
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("CREATE TABLE schools(name TEXT)")
         db.execute("INSERT INTO schools VALUES ('Colegio')")
         db.commit()
         migrate_legacy_data(legacy, data, cache, settings)
 
-    with sqlite3.connect(data / database.name) as migrated:
+    with closing(sqlite3.connect(data / database.name)) as migrated, migrated:
         assert migrated.execute("SELECT name FROM schools").fetchone() == ("Colegio",)
     assert database.exists()
     assert (legacy / "basemap" / "map.pmtiles").read_bytes() == b"map"
@@ -79,7 +80,7 @@ def test_migration_recovers_after_marker_failure_and_remaps_other_databases(
     selected = legacy / "selected.sqlite3"
     other = legacy / "other.sqlite3"
     for database in (selected, other):
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db, db:
             db.execute("CREATE TABLE schools(name TEXT)")
         checkpoint = legacy / "download-checkpoints" / checkpoint_id_for_path(database)
         checkpoint.mkdir(parents=True)
