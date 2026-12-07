@@ -4,7 +4,7 @@ import pytest
 
 from eduescale.application.errors import SearchCancelled
 from eduescale.gui.adapters.offline_map import _ViewportJob
-from eduescale.gui.adapters.school_spatial_index import SchoolSpatialIndex
+from eduescale.infrastructure.persistence.school_spatial_index import SchoolSpatialIndex
 
 
 def test_index_groups_offers_and_uses_first_valid_coordinates(tmp_path):

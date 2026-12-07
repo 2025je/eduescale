@@ -4,9 +4,9 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from eduescale_contracts.schools import SchoolFilters
 from PySide6.QtCore import QObject, QUrl, Signal
 
-from eduescale.domain.schools import SchoolFilters
 from eduescale.gui.application import create_view_model
 from eduescale.gui.services.progress import ProgressMetrics
 from eduescale.gui.viewmodels.offline_map import OfflineMapViewModel
@@ -85,7 +85,7 @@ def test_default_offline_database_uses_application_data_directory(
     mocker,
     tmp_path,
     fake_location_service,
-    fake_scrape_runner,
+    fake_download_runner,
     fake_export_runner,
     fake_local_database_search_runner,
 ):
@@ -93,7 +93,7 @@ def test_default_offline_database_uses_application_data_directory(
     mocker.patch.dict(os.environ, {"LOCALAPPDATA": str(app_data_directory)})
     view_model = create_view_model(
         fake_location_service,
-        fake_scrape_runner,
+        fake_download_runner,
         fake_export_runner,
         fake_local_database_search_runner,
     )
@@ -110,7 +110,7 @@ def test_offline_source_filters_the_selected_local_database(
     view_model_components,
     tmp_path,
 ):
-    view_model, scrape_runner, _errors = view_model_components
+    view_model, download_runner, _errors = view_model_components
     local_runner = view_model._school_search_workflow._local_database_search_runner
     database_path = tmp_path / "offline.sqlite3"
     with closing(sqlite3.connect(database_path)) as database:
@@ -137,7 +137,7 @@ def test_offline_source_filters_the_selected_local_database(
     assert view_model.selectOfflineDatabase(
         QUrl.fromLocalFile(str(database_path)).toString()
     )
-    view_model.startScrape(
+    view_model.startSearch(
         QUrl.fromLocalFile(str(tmp_path / "schools.xlsx")).toString(),
         [
             {
@@ -154,7 +154,7 @@ def test_offline_source_filters_the_selected_local_database(
     assert summary["total_schools"] == 3
     assert summary["department_count"] == 2
     assert summary["district_count"] == 2
-    assert scrape_runner.started_requests == []
+    assert download_runner.started_requests == []
     assert local_runner.started_requests[0][0] == database_path
     offline_filter = local_runner.started_requests[0][1][0]
     assert offline_filter.region == view_model.mapDepartmentMetadata["15"]["name"]
@@ -169,7 +169,7 @@ def test_offline_source_filters_the_selected_local_database(
 def test_offline_map_reloads_after_database_update(
     view_model_components, tmp_path, qtbot
 ):
-    view_model, scrape_runner, errors = view_model_components
+    view_model, download_runner, errors = view_model_components
     database_path = tmp_path / "offline.sqlite3"
     staged_path = tmp_path / "staged.sqlite3"
 
@@ -217,7 +217,7 @@ def test_offline_map_reloads_after_database_update(
         QUrl.fromLocalFile(str(database_path)).toString()
     )
     with qtbot.waitSignal(view_model.offlineMapLocationsReceived, timeout=5000):
-        scrape_runner.completed.emit(str(staged_path), 1, 1, 1)
+        download_runner.completed.emit(str(staged_path), 1, 1, 1)
     assert len(points) == 2
     assert points[1]["latitud"] == -3.7
     assert view_model.offlineSchoolDetails(school_id)["latitud"] == -3.7
@@ -235,14 +235,14 @@ def test_updates_offline_database_and_records_download_statistics(
     tmp_path,
     qtbot,
 ):
-    view_model, scrape_runner, _errors = view_model_components
+    view_model, download_runner, _errors = view_model_components
     database_path = tmp_path / "offline.sqlite3"
     staged_path = tmp_path / "staged.sqlite3"
 
     assert view_model.updateOfflineDatabase(
         QUrl.fromLocalFile(str(database_path)).toString()
     )
-    assert scrape_runner.started_requests == [
+    assert download_runner.started_requests == [
         (database_path, [SchoolFilters()], "database_update")
     ]
 
@@ -264,7 +264,7 @@ def test_updates_offline_database_and_records_download_statistics(
         database.commit()
 
     with qtbot.waitSignal(view_model.stateChanged, timeout=5000):
-        scrape_runner.completed.emit(str(staged_path), 2, 1, 1)
+        download_runner.completed.emit(str(staged_path), 2, 1, 1)
 
     assert database_path.is_file()
     assert not staged_path.exists()
@@ -305,7 +305,7 @@ def test_cancelled_offline_database_update_preserves_existing_file(
     tmp_path,
     qtbot,
 ):
-    view_model, scrape_runner, _errors = view_model_components
+    view_model, download_runner, _errors = view_model_components
     database_path = tmp_path / "offline.sqlite3"
     database_path.write_bytes(b"existing database")
 
@@ -313,7 +313,7 @@ def test_cancelled_offline_database_update_preserves_existing_file(
         QUrl.fromLocalFile(str(database_path)).toString()
     )
     with qtbot.waitSignal(view_model.stateChanged, timeout=5000):
-        scrape_runner.cancelled.emit()
+        download_runner.cancelled.emit()
 
     assert database_path.read_bytes() == b"existing database"
     assert view_model._operations._database_update_target is None
@@ -326,7 +326,7 @@ def test_invalid_offline_update_does_not_replace_existing_database(
     tmp_path,
     qtbot,
 ):
-    view_model, scrape_runner, _errors = view_model_components
+    view_model, download_runner, _errors = view_model_components
     database_path = tmp_path / "offline.sqlite3"
     database_path.write_bytes(b"existing database")
 
@@ -342,11 +342,11 @@ def test_invalid_offline_update_does_not_replace_existing_database(
         QUrl.fromLocalFile(str(database_path)).toString()
     )
     with qtbot.waitSignal(view_model.errorRaised, timeout=5000) as error:
-        scrape_runner.completed.emit(str(tmp_path / "staged.sqlite3"), 2, 1, 1)
+        download_runner.completed.emit(str(tmp_path / "staged.sqlite3"), 2, 1, 1)
 
     assert error.args == ["No se pudo actualizar la base offline", "metadata inválida"]
     assert database_path.read_bytes() == b"existing database"
-    assert not view_model.scrapeRunning
+    assert not view_model.operationRunning
     assert view_model._operations._database_update_target is None
     assert "No se pudo actualizar la base offline" in view_model.statusText
 
@@ -354,18 +354,18 @@ def test_invalid_offline_update_does_not_replace_existing_database(
 def test_database_update_blocks_overlapping_operations_and_reports_failure(
     view_model_components, tmp_path, qtbot
 ):
-    view_model, scrape_runner, errors = view_model_components
+    view_model, download_runner, errors = view_model_components
     database_url = QUrl.fromLocalFile(str(tmp_path / "offline.sqlite3")).toString()
     assert view_model.updateOfflineDatabase(database_url)
-    assert view_model.scrapeRunning
+    assert view_model.operationRunning
     assert not view_model.updateOfflineDatabase(database_url)
     assert errors[-1][0] == "Operación en curso"
 
     with qtbot.waitSignal(view_model.errorRaised, timeout=5000) as error:
-        scrape_runner.failed.emit("Error de descarga", "Sin conexión")
+        download_runner.failed.emit("Error de descarga", "Sin conexión")
 
     assert error.args == ["Error de descarga", "Sin conexión"]
-    assert not view_model.scrapeRunning
+    assert not view_model.operationRunning
     assert not view_model.progressVisible
     assert "base anterior se conservó" in view_model.statusText
     assert errors[-1] == ("Error de descarga", "Sin conexión")
@@ -374,7 +374,7 @@ def test_database_update_blocks_overlapping_operations_and_reports_failure(
 def test_offline_search_keeps_database_update_statistics(
     view_model_components, tmp_path
 ):
-    view_model, _scrape_runner, _errors = view_model_components
+    view_model, _download_runner, _errors = view_model_components
     view_model._offline_database_stats = (
         "1 colegio único de 2 resultados · 1 página verificada · actualizada ayer"
     )

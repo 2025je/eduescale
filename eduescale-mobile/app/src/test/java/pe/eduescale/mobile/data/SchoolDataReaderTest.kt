@@ -444,8 +444,8 @@ class SchoolDataReaderTest {
     private fun desktopEncryptedFixtureBytes(): ByteArray {
         val fixturePaths =
             listOf(
-                Paths.get("..", "..", "test-fixtures", DESKTOP_ENCRYPTED_FIXTURE),
-                Paths.get("..", "test-fixtures", DESKTOP_ENCRYPTED_FIXTURE),
+                Paths.get("..", "..", "eduescale-contracts", "tests", "fixtures", DESKTOP_ENCRYPTED_FIXTURE),
+                Paths.get("..", "eduescale-contracts", "tests", "fixtures", DESKTOP_ENCRYPTED_FIXTURE),
             )
         val fixturePath =
             fixturePaths.firstOrNull { Files.isRegularFile(it) }

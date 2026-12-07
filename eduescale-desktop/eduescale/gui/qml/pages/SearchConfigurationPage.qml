@@ -467,7 +467,7 @@ ScrollView {
                                 onCurrentIndexChanged: filterScrollView.scheduleStateSave()
                                 objectName: "locationTabs"
                                 Layout.fillWidth: true
-                                enabled: !filterScrollView.viewModel.scrapeRunning
+                                enabled: !filterScrollView.viewModel.operationRunning
                                 padding: 4
                                 spacing: 2
                                 background: Rectangle {
@@ -538,7 +538,7 @@ ScrollView {
                                         Layout.fillHeight: true
                                         Layout.minimumHeight: 250
                                         Layout.preferredHeight: 300
-                                        enabled: !filterScrollView.viewModel.scrapeRunning
+                                        enabled: !filterScrollView.viewModel.operationRunning
                                         mapLevel: filterScrollView.mapLevel
                                         parentCodes: []
                                         selectionCodes: filterScrollView.selectedDistrictCodes
@@ -607,7 +607,7 @@ ScrollView {
                                         model: filterScrollView.viewModel.regions
                                         textRole: "label"
                                         valueRole: "code"
-                                        enabled: filterScrollView.viewModel.regionsEnabled && !filterScrollView.viewModel.scrapeRunning
+                                        enabled: filterScrollView.viewModel.regionsEnabled && !filterScrollView.viewModel.operationRunning
                                         onActivated: function (index) {
                                             filterScrollView.pendingRegion = ""
                                             filterScrollView.pendingProvince = ""
@@ -626,7 +626,7 @@ ScrollView {
                                         model: filterScrollView.viewModel.provinces
                                         textRole: "label"
                                         valueRole: "code"
-                                        enabled: filterScrollView.viewModel.provincesEnabled && !filterScrollView.viewModel.scrapeRunning
+                                        enabled: filterScrollView.viewModel.provincesEnabled && !filterScrollView.viewModel.operationRunning
                                         onActivated: function (index) {
                                             filterScrollView.pendingProvince = ""
                                             filterScrollView.pendingDistrict = ""
@@ -643,7 +643,7 @@ ScrollView {
                                         model: filterScrollView.viewModel.districts
                                         textRole: "label"
                                         valueRole: "code"
-                                        enabled: filterScrollView.viewModel.districtsEnabled && !filterScrollView.viewModel.scrapeRunning
+                                        enabled: filterScrollView.viewModel.districtsEnabled && !filterScrollView.viewModel.operationRunning
                                         onActivated: {
                                             filterScrollView.pendingDistrict = ""
                                             filterScrollView.filterNotice = ""
@@ -693,21 +693,21 @@ ScrollView {
                                     id: publicManagement
                                     objectName: "publicManagement"
                                     text: "Pública"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: publicConventionManagement
                                     objectName: "publicConventionManagement"
                                     text: "Parroquial"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: privateManagement
                                     objectName: "privateManagement"
                                     text: "Privada"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                             }
@@ -725,63 +725,63 @@ ScrollView {
                                     id: initialLevel
                                     objectName: "initialLevel"
                                     text: "Inicial"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: primaryLevel
                                     objectName: "primaryLevel"
                                     text: "Primaria"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: secondaryLevel
                                     objectName: "secondaryLevel"
                                     text: "Secundaria"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: alternativeLevel
                                     objectName: "alternativeLevel"
                                     text: "Básica Alternativa"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: specialLevel
                                     objectName: "specialLevel"
                                     text: "Educación Especial"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: pedagogicalLevel
                                     objectName: "pedagogicalLevel"
                                     text: "Superior Pedagógica"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: artisticLevel
                                     objectName: "artisticLevel"
                                     text: "Superior Artística"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: technologicalLevel
                                     objectName: "technologicalLevel"
                                     text: "Superior Tecnológica"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                                 StyledCheckBox {
                                     id: cetproLevel
                                     objectName: "cetproLevel"
                                     text: "CETPRO"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                     onToggled: { filterScrollView.filterNotice = ""; filterScrollView.scheduleStateSave() }
                                 }
                             }
@@ -821,7 +821,7 @@ ScrollView {
                                     font.pixelSize: filterScrollView.window.bodyFontSize
                                     padding: 8
                                     text: "Agregar búsqueda"
-                                    enabled: !filterScrollView.viewModel.scrapeRunning && filterScrollView.selectedManagement().length > 0 && filterScrollView.selectedLevels().length > 0
+                                    enabled: !filterScrollView.viewModel.operationRunning && filterScrollView.selectedManagement().length > 0 && filterScrollView.selectedLevels().length > 0
                                     onClicked: filterScrollView.addFilterSet()
                                 }
 
@@ -838,7 +838,7 @@ ScrollView {
                                     Accessible.name: "Limpiar selección de tipo de colegio y nivel educativo"
                                     ToolTip.visible: hovered
                                     ToolTip.text: Accessible.name
-                                    enabled: !filterScrollView.viewModel.scrapeRunning
+                                    enabled: !filterScrollView.viewModel.operationRunning
                                         && (filterScrollView.selectedManagement().length > 0
                                             || filterScrollView.selectedLevels().length > 0)
                                     onClicked: filterScrollView.clearCriteriaSelection()
@@ -874,7 +874,7 @@ ScrollView {
                     searchModel: filterSetsModel
                     windowWidth: filterScrollView.window.width
                     windowHeight: filterScrollView.window.height
-                    scrapeRunning: filterScrollView.window.viewModel ? filterScrollView.window.viewModel.scrapeRunning : false
+                    operationRunning: filterScrollView.window.viewModel ? filterScrollView.window.viewModel.operationRunning : false
                     filterNotice: filterScrollView.filterNotice
                     onClearSavedSearchesRequested: filterScrollView.clearSavedSearches()
                 }

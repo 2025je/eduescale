@@ -47,7 +47,7 @@ def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
         'unknown property "updateable"',
         'source "schools-live" not found',
         "Cannot read property 'exportsAvailable' of null",
-        "scrapeRunning' of null",
+        "operationRunning' of null",
         "exportHistory' of null",
         "roadGraph' of null",
         "Cannot set ",

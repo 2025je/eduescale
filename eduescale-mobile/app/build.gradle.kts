@@ -155,16 +155,11 @@ android {
 }
 
 tasks.withType<Test>().configureEach {
-    for (directory in listOf(
-        rootProject.file("test-fixtures"),
-        rootProject.file("../test-fixtures"),
-    )) {
-        inputs.files(
-            fileTree(directory) {
-                include("desktop-contract-*.base64", "desktop-encrypted-school-data.base64", "eduescale-v1-cases.json")
-            },
-        )
-    }
+    inputs.files(
+        fileTree(rootProject.file("../eduescale-contracts/tests/fixtures")) {
+            include("desktop-contract-*.base64", "desktop-encrypted-school-data.base64", "eduescale-v1-cases.json")
+        },
+    )
 }
 
 dependencies {
@@ -173,6 +168,7 @@ dependencies {
     val navigationVersion = "2.10.2"
     val roomVersion = "2.8.5"
 
+    implementation(project(":contracts"))
     implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")

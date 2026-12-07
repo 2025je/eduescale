@@ -9,7 +9,7 @@ from eduescale.gui.services.saved_searches import PortableSavedSearch
 def test_imports_and_exports_portable_saved_searches(
     view_model_components, tmp_path, qtbot
 ):
-    view_model, _scrape_runner, errors = view_model_components
+    view_model, _download_runner, errors = view_model_components
     location = view_model._district_map_catalog.district_metadata["150122"]
     document = {
         "format": "eduescale.saved-searches",
@@ -72,7 +72,7 @@ def test_imports_and_exports_portable_saved_searches(
 def test_rejects_invalid_portable_saved_search_file(
     view_model_components, tmp_path, qtbot
 ):
-    view_model, _scrape_runner, errors = view_model_components
+    view_model, _download_runner, errors = view_model_components
     path = tmp_path / "invalid.json"
     path.write_text(
         json.dumps(
@@ -117,7 +117,7 @@ def test_import_preserves_versioned_unrestricted_levels(
 
 
 def test_rejects_ambiguous_saved_search_location(view_model_components):
-    view_model, _scrape_runner, _errors = view_model_components
+    view_model, _download_runner, _errors = view_model_components
     locations_by_name = {}
     for location in view_model._district_map_catalog.district_metadata.values():
         name = view_model._saved_search_service.normalized_label(location["district"])
@@ -134,7 +134,7 @@ def test_rejects_ambiguous_saved_search_location(view_model_components):
 
 
 def test_rejects_inconsistent_saved_search_location_codes(view_model_components):
-    view_model, _scrape_runner, _errors = view_model_components
+    view_model, _download_runner, _errors = view_model_components
     location = view_model._district_map_catalog.district_metadata["150122"]
     other_province_code = next(
         code

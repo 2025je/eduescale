@@ -40,7 +40,17 @@ def tests(session: Session) -> None:
     _prepare_maplibre(session)
     _compile_resources(session)
     session.run(
-        "pytest", "--cov=eduescale", "--cov-report=term-missing", *session.posargs
+        "pytest",
+        "-c",
+        str(PROJECT_ROOT / "pyproject.toml"),
+        "tests",
+        "../eduescale-downloader/tests",
+        "../eduescale-contracts/tests",
+        "--cov=eduescale",
+        "--cov=eduescale_downloader",
+        "--cov=eduescale_contracts",
+        "--cov-report=term-missing",
+        *session.posargs,
     )
 
 
@@ -49,8 +59,14 @@ def tests_unit(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
     session.run(
         "pytest",
+        "-c",
+        str(PROJECT_ROOT / "pyproject.toml"),
         "tests/unit",
+        "../eduescale-downloader/tests/unit",
+        "../eduescale-contracts/tests",
         "--cov=eduescale",
+        "--cov=eduescale_downloader",
+        "--cov=eduescale_contracts",
         "--cov-report=term-missing",
         *session.posargs,
     )
@@ -63,8 +79,13 @@ def tests_integration(session: Session) -> None:
     _compile_resources(session)
     session.run(
         "pytest",
+        "-c",
+        str(PROJECT_ROOT / "pyproject.toml"),
         "tests/integration",
+        "../eduescale-downloader/tests/integration",
         "--cov=eduescale",
+        "--cov=eduescale_downloader",
+        "--cov=eduescale_contracts",
         "--cov-report=term-missing",
         *session.posargs,
     )
@@ -101,9 +122,23 @@ def js_tests(session: Session) -> None:
 @session(uv_groups=["lint"])
 def lint(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
-    session.run("ruff", "check", ".")
-    session.run("ruff", "format", "--check", ".")
-    session.run("mypy", "eduescale")
+    session.run(
+        "ruff", "check", ".", "../eduescale-downloader", "../eduescale-contracts"
+    )
+    session.run(
+        "ruff",
+        "format",
+        "--check",
+        ".",
+        "../eduescale-downloader",
+        "../eduescale-contracts",
+    )
+    session.run(
+        "mypy",
+        "eduescale",
+        "../eduescale-downloader/eduescale_downloader",
+        "../eduescale-contracts/python/eduescale_contracts",
+    )
     session.run("vulture")
     _lint_qml(session)
     _lint_javascript(session)
@@ -205,7 +240,7 @@ def build(session: Session) -> None:
         "pyinstaller",
         "--noconfirm",
         "--clean",
-        str(PROJECT_ROOT / "packaging" / "eduescale-scraper.spec"),
+        str(PROJECT_ROOT / "packaging" / "eduescale-downloader.spec"),
     )
     version = session.run(
         "uv",

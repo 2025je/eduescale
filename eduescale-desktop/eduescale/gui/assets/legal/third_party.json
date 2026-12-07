@@ -7,30 +7,6 @@
   },
   "components": [
     {
-      "name": "aiohappyeyeballs",
-      "version": "2.7.1",
-      "license": "PSF-2.0",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/aio-libs/aiohappyeyeballs"
-    },
-    {
-      "name": "aiohttp",
-      "version": "3.14.5",
-      "license": "Apache-2.0 AND MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/aio-libs/aiohttp"
-    },
-    {
-      "name": "aiosignal",
-      "version": "1.4.0",
-      "license": "Apache 2.0",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/aio-libs/aiosignal"
-    },
-    {
       "name": "annotated-types",
       "version": "0.8.0",
       "license": "MIT",
@@ -45,30 +21,6 @@
       "category": "Python",
       "direct": false,
       "url": ""
-    },
-    {
-      "name": "attrs",
-      "version": "26.1.0",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": ""
-    },
-    {
-      "name": "Automat",
-      "version": "25.4.16",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/glyph/automat/"
-    },
-    {
-      "name": "brotli",
-      "version": "1.2.1",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/google/brotli"
     },
     {
       "name": "certifi",
@@ -95,28 +47,12 @@
       "url": ""
     },
     {
-      "name": "constantly",
-      "version": "23.10.4",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/twisted/constantly"
-    },
-    {
       "name": "cryptography",
       "version": "50.0.2",
       "license": "Apache-2.0 OR BSD-3-Clause",
       "category": "Python",
       "direct": true,
       "url": "https://github.com/pyca/cryptography"
-    },
-    {
-      "name": "cssselect",
-      "version": "1.6.0",
-      "license": "BSD-3-Clause",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/scrapy/cssselect"
     },
     {
       "name": "defusedxml",
@@ -141,22 +77,6 @@
       "category": "Python",
       "direct": false,
       "url": "https://foss.heptapod.net/openpyxl/et_xmlfile"
-    },
-    {
-      "name": "filelock",
-      "version": "4.2.7",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/tox-dev/filelock"
-    },
-    {
-      "name": "frozenlist",
-      "version": "1.8.0",
-      "license": "Apache-2.0",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/aio-libs/frozenlist"
     },
     {
       "name": "greenlet",
@@ -191,68 +111,12 @@
       "url": "https://github.com/encode/httpx"
     },
     {
-      "name": "hyperlink",
-      "version": "21.0.0",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/python-hyper/hyperlink"
-    },
-    {
       "name": "idna",
       "version": "3.20",
       "license": "BSD-3-Clause",
       "category": "Python",
       "direct": false,
       "url": "https://github.com/kjd/idna"
-    },
-    {
-      "name": "Incremental",
-      "version": "24.11.0",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/twisted/incremental"
-    },
-    {
-      "name": "itemadapter",
-      "version": "0.14.0",
-      "license": "BSD-3-Clause",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/scrapy/itemadapter"
-    },
-    {
-      "name": "itemloaders",
-      "version": "1.5.0",
-      "license": "BSD-3-Clause",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/scrapy/itemloaders"
-    },
-    {
-      "name": "jmespath",
-      "version": "1.1.0",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/jmespath/jmespath.py"
-    },
-    {
-      "name": "lxml",
-      "version": "6.1.3",
-      "license": "BSD-3-Clause",
-      "category": "Python",
-      "direct": false,
-      "url": "https://lxml.de/"
-    },
-    {
-      "name": "multidict",
-      "version": "7.2.1",
-      "license": "Apache-2.0",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/aio-libs/multidict"
     },
     {
       "name": "openpyxl",
@@ -277,30 +141,6 @@
       "category": "Python",
       "direct": true,
       "url": "https://github.com/pypa/packaging"
-    },
-    {
-      "name": "parsel",
-      "version": "1.12.1",
-      "license": "BSD-3-Clause",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/scrapy/parsel"
-    },
-    {
-      "name": "platformdirs",
-      "version": "4.14.3",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/tox-dev/platformdirs"
-    },
-    {
-      "name": "propcache",
-      "version": "0.5.4",
-      "license": "Apache-2.0",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/aio-libs/propcache"
     },
     {
       "name": "Protego",
@@ -335,20 +175,12 @@
       "url": "https://github.com/pydantic/pydantic"
     },
     {
-      "name": "PyDispatcher",
-      "version": "2.0.7",
-      "license": "BSD",
+      "name": "pydantic-xml",
+      "version": "2.22.0",
+      "license": "Unlicense",
       "category": "Python",
       "direct": false,
-      "url": "https://github.com/mcfletch/pydispatcher"
-    },
-    {
-      "name": "pyOpenSSL",
-      "version": "26.4.0",
-      "license": "Apache License, Version 2.0",
-      "category": "Python",
-      "direct": false,
-      "url": "https://pyopenssl.org/"
+      "url": "https://github.com/dapper91/pydantic-xml"
     },
     {
       "name": "PySide6_Addons",
@@ -383,14 +215,6 @@
       "url": "https://github.com/valhalla/valhalla"
     },
     {
-      "name": "queuelib",
-      "version": "1.10.0",
-      "license": "BSD-3-Clause",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/scrapy/queuelib"
-    },
-    {
       "name": "requests",
       "version": "2.34.2",
       "license": "Apache-2.0",
@@ -399,36 +223,12 @@
       "url": "https://github.com/psf/requests"
     },
     {
-      "name": "requests-file",
-      "version": "3.0.1",
-      "license": "Apache 2.0",
-      "category": "Python",
-      "direct": false,
-      "url": "https://codeberg.org/dashea/requests-file"
-    },
-    {
-      "name": "Scrapy",
-      "version": "2.19.0",
-      "license": "BSD-3-Clause",
-      "category": "Python",
-      "direct": true,
-      "url": "https://scrapy.org/"
-    },
-    {
       "name": "segno",
       "version": "1.6.6",
       "license": "BSD",
       "category": "Python",
       "direct": true,
       "url": "https://github.com/heuer/segno/"
-    },
-    {
-      "name": "service-identity",
-      "version": "26.1.0",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": ""
     },
     {
       "name": "shiboken6",
@@ -455,20 +255,12 @@
       "url": ""
     },
     {
-      "name": "tldextract",
-      "version": "5.4.0",
-      "license": "BSD-3-Clause",
+      "name": "tenacity",
+      "version": "9.2.1",
+      "license": "Apache-2.0",
       "category": "Python",
       "direct": false,
-      "url": "https://github.com/john-kurkowski/tldextract"
-    },
-    {
-      "name": "Twisted",
-      "version": "26.10.0",
-      "license": "MIT",
-      "category": "Python",
-      "direct": false,
-      "url": "https://twisted.org/"
+      "url": "https://github.com/jd/tenacity"
     },
     {
       "name": "typing_extensions",
@@ -493,30 +285,6 @@
       "category": "Python",
       "direct": true,
       "url": ""
-    },
-    {
-      "name": "w3lib",
-      "version": "2.5.0",
-      "license": "BSD-3-Clause",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/scrapy/w3lib"
-    },
-    {
-      "name": "yarl",
-      "version": "1.25.1",
-      "license": "Apache-2.0",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/aio-libs/yarl"
-    },
-    {
-      "name": "zope.interface",
-      "version": "8.7",
-      "license": "ZPL-2.1",
-      "category": "Python",
-      "direct": false,
-      "url": "https://github.com/zopefoundation/zope.interface"
     },
     {
       "name": "maplibre-gl",

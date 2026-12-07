@@ -1,12 +1,12 @@
 import hashlib
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
-from eduescale.domain.schools import SchoolFilters
-from eduescale.infrastructure.persistence.download_checkpoints import (
-    DownloadCheckpoint,
-)
+from eduescale_contracts.schools import SchoolFilters
+
+from eduescale.infrastructure.runtime.downloader_process import run_downloader
 from eduescale.infrastructure.runtime.paths import application_data_directory
 
 
@@ -40,9 +40,13 @@ class DownloadCheckpointGateway:
 
     def complete(self, checkpoint_directory: Path) -> str | None:
         try:
-            DownloadCheckpoint.mark_directory_complete(checkpoint_directory)
-        except OSError as error:
+            result = run_downloader(
+                ["--complete-checkpoint", str(checkpoint_directory)], timeout=15
+            )
+        except (OSError, UnicodeError, subprocess.TimeoutExpired) as error:
             return str(error)
+        if result.returncode:
+            return result.stderr.strip() or "No se pudo completar el checkpoint."
         try:
             shutil.rmtree(checkpoint_directory)
         except FileNotFoundError:

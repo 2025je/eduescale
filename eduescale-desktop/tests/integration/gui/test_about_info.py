@@ -23,6 +23,12 @@ def test_committed_notices_match_installed_dependencies():
     )
 
 
+def test_notices_exclude_first_party_packages():
+    names = {component["name"] for component in build_notices()["components"]}
+    assert "eduescale-contracts" not in names
+    assert "eduescale-downloader" not in names
+
+
 def test_bundled_license_matches_repository_license():
     bundled = PROJECT_ROOT / "eduescale" / "gui" / "assets" / "legal" / "LICENSE.txt"
 

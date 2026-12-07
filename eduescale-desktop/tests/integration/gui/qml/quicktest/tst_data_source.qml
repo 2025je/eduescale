@@ -14,7 +14,7 @@ TestCase {
     QtObject {
         id: fakeViewModel
         property string dataSource: "online"
-        property bool scrapeRunning: false
+        property bool operationRunning: false
         property bool exportRunning: false
         property bool offlineDatabaseAvailable: false
         property string offlineDatabaseUrl: "file:///offline.sqlite3"
@@ -40,7 +40,7 @@ TestCase {
 
     function init() {
         fakeViewModel.dataSource = "online"
-        fakeViewModel.scrapeRunning = false
+        fakeViewModel.operationRunning = false
         fakeViewModel.exportRunning = false
         fakeViewModel.offlineDatabaseAvailable = false
         fakeViewModel.updatedUrl = ""
@@ -80,11 +80,11 @@ TestCase {
 
     function test_busyAndWorkflowDisableControls() {
         fakeViewModel.setDataSource("offline")
-        fakeViewModel.scrapeRunning = true
+        fakeViewModel.operationRunning = true
         compare(findChild(panel, "dataSourceCombo").enabled, false)
         compare(findChild(panel, "selectOfflineDatabaseButton").enabled, false)
         compare(findChild(panel, "updateOfflineDatabaseButton").enabled, false)
-        fakeViewModel.scrapeRunning = false
+        fakeViewModel.operationRunning = false
         fakeViewModel.exportRunning = true
         compare(findChild(panel, "dataSourceCombo").enabled, false)
         compare(findChild(panel, "updateOfflineDatabaseButton").enabled, false)

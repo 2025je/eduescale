@@ -6,32 +6,32 @@ from eduescale.gui.services.progress import ProgressMetrics
 
 
 def test_management_selection_is_required(view_model_components):
-    view_model, scrape_runner, errors = view_model_components
-    view_model.startScrape(
+    view_model, download_runner, errors = view_model_components
+    view_model.startSearch(
         "file:///tmp/schools.xlsx",
         [{"management": "", "level": "primaria"}],
     )
 
     assert len(errors) == 1
     assert "Gestión" in errors[0][1]
-    assert scrape_runner.started_requests == []
+    assert download_runner.started_requests == []
 
 
 def test_education_level_selection_is_required(view_model_components):
-    view_model, scrape_runner, errors = view_model_components
-    view_model.startScrape(
+    view_model, download_runner, errors = view_model_components
+    view_model.startSearch(
         "file:///tmp/schools.xlsx",
         [{"management": "publica", "level": ""}],
     )
 
     assert len(errors) == 1
     assert "Nivel educativo" in errors[0][1]
-    assert scrape_runner.started_requests == []
+    assert download_runner.started_requests == []
 
 
 def test_rejects_non_local_output_urls(view_model_components):
-    view_model, scrape_runner, errors = view_model_components
-    view_model.startScrape(
+    view_model, download_runner, errors = view_model_components
+    view_model.startSearch(
         "https://example.invalid/schools.xlsx",
         [{"management": "publica", "level": "primaria"}],
     )
@@ -39,13 +39,13 @@ def test_rejects_non_local_output_urls(view_model_components):
     assert errors == [
         ("Ruta no válida", "Selecciona un archivo local para guardar el Excel.")
     ]
-    assert scrape_runner.started_requests == []
+    assert download_runner.started_requests == []
 
 
-def test_starts_scrape_with_multiple_filter_sets(view_model_components, caplog):
-    view_model, scrape_runner, _errors = view_model_components
+def test_starts_download_with_multiple_filter_sets(view_model_components, caplog):
+    view_model, download_runner, _errors = view_model_components
     with caplog.at_level(logging.INFO, logger="eduescale"):
-        view_model.startScrape(
+        view_model.startSearch(
             "file:///tmp/schools.xlsx",
             [
                 {
@@ -68,13 +68,13 @@ def test_starts_scrape_with_multiple_filter_sets(view_model_components, caplog):
     )
     assert start_record.data_source == "online"
     assert start_record.filter_count == 2
-    assert len(scrape_runner.started_requests) == 1
-    filters = scrape_runner.started_requests[0][1]
+    assert len(download_runner.started_requests) == 1
+    filters = download_runner.started_requests[0][1]
     assert len(filters) == 2
     assert filters[0].region_code == "01"
     assert filters[1].region_code == "02"
     assert filters[1].level == ("primaria", "secundaria")
-    scrape_runner.progressChanged.emit(
+    download_runner.progressChanged.emit(
         ProgressMetrics(
             received=50,
             total=100,
@@ -88,31 +88,31 @@ def test_starts_scrape_with_multiple_filter_sets(view_model_components, caplog):
     )
 
 
-def test_cancel_scrape_updates_status_after_runner_confirms(
+def test_cancel_download_updates_status_after_runner_confirms(
     view_model_components, qtbot
 ):
-    view_model, scrape_runner, _errors = view_model_components
-    view_model.startScrape(
+    view_model, download_runner, _errors = view_model_components
+    view_model.startSearch(
         "file:///tmp/schools.xlsx",
         [{"management": "publica", "level": "primaria"}],
     )
 
-    view_model.cancelScrape()
-    assert scrape_runner.cancel_requests == 1
-    assert view_model.scrapeRunning
+    view_model.cancelOperation()
+    assert download_runner.cancel_requests == 1
+    assert view_model.operationRunning
 
     with qtbot.waitSignal(view_model.schoolSearchStopped, timeout=5000) as stopped:
-        scrape_runner.cancelled.emit()
+        download_runner.cancelled.emit()
 
     assert stopped.args == ["cancelled"]
-    assert not view_model.scrapeRunning
+    assert not view_model.operationRunning
     assert "cancelada" in view_model.statusText
 
 
 def test_school_batches_add_one_point_and_update_aggregated_details(
     view_model_components, qtbot
 ):
-    view_model, scrape_runner, _errors = view_model_components
+    view_model, download_runner, _errors = view_model_components
     first_record = {
         "nombre": "Colegio Ejemplo",
         "direccion": "Av. Principal",
@@ -139,12 +139,12 @@ def test_school_batches_add_one_point_and_update_aggregated_details(
     }
 
     with qtbot.waitSignal(view_model.schoolLocationsReceived, timeout=5000) as signal:
-        scrape_runner.schoolsReceived.emit([first_record])
+        download_runner.schoolsReceived.emit([first_record])
     locations = signal.args[0]
     assert len(locations) == 1
     school_id = locations[0]["schoolId"]
     with qtbot.assertNotEmitted(view_model.schoolLocationsReceived):
-        scrape_runner.schoolsReceived.emit([second_record])
+        download_runner.schoolsReceived.emit([second_record])
 
     details = view_model.schoolDetails(school_id)
     assert details["niveles"] == ["primaria", "secundaria"]
@@ -152,20 +152,20 @@ def test_school_batches_add_one_point_and_update_aggregated_details(
     assert details["secciones"] == 5
 
 
-def test_scrape_completed_makes_results_available_without_exporting_files(
+def test_download_completed_makes_results_available_without_exporting_files(
     view_model_components,
     tmp_path,
     qtbot,
 ):
-    view_model, scrape_runner, _errors = view_model_components
+    view_model, download_runner, _errors = view_model_components
     database_path = tmp_path / "schools.sqlite3"
 
-    view_model.startScrape(
+    view_model.startSearch(
         QUrl.fromLocalFile(str(tmp_path / "request.xlsx")).toString(),
         [{"management": "publica", "level": "primaria"}],
     )
     with qtbot.waitSignal(view_model.schoolSearchCompleted, timeout=5000):
-        scrape_runner.completed.emit(str(database_path), 2, 2, 1)
+        download_runner.completed.emit(str(database_path), 2, 2, 1)
 
     assert "2 colegios" in view_model.statusText
     assert not (tmp_path / "schools.xlsx").exists()
@@ -178,20 +178,20 @@ def test_scrape_completed_makes_results_available_without_exporting_files(
 def test_search_lifecycle_signals_and_failure_are_forwarded(
     view_model_components, qtbot
 ):
-    view_model, scrape_runner, errors = view_model_components
-    view_model.startScrape(
+    view_model, download_runner, errors = view_model_components
+    view_model.startSearch(
         "file:///tmp/schools.xlsx",
         [{"management": "publica", "level": "primaria"}],
     )
     with qtbot.waitSignal(view_model.schoolSearchStarted, timeout=5000):
-        scrape_runner.started.emit()
-    assert view_model.scrapeRunning
+        download_runner.started.emit()
+    assert view_model.operationRunning
 
     with qtbot.waitSignal(view_model.schoolSearchStopped, timeout=5000) as stopped:
-        scrape_runner.failed.emit("Error de búsqueda", "Sin conexión")
+        download_runner.failed.emit("Error de búsqueda", "Sin conexión")
 
     assert stopped.args == ["failed"]
-    assert not view_model.scrapeRunning
+    assert not view_model.operationRunning
     assert not view_model.exportsAvailable
     assert not view_model.progressVisible
     assert view_model.statusText == "Error de búsqueda"

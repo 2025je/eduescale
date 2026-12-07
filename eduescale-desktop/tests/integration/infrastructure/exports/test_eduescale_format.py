@@ -7,28 +7,30 @@ import zipfile
 import zlib
 from contextlib import closing
 from datetime import datetime
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from eduescale_contracts.eduescale import EDUESCALE_FORMAT_VERSION
+from eduescale_contracts.eduescale.encryption import HEADER, MAGIC
+from eduescale_contracts.eduescale.schools import SCHOOL_FIELDS
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from jsonschema import Draft202012Validator, FormatChecker
 
-from eduescale.application.export_policy import (
-    EDUESCALE_FORMAT_VERSION,
-    eduescale_application_version,
-)
+from eduescale.application.export_policy import eduescale_application_version
 from eduescale.infrastructure.exports.eduescale import export_eduescale
-from eduescale.infrastructure.exports.eduescale_schema import ANDROID_FIELDS
-from eduescale.infrastructure.exports.encryption import HEADER, MAGIC
 from scripts.fixtures.generate_format_contract_fixtures import generate_fixtures
 
-SCHEMA_PATH = (
-    Path(__file__).resolve().parents[5] / "format" / "eduescale-v1.schema.json"
-)
+SCHEMA_DIRECTORY = files("eduescale_contracts.eduescale").joinpath("schemas")
+SCHEMA_PATH = SCHEMA_DIRECTORY.joinpath("eduescale-v1.schema.json")
 CASES_PATH = (
-    Path(__file__).resolve().parents[5] / "test-fixtures" / "eduescale-v1-cases.json"
+    Path(__file__).resolve().parents[5]
+    / "eduescale-contracts"
+    / "tests"
+    / "fixtures"
+    / "eduescale-v1-cases.json"
 )
 
 
@@ -108,7 +110,9 @@ def test_exports_new_levels_and_management_in_version_two(tmp_path):
     export_eduescale(database_path, output_path)
     document = json.loads(output_path.read_text(encoding="utf-8"))
     schema = json.loads(
-        (SCHEMA_PATH.parent / "eduescale-v2.schema.json").read_text(encoding="utf-8")
+        SCHEMA_DIRECTORY.joinpath("eduescale-v2.schema.json").read_text(
+            encoding="utf-8"
+        )
     )
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(document)
@@ -168,7 +172,9 @@ def test_generated_android_fixtures_match_contract(tmp_path):
         base64.b64decode((tmp_path / "desktop-contract-v2.base64").read_bytes())
     )
     schema_v2 = json.loads(
-        (SCHEMA_PATH.parent / "eduescale-v2.schema.json").read_text(encoding="utf-8")
+        SCHEMA_DIRECTORY.joinpath("eduescale-v2.schema.json").read_text(
+            encoding="utf-8"
+        )
     )
     Draft202012Validator(schema_v2, format_checker=FormatChecker()).validate(document)
     assert document["colegios"][0]["gestion_dependencia"] == "A4"
@@ -239,7 +245,7 @@ _school = st.fixed_dictionaries(
 
 def _expected_record(school: dict) -> dict:
     record = {key: school[key] for key in ("departamento", "provincia", "distrito")}
-    record.update({field: school.get(field) for field in ANDROID_FIELDS})
+    record.update({field: school.get(field) for field in SCHOOL_FIELDS})
     if "gestion_dependencia" in school:
         record["gestion_dependencia"] = school["gestion_dependencia"]
     return record
@@ -297,7 +303,9 @@ def test_export_round_trips_every_school(schools, compressed):
 def test_shared_android_fixture_uses_the_desktop_encrypted_format():
     fixture_path = (
         Path(__file__).resolve().parents[5]
-        / "test-fixtures"
+        / "eduescale-contracts"
+        / "tests"
+        / "fixtures"
         / "desktop-encrypted-school-data.base64"
     )
     contents = base64.b64decode(

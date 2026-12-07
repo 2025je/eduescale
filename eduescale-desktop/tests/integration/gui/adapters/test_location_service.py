@@ -1,12 +1,12 @@
 import gc
+import subprocess
 from threading import Event
-from xml.etree import ElementTree
 
 import pytest
 
 from eduescale.application.errors import LocationFetchError
+from eduescale.gui.adapters import location_provider
 from eduescale.gui.adapters.location_service import LocationService
-from eduescale.infrastructure.escale import location_provider
 
 
 def test_caches_loaded_locations(qtbot):
@@ -109,41 +109,36 @@ def test_repeated_location_requests_and_shutdown(qtbot):
         gc.collect()
 
 
-def test_escale_provider_translates_transport_errors(mocker):
-    def fail_request():
-        raise location_provider.requests.ConnectionError("servicio no disponible")
-
-    mocker.patch.object(location_provider, "fetch_regions", fail_request)
-
-    with pytest.raises(LocationFetchError, match="servicio no disponible"):
-        location_provider.ESCALELocationProvider().fetch("regions", "")
-
-
 @pytest.mark.parametrize(
-    ("kind", "function", "parent", "arguments"),
+    ("kind", "parent"),
     [
-        ("regions", "fetch_regions", "", ()),
-        ("provinces", "fetch_provinces", "15", ("15",)),
-        ("districts", "fetch_districts", "1501", ("1501",)),
+        ("regions", ""),
+        ("provinces", "15"),
+        ("districts", "1501"),
     ],
 )
-def test_escale_provider_dispatches_location_requests(
-    mocker, kind, function, parent, arguments
-):
+def test_escale_provider_dispatches_location_requests(mocker, kind, parent):
     fetch = mocker.patch.object(
-        location_provider, function, return_value=[("01", "Lima")]
+        location_provider,
+        "run_downloader",
+        return_value=subprocess.CompletedProcess([], 0, '[["01","Lima"]]', ""),
     )
     assert location_provider.ESCALELocationProvider().fetch(kind, parent) == [
         ("01", "Lima")
     ]
-    fetch.assert_called_once_with(*arguments)
+    fetch.assert_called_once_with(["--locations", kind, "--parent-code", parent])
 
 
-def test_escale_provider_reports_invalid_xml_and_unknown_kind(mocker):
-    mocker.patch.object(
-        location_provider, "fetch_districts", side_effect=ElementTree.ParseError("XML")
+def test_escale_provider_reports_worker_failures_and_invalid_data(mocker):
+    run = mocker.patch.object(
+        location_provider,
+        "run_downloader",
+        return_value=subprocess.CompletedProcess([], 1, "", "error ESCALE"),
     )
-    with pytest.raises(LocationFetchError, match="XML"):
+    with pytest.raises(LocationFetchError, match="error ESCALE"):
+        location_provider.ESCALELocationProvider().fetch("districts", "1501")
+    run.return_value = subprocess.CompletedProcess([], 0, "invalid", "")
+    with pytest.raises(LocationFetchError, match="ubicaciones no válidas"):
         location_provider.ESCALELocationProvider().fetch("districts", "1501")
     with pytest.raises(ValueError, match="Tipo de ubicación desconocido"):
         location_provider.ESCALELocationProvider().fetch("unknown", "")

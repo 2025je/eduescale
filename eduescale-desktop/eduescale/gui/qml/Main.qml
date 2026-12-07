@@ -408,8 +408,8 @@ ApplicationWindow {
         schoolWizardErrorDetails = ""
         schoolWizardPage.clearSchoolLocations()
         workflowStep = 2
-        viewModel.startScrape(pendingOutputUrl, pendingSearches)
-        if (!viewModel.scrapeRunning && workflowStep === 2)
+        viewModel.startSearch(pendingOutputUrl, pendingSearches)
+        if (!viewModel.operationRunning && workflowStep === 2)
             workflowStep = 1
     }
 
@@ -425,7 +425,7 @@ ApplicationWindow {
         pendingAction = operation
         pendingOutputUrl = outputUrl
         pendingSearches = selectedFilterSets()
-        if (operation === "scrape") {
+        if (operation === "search") {
             workflowStep = 1
             return
         }
@@ -557,8 +557,8 @@ ApplicationWindow {
             windowWidth: window.width
             searchCount: searchConfiguration.searchModel.count
             workflowStep: window.workflowStep
-            onScrapeRequested: window.requestConfirmation(
-                "scrape", window.viewModel.defaultOutputUrl
+            onSearchRequested: window.requestConfirmation(
+                "search", window.viewModel.defaultOutputUrl
             )
         }
     }

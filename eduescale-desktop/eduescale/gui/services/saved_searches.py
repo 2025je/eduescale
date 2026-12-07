@@ -1,8 +1,7 @@
 from typing import Literal
 
+from eduescale_contracts.schools import SchoolLevel, SchoolManagementFilter
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-
-from eduescale.domain.schools import SchoolLevel, SchoolManagementFilter
 
 SAVED_SEARCHES_FORMAT: Literal["eduescale.saved-searches"] = "eduescale.saved-searches"
 SAVED_SEARCHES_VERSION: Literal[1] = 1

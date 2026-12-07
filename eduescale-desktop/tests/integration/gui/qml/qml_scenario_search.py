@@ -25,6 +25,8 @@ from qml_smoke_common import (
     district_map,
     district_webview,
     download_button,
+    download_button_label,
+    download_runner,
     eduescale_dialog,
     excel_dialog,
     export_runner,
@@ -48,8 +50,6 @@ from qml_smoke_common import (
     school_wizard_progress,
     school_wizard_review_page,
     school_wizard_status,
-    scrape_button_label,
-    scrape_runner,
     scroll_view,
     search_list_scrollbar,
     search_list_view,
@@ -156,7 +156,7 @@ def run(qtbot):
     assert QMetaObject.invokeMethod(window, "addFilterSet")
     assert filter_sets.property("count") == 2
     assert "ya está en Mis búsquedas" in help_text.property("text")
-    assert scrape_button_label.property("color").name() == "#fffefc"
+    assert download_button_label.property("color").name() == "#fffefc"
     download_button.click()
     qtbot.waitUntil(lambda: school_wizard_review_page.property("visible"))
     confirmation_dialog = child("exportConfirmationDialog")
@@ -242,9 +242,9 @@ def run(qtbot):
     view_model.setThemeMode("system")
     review_summary.setProperty("text", original_summary)
     qtbot.waitUntil(lambda: not action_bar.property("visible"))
-    with qtbot.waitSignal(scrape_runner.started, timeout=5000):
+    with qtbot.waitSignal(download_runner.started, timeout=5000):
         child("startSearchButton").click()
-    assert view_model.scrapeRunning, (
+    assert view_model.operationRunning, (
         view_model.statusText,
         view_model_errors,
         "\n".join(warning.toString() for warning in qml_warnings),
@@ -253,8 +253,8 @@ def run(qtbot):
         school_wizard_status.property("text"),
         qml_warnings,
     )
-    assert scrape_runner.started_requests[0][1][0].level == ("primaria", "cetpro")
-    assert [item.district_code for item in scrape_runner.started_requests[0][1]] == [
+    assert download_runner.started_requests[0][1][0].level == ("primaria", "cetpro")
+    assert [item.district_code for item in download_runner.started_requests[0][1]] == [
         "150101",
         "130112",
     ]
@@ -284,12 +284,12 @@ def run(qtbot):
                 ).x()
                 <= school_wizard_page.property("width") + 1
             )
-    assert len(scrape_runner.started_requests) == 1
-    scrape_output_path = scrape_runner.started_requests[0][0]
-    assert scrape_output_path.name == "colegios_escale.xlsx"
+    assert len(download_runner.started_requests) == 1
+    download_output_path = download_runner.started_requests[0][0]
+    assert download_output_path.name == "colegios_escale.xlsx"
     assert export_runner.started_requests == []
 
-    scrape_runner.schoolsReceived.emit([school_record])
+    download_runner.schoolsReceived.emit([school_record])
     qtbot.waitUntil(lambda: live_schools_map.property("schoolPointCount") == 1)
     assert live_schools_map.property("schoolPointCount") == 1, (
         live_schools_map.property("schoolPointCount"),
@@ -424,7 +424,7 @@ def run(qtbot):
     assert not live_cluster_checkbox.property("checked")
 
     database_path = Path(sys.argv[2]).parent / "schools.sqlite3"
-    scrape_runner.completed.emit(str(database_path), 1, 1, 1)
+    download_runner.completed.emit(str(database_path), 1, 1, 1)
     assert window.property("workflowStep") == 3
     assert not live_schools_map.property("autoSuggestTravelDistricts")
     qtbot.waitUntil(
@@ -986,7 +986,7 @@ def run(qtbot):
         )
         assert (
             contrast_ratio(
-                scrape_button_label.property("color"),
+                download_button_label.property("color"),
                 primary_background.property("color"),
             )
             >= 4.5

@@ -1,5 +1,6 @@
 package pe.eduescale.mobile.data
 
+import pe.eduescale.contracts.eduescale.EduEscaleEncryption
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream

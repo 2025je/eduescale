@@ -2,19 +2,19 @@ from pathlib import Path
 from typing import cast
 
 import pytest
+from eduescale_contracts.schools import SchoolFilters
 from PySide6.QtCore import QCoreApplication, QSettings, QUrl
 
 from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
-from eduescale.domain.schools import SchoolFilters
 from eduescale.gui.adapters.offline_map import OfflineMapRunner
 from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.application import create_view_model
 from eduescale.gui.contracts.ports import (
     DataSource,
+    DownloadRunnerPort,
     OfflineDatabaseDownloadPort,
-    ScrapeRunnerPort,
 )
 from eduescale.gui.services.district_map_catalog import DistrictMapCatalog
 from eduescale.gui.services.export_history import QSettingsExportHistoryStore
@@ -35,24 +35,24 @@ from eduescale.infrastructure.persistence.local_database import (
 
 def test_create_view_model_accepts_injected_services(
     fake_location_service,
-    fake_scrape_runner,
+    fake_download_runner,
     fake_export_runner,
     fake_local_database_search_runner,
 ):
     location_service = fake_location_service
-    scrape_runner = fake_scrape_runner
+    download_runner = fake_download_runner
     export_runner = fake_export_runner
     local_database_search_runner = fake_local_database_search_runner
     view_model = create_view_model(
         location_service,
-        scrape_runner,
+        download_runner,
         export_runner,
         local_database_search_runner,
     )
 
     try:
         assert view_model._location_service is location_service
-        assert view_model._school_search_workflow._scrape_runner is scrape_runner
+        assert view_model._school_search_workflow._download_runner is download_runner
         assert view_model._export_runner is export_runner
         assert (
             view_model._school_search_workflow._local_database_search_runner
@@ -62,20 +62,20 @@ def test_create_view_model_accepts_injected_services(
         view_model.shutdown()
 
 
-def test_fake_scrape_runner_satisfies_split_runner_ports(fake_scrape_runner):
-    scrape_runner = fake_scrape_runner
+def test_fake_download_runner_satisfies_split_runner_ports(fake_download_runner):
+    download_runner = fake_download_runner
 
-    assert isinstance(scrape_runner, ScrapeRunnerPort)
-    assert isinstance(scrape_runner, OfflineDatabaseDownloadPort)
+    assert isinstance(download_runner, DownloadRunnerPort)
+    assert isinstance(download_runner, OfflineDatabaseDownloadPort)
 
 
 def test_search_workflow_rejects_overlapping_operations_without_replacing_active_one(
-    fake_scrape_runner,
+    fake_download_runner,
     fake_local_database_search_runner,
 ):
-    scrape_runner = fake_scrape_runner
+    download_runner = fake_download_runner
     local_database_search_runner = fake_local_database_search_runner
-    workflow = SchoolSearchWorkflow(scrape_runner, local_database_search_runner)
+    workflow = SchoolSearchWorkflow(download_runner, local_database_search_runner)
     request = SchoolSearchRequest(
         output_path=Path("schools.xlsx"),
         filter_sets=[SchoolFilters(management=["publica"], level=["primaria"])],
@@ -97,8 +97,8 @@ def test_search_workflow_rejects_overlapping_operations_without_replacing_active
 
     workflow.cancel()
 
-    assert len(scrape_runner.started_requests) == 1
-    assert scrape_runner.cancel_requests == 1
+    assert len(download_runner.started_requests) == 1
+    assert download_runner.cancel_requests == 1
     assert local_database_search_runner.started_requests == []
     assert local_database_search_runner.cancel_requests == 0
     workflow.shutdown()
@@ -106,7 +106,7 @@ def test_search_workflow_rejects_overlapping_operations_without_replacing_active
 
 def test_restores_export_folder_and_window_size(
     fake_location_service,
-    fake_scrape_runner,
+    fake_download_runner,
     fake_export_runner,
     fake_local_database_search_runner,
     tmp_path,
@@ -123,18 +123,18 @@ def test_restores_export_folder_and_window_size(
     offline_database_use_cases = OfflineDatabaseUseCases(
         SqliteOfflineDatabaseRepository()
     )
-    scrape_runner = fake_scrape_runner
+    download_runner = fake_download_runner
     view_model = SchoolFinderViewModel(
         location_service=fake_location_service,
         school_search_workflow=SchoolSearchWorkflow(
-            scrape_runner,
+            download_runner,
             fake_local_database_search_runner,
         ),
         preferences=QSettingsDesktopPreferences(settings),
         export_runner=fake_export_runner,
         offline_database_update_service=OfflineDatabaseUpdateService(
             offline_database_use_cases,
-            scrape_runner,
+            download_runner,
         ),
         export_history_store=QSettingsExportHistoryStore(settings),
         district_map_catalog=district_map_catalog,
@@ -162,7 +162,7 @@ def test_restores_export_folder_and_window_size(
         assert settings.value("window/width", type=int) == 900
         assert settings.value("window/height", type=int) == 700
 
-        view_model.startScrape(
+        view_model.startSearch(
             QUrl.fromLocalFile(str(tmp_path / "export.xlsx")).toString(),
             [{"management": "publica", "level": "primaria"}],
         )
@@ -175,7 +175,7 @@ def test_restores_export_folder_and_window_size(
 
 def test_restores_legacy_theme_and_persists_theme_mode(
     fake_location_service,
-    fake_scrape_runner,
+    fake_download_runner,
     fake_export_runner,
     fake_local_database_search_runner,
     tmp_path,
@@ -191,18 +191,18 @@ def test_restores_legacy_theme_and_persists_theme_mode(
     offline_database_use_cases = OfflineDatabaseUseCases(
         SqliteOfflineDatabaseRepository()
     )
-    scrape_runner = fake_scrape_runner
+    download_runner = fake_download_runner
     view_model = SchoolFinderViewModel(
         location_service=fake_location_service,
         school_search_workflow=SchoolSearchWorkflow(
-            scrape_runner,
+            download_runner,
             fake_local_database_search_runner,
         ),
         preferences=QSettingsDesktopPreferences(settings),
         export_runner=fake_export_runner,
         offline_database_update_service=OfflineDatabaseUpdateService(
             offline_database_use_cases,
-            scrape_runner,
+            download_runner,
         ),
         export_history_store=QSettingsExportHistoryStore(settings),
         district_map_catalog=district_map_catalog,

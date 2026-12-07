@@ -18,8 +18,8 @@ if find_spec('valhalla') is not None:
 
 
 a = Analysis(
-    [str(PROJECT_ROOT / 'app.py')],
-    pathex=[],
+    [str(PROJECT_ROOT / 'eduescale' / 'gui' / 'application.py')],
+    pathex=[str(PROJECT_ROOT)],
     binaries=valhalla_binaries,
     datas=datas,
     hiddenimports=[

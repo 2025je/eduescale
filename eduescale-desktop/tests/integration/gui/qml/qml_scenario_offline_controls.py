@@ -9,10 +9,10 @@ from PySide6.QtCore import (
 from qml_smoke_common import (
     child,
     clear_saved_searches_button,
+    download_runner,
     filter_sets,
     progress_indicator,
     qml_value,
-    scrape_runner,
     scroll_view,
     search_list_scrollbar,
     searches_card,
@@ -125,7 +125,7 @@ def run(qtbot):
         ).y()
         <= window.height() + 1
     )
-    scrape_runner.progressChanged.emit(
+    download_runner.progressChanged.emit(
         ProgressMetrics(received=30, total=100, unique=28, pages=2)
     )
     qtbot.waitUntil(lambda: progress_indicator.property("value") == 30)
@@ -133,9 +133,9 @@ def run(qtbot):
     assert progress_indicator.property("to") == 100
     assert "30 de 100" in status_label.property("text")
     cancel_button.click()
-    qtbot.waitUntil(lambda: scrape_runner.cancel_calls == 1)
+    qtbot.waitUntil(lambda: download_runner.cancel_calls == 1)
     assert not cancel_button.property("enabled")
-    scrape_runner.cancelled.emit()
+    download_runner.cancelled.emit()
     qtbot.waitUntil(lambda: not progress_indicator.property("visible"))
     assert not cancel_button.property("visible")
     offline_controls_top = offline_database_controls.mapToItem(

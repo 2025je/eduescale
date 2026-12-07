@@ -37,7 +37,7 @@ Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; Gr
 
 [Files]
 Source: "{#DistDir}\eduescale-gui\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#DistDir}\eduescale-scraper\*"; DestDir: "{app}\eduescale-scraper"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#DistDir}\eduescale-downloader\*"; DestDir: "{app}\eduescale-downloader"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\EduEscale"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"

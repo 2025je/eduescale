@@ -2,7 +2,7 @@ import threading
 
 from eduescale.application.errors import DataAccessError
 from eduescale.gui.adapters.offline_map import OfflineMapRunner
-from eduescale.gui.adapters.school_spatial_index import SchoolSpatialIndex
+from eduescale.infrastructure.persistence.school_spatial_index import SchoolSpatialIndex
 
 
 def test_offline_map_discards_batches_from_cancelled_database(tmp_path, qtbot):

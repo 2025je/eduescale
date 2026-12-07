@@ -34,8 +34,8 @@ from qml_smoke_common import (
     window,
 )
 
+from eduescale.application.schools.school_map import SchoolMapAccumulator
 from eduescale.gui.adapters import travel_jobs as travel_time_adapter
-from eduescale.gui.models.school_map import SchoolMapAccumulator
 from eduescale.infrastructure.persistence import local_database
 
 

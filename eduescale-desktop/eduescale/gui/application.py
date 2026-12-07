@@ -34,8 +34,10 @@ from eduescale.application.use_cases.offline_database import (
 )
 from eduescale.gui.adapters.basemap import BasemapManager
 from eduescale.gui.adapters.basemap_scheme import register_basemap_scheme
+from eduescale.gui.adapters.download_runner import DownloadRunner
 from eduescale.gui.adapters.export_runner import ExportRunner
 from eduescale.gui.adapters.local_database import LocalDatabaseSearchRunner
+from eduescale.gui.adapters.location_provider import ESCALELocationProvider
 from eduescale.gui.adapters.location_service import LocationService
 from eduescale.gui.adapters.offline_map import OfflineMapRunner
 from eduescale.gui.adapters.qt_logging import (
@@ -43,18 +45,17 @@ from eduescale.gui.adapters.qt_logging import (
     log_qt_message,
 )
 from eduescale.gui.adapters.resources import resource_path, resource_url
-from eduescale.gui.adapters.scrape_runner import ScrapeRunner
 from eduescale.gui.adapters.standard_paths import prepare_standard_paths
 from eduescale.gui.adapters.system_tray import create_system_tray
 from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
     DistrictMapCatalogPort,
+    DownloadRunnerPort,
     ExportRunnerPort,
     LocalDatabaseSearchRunnerPort,
     LocationServicePort,
     OfflineDatabaseUseCasesPort,
     OfflineMapRunnerPort,
-    ScrapeRunnerPort,
 )
 from eduescale.gui.services.district_map_catalog import DistrictMapCatalog
 from eduescale.gui.services.export_history import (
@@ -86,7 +87,6 @@ from eduescale.gui.services.school_search_workflow import (
     SchoolSearchWorkflowPort,
 )
 from eduescale.gui.viewmodels import SchoolFinderViewModel
-from eduescale.infrastructure.escale.location_provider import ESCALELocationProvider
 from eduescale.infrastructure.exports.gateway import FilesystemExportGateway
 from eduescale.infrastructure.persistence.checkpoints import (
     DownloadCheckpointGateway,
@@ -125,8 +125,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         provider=location_gateway,
     )
     checkpoint_gateway = providers.Singleton(DownloadCheckpointGateway)
-    scrape_runner = providers.Singleton(
-        ScrapeRunner,
+    download_runner = providers.Singleton(
+        DownloadRunner,
         checkpoint_gateway=checkpoint_gateway,
     )
     export_gateway = providers.Singleton(FilesystemExportGateway)
@@ -173,7 +173,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     school_search_workflow = providers.Factory(
         SchoolSearchWorkflow,
-        scrape_runner=scrape_runner,
+        download_runner=download_runner,
         local_database_search_runner=local_database_search_runner,
     )
     data_directory = providers.Callable(application_data_directory)
@@ -201,7 +201,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
     offline_database_update_service = providers.Factory(
         OfflineDatabaseUpdateService,
         offline_database_use_cases=offline_database_use_cases,
-        offline_database_download=scrape_runner,
+        offline_database_download=download_runner,
     )
     export_request_service = providers.Factory(ExportRequestService)
     school_finder_view_model = providers.Factory(
@@ -297,7 +297,7 @@ def restore_window_position(
 
 def create_view_model(
     location_service: LocationServicePort | None = None,
-    scrape_runner: ScrapeRunnerPort | None = None,
+    download_runner: DownloadRunnerPort | None = None,
     export_runner: ExportRunnerPort | None = None,
     local_database_search_runner: LocalDatabaseSearchRunnerPort | None = None,
     offline_database_use_cases: OfflineDatabaseUseCasesPort | None = None,
@@ -314,8 +314,8 @@ def create_view_model(
     container = ApplicationContainer()
     if location_service is not None:
         container.location_service.override(providers.Object(location_service))
-    if scrape_runner is not None:
-        container.scrape_runner.override(providers.Object(scrape_runner))
+    if download_runner is not None:
+        container.download_runner.override(providers.Object(download_runner))
     if export_runner is not None:
         container.export_runner.override(providers.Object(export_runner))
     if local_database_search_runner is not None:

@@ -6,15 +6,14 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from eduescale.application.export_policy import (
-    EDUESCALE_FORMAT_VERSION,
-    eduescale_application_version,
-)
-from eduescale.infrastructure.exports.eduescale_schema import (
-    EduescaleMetadata,
+from eduescale_contracts.eduescale import EDUESCALE_FORMAT_VERSION
+from eduescale_contracts.eduescale.encryption import encrypt_file
+from eduescale_contracts.eduescale.schools import (
+    EduEscaleMetadata,
     school_record,
 )
-from eduescale.infrastructure.exports.encryption import encrypt_file
+
+from eduescale.application.export_policy import eduescale_application_version
 from eduescale.infrastructure.exports.files import create_temporary_export_path
 
 
@@ -68,7 +67,7 @@ def export_eduescale(
                     '"metadatos":'
                 )
                 json.dump(
-                    EduescaleMetadata(
+                    EduEscaleMetadata(
                         generado_en=generated_at,
                         cantidad_colegios=record_count,
                         version_aplicacion=eduescale_application_version(),

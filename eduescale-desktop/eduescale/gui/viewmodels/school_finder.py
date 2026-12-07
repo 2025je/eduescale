@@ -3,6 +3,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from eduescale_contracts.eduescale import EDUESCALE_FORMAT_VERSION
 from PySide6.QtCore import (
     Property,
     QObject,
@@ -14,7 +15,6 @@ from PySide6.QtGui import QGuiApplication
 
 from eduescale.application.errors import DataAccessError
 from eduescale.application.export_policy import (
-    EDUESCALE_FORMAT_VERSION,
     android_data_path,
     eduescale_application_version,
 )
@@ -384,7 +384,7 @@ class SchoolFinderViewModel(QObject):
         return self._operations.progress_message
 
     @Property(bool, notify=stateChanged)
-    def scrapeRunning(self):
+    def operationRunning(self):
         return self._operations.running
 
     @Property(bool, notify=stateChanged)
@@ -692,7 +692,7 @@ class SchoolFinderViewModel(QObject):
         return True
 
     @Slot(str, "QVariantList")
-    def startScrape(
+    def startSearch(
         self,
         output_url: str,
         filter_sets: list[dict[str, object]],
@@ -706,7 +706,7 @@ class SchoolFinderViewModel(QObject):
         return self._operations.update_database(output_url)
 
     @Slot()
-    def cancelScrape(self):
+    def cancelOperation(self):
         self._operations.cancel()
 
     @Slot(object, object)

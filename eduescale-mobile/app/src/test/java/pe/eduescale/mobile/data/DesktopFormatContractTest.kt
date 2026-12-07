@@ -15,8 +15,8 @@ import java.util.Base64
 class DesktopFormatContractTest {
     private fun fixturePath(name: String) =
         listOf(
-            Paths.get("..", "..", "test-fixtures", name),
-            Paths.get("..", "test-fixtures", name),
+            Paths.get("..", "..", "eduescale-contracts", "tests", "fixtures", name),
+            Paths.get("..", "eduescale-contracts", "tests", "fixtures", name),
         ).firstOrNull(Files::isRegularFile) ?: error("No se encontró el fixture $name.")
 
     @Test

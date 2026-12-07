@@ -8,7 +8,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
 from eduescale.application.errors import DataAccessError, SearchCancelled
 from eduescale.application.use_cases.offline_database import OfflineDatabaseUseCases
-from eduescale.gui.adapters.school_spatial_index import SchoolSpatialIndex
+from eduescale.infrastructure.persistence.school_spatial_index import SchoolSpatialIndex
 
 LOGGER = logging.getLogger(__name__)
 VISIBLE_SCHOOL_LIMIT = 10_000

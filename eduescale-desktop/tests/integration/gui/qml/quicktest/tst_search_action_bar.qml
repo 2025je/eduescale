@@ -13,7 +13,7 @@ TestCase {
 
     QtObject {
         id: fakeViewModel
-        property bool scrapeRunning: false
+        property bool operationRunning: false
         property bool exportRunning: false
         property bool cancelRequested: false
         property bool offlineDatabaseAvailable: false
@@ -25,17 +25,17 @@ TestCase {
         property string statusText: ""
         property string dataSource: "online"
         property int cancelCalls: 0
-        function cancelScrape() { cancelCalls++ }
+        function cancelOperation() { cancelCalls++ }
     }
     Component {
         id: barComponent
         SearchActionBar { width: 600; windowWidth: 640; searchCount: 0; viewModel: fakeViewModel }
     }
-    SignalSpy { id: requested; signalName: "scrapeRequested" }
+    SignalSpy { id: requested; signalName: "searchRequested" }
     property var bar
 
     function init() {
-        fakeViewModel.scrapeRunning = false
+        fakeViewModel.operationRunning = false
         fakeViewModel.exportRunning = false
         fakeViewModel.cancelRequested = false
         fakeViewModel.offlineDatabaseAvailable = false
@@ -65,7 +65,7 @@ TestCase {
     }
 
     function test_progressAndCancellation() {
-        fakeViewModel.scrapeRunning = true
+        fakeViewModel.operationRunning = true
         fakeViewModel.progressVisible = true
         fakeViewModel.progressValue = 30
         fakeViewModel.progressMessage = "30 de 100"

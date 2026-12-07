@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import pe.eduescale.mobile.data.EduEscalePasswordRequiredException
+import pe.eduescale.contracts.eduescale.EduEscalePasswordRequiredException
 import pe.eduescale.mobile.data.ImportedSchoolFile
 import pe.eduescale.mobile.data.SchoolFileImportStore
 import java.io.IOException

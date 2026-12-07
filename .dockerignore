@@ -1,8 +1,14 @@
 **
 !eduescale-mobile/
 !eduescale-mobile/**
-!test-fixtures/
-!test-fixtures/**
+!eduescale-contracts/
+!eduescale-contracts/kotlin/
+!eduescale-contracts/kotlin/**
+!eduescale-contracts/tests/
+!eduescale-contracts/tests/fixtures/
+!eduescale-contracts/tests/fixtures/**
+eduescale-contracts/kotlin/.gradle
+eduescale-contracts/kotlin/build
 eduescale-mobile/.git
 eduescale-mobile/.gradle
 eduescale-mobile/.kotlin

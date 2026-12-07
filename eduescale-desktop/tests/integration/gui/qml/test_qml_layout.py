@@ -61,7 +61,7 @@ def run_scenario(tmp_path, scenario, phase=None):
     assert 'unknown property "updateable"' not in result.stderr
     assert 'source "schools-live" not found' not in result.stderr
     assert "Cannot read property 'exportsAvailable' of null" not in result.stderr
-    assert "scrapeRunning' of null" not in result.stderr
+    assert "operationRunning' of null" not in result.stderr
     assert "exportHistory' of null" not in result.stderr
     assert "roadGraph' of null" not in result.stderr
     assert "Cannot set " not in result.stderr

@@ -1,6 +1,6 @@
 import pytest
 
-from eduescale.gui.models.school_map import SchoolMapAccumulator
+from eduescale.application.schools.school_map import SchoolMapAccumulator
 from eduescale.gui.models.school_table import SchoolTableModel
 
 SCHOOL_COUNT = 20_000

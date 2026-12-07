@@ -35,7 +35,7 @@ class FakeModel(QObject):
         self.shutdown_count = 0
 
     progressMessage = Property(str, lambda self: self.message, notify=stateChanged)
-    scrapeRunning = Property(bool, lambda self: self.running, notify=stateChanged)
+    operationRunning = Property(bool, lambda self: self.running, notify=stateChanged)
     exportRunning = Property(bool, lambda self: False, notify=stateChanged)
     statusText = Property(str, lambda self: "10 colegios", notify=stateChanged)
 

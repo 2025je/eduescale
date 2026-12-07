@@ -7,8 +7,7 @@ on:
       - "eduescale-desktop/eduescale/application/export_policy.py"
       - "eduescale-desktop/eduescale/infrastructure/exports/**"
       - "eduescale-desktop/scripts/fixtures/generate_format_contract_fixtures.py"
-      - "format/**"
-      - "test-fixtures/**"
+      - "eduescale-contracts/**"
       - ".dockerignore"
       - ".github/workflows/mobile.yml"
   pull_request:
@@ -17,8 +16,7 @@ on:
       - "eduescale-desktop/eduescale/application/export_policy.py"
       - "eduescale-desktop/eduescale/infrastructure/exports/**"
       - "eduescale-desktop/scripts/fixtures/generate_format_contract_fixtures.py"
-      - "format/**"
-      - "test-fixtures/**"
+      - "eduescale-contracts/**"
       - ".dockerignore"
       - ".github/workflows/mobile.yml"
   workflow_dispatch:

@@ -1,4 +1,7 @@
-from eduescale.gui.models.school_map import SchoolMapAccumulator, SchoolMapState
+from eduescale.application.schools.school_map import (
+    SchoolMapAccumulator,
+    SchoolMapState,
+)
 
 
 def _record(**overrides):

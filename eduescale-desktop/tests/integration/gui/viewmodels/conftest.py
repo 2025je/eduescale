@@ -33,7 +33,7 @@ class FakeLocationService(QObject):
         pass
 
 
-class FakeScrapeRunner(QObject):
+class FakeDownloadRunner(QObject):
     started = Signal()
     progressChanged = Signal(object)
     schoolsReceived = Signal(object)
@@ -118,8 +118,8 @@ def fake_location_service():
 
 
 @pytest.fixture
-def fake_scrape_runner():
-    return FakeScrapeRunner()
+def fake_download_runner():
+    return FakeDownloadRunner()
 
 
 @pytest.fixture
@@ -136,7 +136,7 @@ def fake_export_runner():
 def view_model_components(tmp_path):
     application = QCoreApplication.instance() or QCoreApplication([])
     location_service = FakeLocationService()
-    scrape_runner = FakeScrapeRunner()
+    download_runner = FakeDownloadRunner()
     local_database_search_runner = FakeLocalDatabaseSearchRunner()
     export_runner = FakeExportRunner()
     settings = QSettings(
@@ -150,14 +150,14 @@ def view_model_components(tmp_path):
     view_model = SchoolFinderViewModel(
         location_service=location_service,
         school_search_workflow=SchoolSearchWorkflow(
-            scrape_runner,
+            download_runner,
             local_database_search_runner,
         ),
         preferences=QSettingsDesktopPreferences(settings),
         export_runner=export_runner,
         offline_database_update_service=OfflineDatabaseUpdateService(
             offline_database_use_cases,
-            scrape_runner,
+            download_runner,
         ),
         export_history_store=QSettingsExportHistoryStore(settings),
         district_map_catalog=district_map_catalog,
@@ -176,6 +176,6 @@ def view_model_components(tmp_path):
     view_model.errorRaised.connect(
         lambda title, details: errors.append((title, details))
     )
-    yield view_model, scrape_runner, errors
+    yield view_model, download_runner, errors
     view_model.shutdown()
     assert application is not None

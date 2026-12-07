@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "eduescale-contracts"
+version = "0.1.0"
+description = "Modelos y formato de intercambio para EduEscale"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["pydantic>=2.7.0", "cryptography>=44.0"]
+
+[dependency-groups]
+test = ["pytest", "jsonschema", "rfc3339-validator>=0.1.4"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["python/eduescale_contracts"]
+
+[tool.ruff]
+target-version = "py310"
+src = ["python"]

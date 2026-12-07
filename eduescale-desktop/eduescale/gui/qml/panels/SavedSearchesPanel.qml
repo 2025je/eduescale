@@ -14,7 +14,7 @@ Frame {
     required property var searchModel
     required property int windowWidth
     required property int windowHeight
-    property bool scrapeRunning: false
+    property bool operationRunning: false
     property string filterNotice: ""
     property string fileNotice: ""
 
@@ -139,7 +139,7 @@ Frame {
                 iconName: "delete_sweep"
                 text: "Limpiar"
                 variant: "quiet"
-                enabled: root.searchModel.count > 0 && !root.scrapeRunning
+                enabled: root.searchModel.count > 0 && !root.operationRunning
                 Accessible.name: "Limpiar todas las búsquedas"
                 ToolTip.visible: hovered
                 ToolTip.text: Accessible.name
@@ -258,7 +258,7 @@ Frame {
                             implicitHeight: 32
                             font.pixelSize: EduStyle.Style.smallFontSize
                             padding: 4
-                            enabled: !root.scrapeRunning
+                            enabled: !root.operationRunning
                             Accessible.name: "Quitar búsqueda " + searchDelegate.name
                             onClicked: root.searchModel.remove(searchDelegate.index)
                         }
@@ -400,7 +400,7 @@ Frame {
                             implicitHeight: 32
                             font.pixelSize: EduStyle.Style.smallFontSize
                             padding: 4
-                            enabled: !root.scrapeRunning
+                            enabled: !root.operationRunning
                             Accessible.name: "Quitar búsqueda " + allSearchesDelegate.name
                             onClicked: root.searchModel.remove(allSearchesDelegate.index)
                         }

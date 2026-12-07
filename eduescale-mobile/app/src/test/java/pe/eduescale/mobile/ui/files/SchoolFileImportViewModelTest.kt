@@ -11,7 +11,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
-import pe.eduescale.mobile.data.EduEscalePasswordRequiredException
+import pe.eduescale.contracts.eduescale.EduEscalePasswordRequiredException
 import pe.eduescale.mobile.data.ImportedSchoolFile
 import pe.eduescale.mobile.data.SchoolFile
 import pe.eduescale.mobile.data.SchoolFileImportStore

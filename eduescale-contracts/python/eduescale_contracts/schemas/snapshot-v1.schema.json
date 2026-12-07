@@ -1,0 +1,362 @@
+{
+  "$defs": {
+    "SchoolFilters": {
+      "properties": {
+        "region_code": {
+          "default": "",
+          "title": "Region Code",
+          "type": "string"
+        },
+        "province_code": {
+          "default": "",
+          "title": "Province Code",
+          "type": "string"
+        },
+        "district_code": {
+          "default": "",
+          "title": "District Code",
+          "type": "string"
+        },
+        "management": {
+          "default": [],
+          "items": {
+            "enum": [
+              "publica",
+              "publica_directa",
+              "publica_convenio",
+              "privada"
+            ],
+            "type": "string"
+          },
+          "title": "Management",
+          "type": "array"
+        },
+        "level": {
+          "default": [],
+          "items": {
+            "enum": [
+              "inicial",
+              "primaria",
+              "secundaria",
+              "basica_alternativa",
+              "educacion_especial",
+              "superior_pedagogica",
+              "superior_artistica",
+              "superior_tecnologica",
+              "cetpro"
+            ],
+            "type": "string"
+          },
+          "title": "Level",
+          "type": "array"
+        }
+      },
+      "title": "SchoolFilters",
+      "type": "object",
+      "required": [
+        "region_code",
+        "province_code",
+        "district_code",
+        "management",
+        "level"
+      ]
+    },
+    "SchoolRecord": {
+      "properties": {
+        "nombre": {
+          "title": "Nombre",
+          "type": "string"
+        },
+        "direccion": {
+          "title": "Direccion",
+          "type": "string"
+        },
+        "localidad": {
+          "title": "Localidad",
+          "type": "string"
+        },
+        "cp": {
+          "title": "Cp",
+          "type": "string"
+        },
+        "turno": {
+          "title": "Turno",
+          "type": "string"
+        },
+        "alumnos": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Alumnos"
+        },
+        "secciones": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Secciones"
+        },
+        "longitud": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Longitud"
+        },
+        "latitud": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Latitud"
+        },
+        "distrito": {
+          "default": "Distrito no identificado",
+          "title": "Distrito",
+          "type": "string"
+        },
+        "provincia": {
+          "default": "Provincia no identificada",
+          "title": "Provincia",
+          "type": "string"
+        },
+        "region": {
+          "default": "Departamento no identificado",
+          "title": "Region",
+          "type": "string"
+        },
+        "gestion": {
+          "anyOf": [
+            {
+              "enum": [
+                "publica",
+                "privada"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gestion"
+        },
+        "gestion_dependencia": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gestion Dependencia"
+        },
+        "nivel": {
+          "enum": [
+            "inicial",
+            "primaria",
+            "secundaria",
+            "basica_alternativa",
+            "educacion_especial",
+            "superior_pedagogica",
+            "superior_artistica",
+            "superior_tecnologica",
+            "cetpro"
+          ],
+          "title": "Nivel",
+          "type": "string"
+        },
+        "codigo_local": {
+          "default": "",
+          "title": "Codigo Local",
+          "type": "string"
+        }
+      },
+      "required": [
+        "nombre",
+        "direccion",
+        "localidad",
+        "cp",
+        "turno",
+        "alumnos",
+        "secciones",
+        "longitud",
+        "latitud",
+        "distrito",
+        "provincia",
+        "region",
+        "gestion",
+        "gestion_dependencia",
+        "nivel",
+        "codigo_local"
+      ],
+      "title": "SchoolRecord",
+      "type": "object",
+      "additionalProperties": false
+    },
+    "SnapshotFooter": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "footer",
+          "title": "Type",
+          "type": "string"
+        },
+        "source_total": {
+          "minimum": 0,
+          "title": "Source Total",
+          "type": "integer"
+        },
+        "source_received": {
+          "minimum": 0,
+          "title": "Source Received",
+          "type": "integer"
+        },
+        "accepted_records": {
+          "minimum": 0,
+          "title": "Accepted Records",
+          "type": "integer"
+        },
+        "unique_records": {
+          "minimum": 0,
+          "title": "Unique Records",
+          "type": "integer"
+        },
+        "pages": {
+          "minimum": 0,
+          "title": "Pages",
+          "type": "integer"
+        },
+        "retried": {
+          "minimum": 0,
+          "title": "Retried",
+          "type": "integer"
+        },
+        "resumed": {
+          "minimum": 0,
+          "title": "Resumed",
+          "type": "integer"
+        },
+        "sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "source_total",
+        "source_received",
+        "accepted_records",
+        "unique_records",
+        "pages",
+        "retried",
+        "resumed",
+        "sha256"
+      ],
+      "title": "SnapshotFooter",
+      "type": "object"
+    },
+    "SnapshotHeader": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "header",
+          "title": "Type",
+          "type": "string"
+        },
+        "format": {
+          "const": "eduescale-snapshot",
+          "title": "Format",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "filters": {
+          "items": {
+            "$ref": "#/$defs/SchoolFilters"
+          },
+          "title": "Filters",
+          "type": "array",
+          "minItems": 1
+        }
+      },
+      "required": [
+        "type",
+        "format",
+        "version",
+        "created_at",
+        "filters"
+      ],
+      "title": "SnapshotHeader",
+      "type": "object"
+    },
+    "SnapshotRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "record",
+          "title": "Type",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/SchoolRecord"
+        }
+      },
+      "required": [
+        "type",
+        "data"
+      ],
+      "title": "SnapshotRecord",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "footer": "#/$defs/SnapshotFooter",
+      "header": "#/$defs/SnapshotHeader",
+      "record": "#/$defs/SnapshotRecord"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/SnapshotHeader"
+    },
+    {
+      "$ref": "#/$defs/SnapshotRecord"
+    },
+    {
+      "$ref": "#/$defs/SnapshotFooter"
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "EduEscale snapshot v1: línea NDJSON"
+}

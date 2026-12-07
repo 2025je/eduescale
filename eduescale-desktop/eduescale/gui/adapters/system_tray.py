@@ -76,7 +76,7 @@ class SystemTrayController(QObject):
     def _update_tooltip(self) -> None:
         message = (
             str(self._view_model.property("progressMessage"))
-            if self._view_model.property("scrapeRunning")
+            if self._view_model.property("operationRunning")
             or self._view_model.property("exportRunning")
             else "EduEscale"
         )

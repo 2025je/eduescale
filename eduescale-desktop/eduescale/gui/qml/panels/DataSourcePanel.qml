@@ -57,7 +57,7 @@ Rectangle {
                 height: 28
                 model: ["ESCALE en línea", "Base offline"]
                 currentIndex: sourceBar.viewModel.dataSource === "offline" ? 1 : 0
-                enabled: !sourceBar.viewModel.scrapeRunning && !sourceBar.viewModel.exportRunning
+                enabled: !sourceBar.viewModel.operationRunning && !sourceBar.viewModel.exportRunning
                 Accessible.name: "Fuente de datos"
                 onActivated: index => sourceBar.viewModel.setDataSource(index === 1 ? "offline" : "online")
             }
@@ -79,7 +79,7 @@ Rectangle {
                     labelObjectName: "selectOfflineDatabaseButtonLabel"
                     iconName: "database"
                     text: "Elegir base"
-                    enabled: !sourceBar.viewModel.scrapeRunning && !sourceBar.viewModel.exportRunning
+                    enabled: !sourceBar.viewModel.operationRunning && !sourceBar.viewModel.exportRunning
                     onClicked: sourceBar.selectOfflineDatabaseRequested()
                 }
 
@@ -88,7 +88,7 @@ Rectangle {
                     labelObjectName: "updateOfflineDatabaseButtonLabel"
                     iconName: "sync"
                     text: "Actualizar base"
-                    enabled: !sourceBar.viewModel.scrapeRunning && !sourceBar.viewModel.exportRunning
+                    enabled: !sourceBar.viewModel.operationRunning && !sourceBar.viewModel.exportRunning
                     onClicked: {
                         if (sourceBar.viewModel.offlineDatabaseAvailable)
                             sourceBar.viewModel.updateOfflineDatabase(sourceBar.viewModel.offlineDatabaseUrl);

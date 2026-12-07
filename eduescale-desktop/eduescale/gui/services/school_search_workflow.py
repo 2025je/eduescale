@@ -3,14 +3,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
+from eduescale_contracts.schools import SchoolFilters
 from PySide6.QtCore import QObject, Signal, SignalInstance, Slot
 
 from eduescale.application.schools.search_schools import SearchSchools
-from eduescale.domain.schools import SchoolFilters
 from eduescale.gui.contracts.ports import (
     DataSource,
+    DownloadRunnerPort,
     LocalDatabaseSearchRunnerPort,
-    ScrapeRunnerPort,
 )
 from eduescale.gui.services.progress import ProgressMetrics
 from eduescale.gui.services.school_search_service import SchoolSearchRequest
@@ -60,28 +60,28 @@ class SchoolSearchWorkflow(QObject):
 
     def __init__(
         self,
-        scrape_runner: ScrapeRunnerPort,
+        download_runner: DownloadRunnerPort,
         local_database_search_runner: LocalDatabaseSearchRunnerPort,
         parent: QObject | None = None,
     ):
         super().__init__(parent)
-        self._scrape_runner = scrape_runner
+        self._download_runner = download_runner
         self._local_database_search_runner = local_database_search_runner
         self._search_schools = SearchSchools(
-            scrape_runner, local_database_search_runner
+            download_runner, local_database_search_runner
         )
         self._active_operation: SearchOperation | None = None
-        for runner in (scrape_runner, local_database_search_runner):
+        for runner in (download_runner, local_database_search_runner):
             if isinstance(runner, QObject) and runner.parent() is None:
                 runner.setParent(self)
 
-        self._scrape_runner.started.connect(self._started)
-        self._scrape_runner.progressChanged.connect(self._progress_changed)
-        self._scrape_runner.schoolsReceived.connect(self._schools_received)
-        self._scrape_runner.completed.connect(self._scrape_completed)
-        self._scrape_runner.failed.connect(self._scrape_failed)
-        self._scrape_runner.cancelled.connect(self._scrape_cancelled)
-        self._scrape_runner.warning.connect(self._warning)
+        self._download_runner.started.connect(self._started)
+        self._download_runner.progressChanged.connect(self._progress_changed)
+        self._download_runner.schoolsReceived.connect(self._schools_received)
+        self._download_runner.completed.connect(self._download_completed)
+        self._download_runner.failed.connect(self._download_failed)
+        self._download_runner.cancelled.connect(self._download_cancelled)
+        self._download_runner.warning.connect(self._warning)
         self._local_database_search_runner.started.connect(self._started)
         self._local_database_search_runner.progressChanged.connect(
             self._progress_changed
@@ -116,7 +116,7 @@ class SchoolSearchWorkflow(QObject):
     def start_database_update(self, database_path: Path) -> None:
         self._ensure_idle()
         self._active_operation = "database_update"
-        self._scrape_runner.start(
+        self._download_runner.start(
             database_path,
             [SchoolFilters()],
             purpose="database_update",
@@ -126,12 +126,12 @@ class SchoolSearchWorkflow(QObject):
         if self._active_operation == "offline_search":
             self._local_database_search_runner.cancel()
         elif self._active_operation is not None:
-            self._scrape_runner.cancel()
+            self._download_runner.cancel()
 
     @Slot()
     def shutdown(self) -> None:
         self._local_database_search_runner.shutdown()
-        self._scrape_runner.shutdown()
+        self._download_runner.shutdown()
 
     @Slot()
     def _started(self) -> None:
@@ -153,7 +153,7 @@ class SchoolSearchWorkflow(QObject):
         self.schoolsReceived.emit(records)
 
     @Slot(str, int, int, int)
-    def _scrape_completed(
+    def _download_completed(
         self,
         database_path: str,
         total: int,
@@ -166,7 +166,7 @@ class SchoolSearchWorkflow(QObject):
         elif operation == "online_search":
             self.searchCompleted.emit(database_path, total, records, pages, False)
         else:
-            LOGGER.error("Scrape completion received without an active operation.")
+            LOGGER.error("Download completion received without an active operation.")
 
     @Slot(str, int, int, int)
     def _offline_search_completed(
@@ -186,7 +186,7 @@ class SchoolSearchWorkflow(QObject):
             )
 
     @Slot(str, str)
-    def _scrape_failed(self, title: str, details: str) -> None:
+    def _download_failed(self, title: str, details: str) -> None:
         self._fail_operation(title, details)
 
     @Slot(str, str)
@@ -201,7 +201,7 @@ class SchoolSearchWorkflow(QObject):
         self.failed.emit(operation, title, details)
 
     @Slot()
-    def _scrape_cancelled(self) -> None:
+    def _download_cancelled(self) -> None:
         self._cancel_operation()
 
     @Slot()

@@ -5,8 +5,8 @@ from PySide6.QtCore import QObject, QUrl, Signal, Slot
 
 from eduescale.application.errors import DataAccessError
 from eduescale.application.schools.get_school_details import GetSchoolDetails
+from eduescale.application.schools.school_map import SchoolMapState
 from eduescale.gui.contracts.ports import DataSource, OfflineMapRunnerPort
-from eduescale.gui.models.school_map import SchoolMapState
 from eduescale.gui.models.school_table import SchoolTableModel
 from eduescale.gui.services.offline_database_update import (
     OfflineDatabaseUpdateServicePort,
@@ -213,7 +213,7 @@ class SearchOperationsViewModel(QObject):
     def _progress(self, progress: SearchProgress) -> None:
         metrics = progress.metrics
         LOGGER.debug(
-            "Scrape progress: %d/%d results received across %d pages.",
+            "Download progress: %d/%d results received across %d pages.",
             metrics.received,
             metrics.total,
             metrics.pages,

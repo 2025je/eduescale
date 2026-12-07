@@ -7,7 +7,9 @@ from pathlib import Path
 
 from eduescale.infrastructure.exports.eduescale import export_eduescale
 
-FIXTURES = Path(__file__).resolve().parents[3] / "test-fixtures"
+FIXTURES = (
+    Path(__file__).resolve().parents[3] / "eduescale-contracts" / "tests" / "fixtures"
+)
 
 
 def generate_fixtures(destination: Path) -> None:

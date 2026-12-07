@@ -1,1 +1,0 @@
-"""ESCALE Scrapy spiders."""

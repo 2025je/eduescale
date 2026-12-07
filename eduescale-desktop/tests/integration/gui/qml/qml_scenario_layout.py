@@ -29,6 +29,7 @@ from qml_smoke_common import (
     district_map,
     district_webview,
     download_button,
+    download_button_label,
     eduescale_dialog,
     empty_state,
     excel_dialog,
@@ -53,7 +54,6 @@ from qml_smoke_common import (
     qml_value,
     school_wizard_page,
     school_wizard_review_page,
-    scrape_button_label,
     scroll_view,
     search_list_scrollbar,
     search_list_view,
@@ -189,7 +189,7 @@ def run(qtbot):
     assert combo_location_tab_label.property("color").name() == "#1a1c1a"
     assert clear_criteria_selection_button.property("text") == "Limpiar selección"
     assert add_filter_button_label.property("color").name() == "#68736c"
-    assert scrape_button_label.property("color").name() == "#68736c"
+    assert download_button_label.property("color").name() == "#68736c"
     assert department_combo.property("enabled")
     assert department_combo.property("count") == 3
 

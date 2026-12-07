@@ -1,9 +1,10 @@
-from eduescale.domain.schools import SchoolFilters
-from eduescale.infrastructure.persistence import checkpoints
-from eduescale.infrastructure.persistence.checkpoints import DownloadCheckpointGateway
-from eduescale.infrastructure.persistence.download_checkpoints import (
+from eduescale_contracts.schools import SchoolFilters
+from eduescale_downloader.infrastructure.persistence.checkpoints import (
     DownloadCheckpoint,
 )
+
+from eduescale.infrastructure.persistence import checkpoints
+from eduescale.infrastructure.persistence.checkpoints import DownloadCheckpointGateway
 
 
 def test_checkpoint_reuses_valid_pages_and_invalidates_completed_downloads(tmp_path):
@@ -84,10 +85,15 @@ def test_gateway_removes_completed_checkpoint_and_accepts_missing_directory(tmp_
 
 def test_gateway_reports_failure_to_mark_checkpoint_complete(tmp_path, mocker):
     mark = mocker.patch.object(
-        DownloadCheckpoint, "mark_directory_complete", side_effect=OSError("read-only")
+        checkpoints,
+        "run_downloader",
+        return_value=subprocess.CompletedProcess([], 1, "", "read-only"),
     )
     remove = mocker.patch.object(checkpoints.shutil, "rmtree")
 
     assert DownloadCheckpointGateway().complete(tmp_path) == "read-only"
-    mark.assert_called_once_with(tmp_path)
+    mark.assert_called_once_with(["--complete-checkpoint", str(tmp_path)], timeout=15)
     remove.assert_not_called()
+
+
+import subprocess

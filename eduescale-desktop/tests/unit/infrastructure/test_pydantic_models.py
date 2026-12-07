@@ -4,7 +4,6 @@ import pytest
 
 from eduescale.gui.services.export_history import QSettingsExportHistoryStore
 from eduescale.infrastructure.basemap.downloader import BasemapFiles
-from eduescale.infrastructure.exports.eduescale_schema import school_record
 
 
 class _Settings:
@@ -64,17 +63,3 @@ def test_export_history_rejects_malformed_entries(entry):
     store = QSettingsExportHistoryStore(_Settings(json.dumps([ENTRY, entry])))
 
     assert store.load() == ([], "invalid_entry")
-
-
-def test_school_record_keeps_android_fields_and_optional_management():
-    item = {"nombre": "Colegio", "longitud": -73.2, "ignorado": 1}
-
-    record = school_record("Loreto", "Maynas", "Iquitos", item)
-
-    assert record["departamento"] == "Loreto"
-    assert record["nombre"] == "Colegio"
-    assert record["direccion"] is None
-    assert "ignorado" not in record
-    assert "gestion_dependencia" not in record
-    item["gestion_dependencia"] = "A4"
-    assert school_record("L", "M", "I", item)["gestion_dependencia"] == "A4"

@@ -1,14 +1,14 @@
 from pathlib import Path
 from typing import Literal, Protocol, TypedDict, runtime_checkable
 
+from eduescale_contracts.schools import SchoolFilters
 from PySide6.QtCore import SignalInstance
 
 from eduescale.application.models import OfflineDatabaseLocationSummary
 from eduescale.application.ports import ExportType
 from eduescale.domain.offline_search import LocalSearchFilter
-from eduescale.domain.schools import SchoolFilters
 
-ScrapePurpose = Literal["online_search", "database_update"]
+DownloadPurpose = Literal["online_search", "database_update"]
 DataSource = Literal["online", "offline"]
 
 
@@ -52,7 +52,7 @@ class LocationServicePort(Protocol):
 
 
 @runtime_checkable
-class ScrapeRunnerPort(Protocol):
+class DownloadRunnerPort(Protocol):
     started: SignalInstance
     progressChanged: SignalInstance
     schoolsReceived: SignalInstance
@@ -66,7 +66,7 @@ class ScrapeRunnerPort(Protocol):
         output_path: Path,
         filter_sets: list[SchoolFilters],
         *,
-        purpose: ScrapePurpose,
+        purpose: DownloadPurpose,
     ) -> None: ...
 
     def cancel(self) -> None: ...

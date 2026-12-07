@@ -4,14 +4,14 @@ on:
   push:
     paths:
       - "eduescale-desktop/**"
-      - "format/**"
-      - "test-fixtures/**"
+      - "eduescale-downloader/**"
+      - "eduescale-contracts/**"
       - ".github/workflows/desktop.yml"
   pull_request:
     paths:
       - "eduescale-desktop/**"
-      - "format/**"
-      - "test-fixtures/**"
+      - "eduescale-downloader/**"
+      - "eduescale-contracts/**"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
@@ -43,6 +43,40 @@ jobs:
       - name: Run tests with coverage and timeout
         run: uv run --locked --python ${{ matrix.python }} --group nox nox -s tests --force-python ${{ matrix.python }} --error-on-missing-interpreters -- -n 2 --timeout=150
         working-directory: eduescale-desktop
+      - name: Smoke-test installed contracts wheel
+        shell: pwsh
+        run: |
+          $wheelDir = Join-Path $env:RUNNER_TEMP "contracts-wheel"
+          $venv = Join-Path $env:RUNNER_TEMP "contratos-ñ-${{ matrix.python }}"
+          uv build --project .\eduescale-contracts --wheel --out-dir $wheelDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wheel = Get-ChildItem -LiteralPath $wheelDir -Filter "eduescale_contracts-*.whl"
+          if (@($wheel).Count -ne 1) { throw "Expected one contracts wheel." }
+          uv venv --python ${{ matrix.python }} $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = Join-Path $venv "Scripts\python.exe"
+          uv pip install --python $python $wheel.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $fixture = Join-Path $env:GITHUB_WORKSPACE "eduescale-contracts\tests\fixtures\snapshot-v1-historical.eduescale-snapshot"
+          @'
+          import json
+          import sys
+          from importlib.resources import files
+          from pathlib import Path
+
+          import eduescale_contracts
+          from eduescale_contracts.snapshot import SnapshotReader
+
+          assert Path(eduescale_contracts.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+          schema = json.loads(files("eduescale_contracts").joinpath("schemas", "snapshot-v1.schema.json").read_text(encoding="utf-8"))
+          assert set(schema["discriminator"]["mapping"]) == {"header", "record", "footer"}
+          with open(sys.argv[1], "rb") as stream:
+              reader = SnapshotReader(stream)
+              records = list(reader.records())
+          assert records[0].nombre == "Colegio historico"
+          assert reader.footer is not None
+          '@ | & $python -I - $fixture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   windows:
     runs-on: windows-latest
@@ -82,8 +116,8 @@ jobs:
           if ($null -eq $installer) {
             throw "The Inno Setup installer was not generated."
           }
-      - name: Smoke-test scraper executable
-        run: .\dist\eduescale-scraper\eduescale-scraper.exe list
+      - name: Smoke-test downloader executable
+        run: .\dist\eduescale-downloader\eduescale-downloader.exe --help
         working-directory: eduescale-desktop
       - name: Verify packaged TLS, QML, MapLibre, and WebEngine resources
         shell: pwsh
@@ -138,20 +172,20 @@ jobs:
             throw "Resources are missing from the EduEscale Qt bundle."
           }
           $viewer = ".\.nox\build\Scripts\pyi-archive_viewer.exe"
-          $scraperContents = (& $viewer -l ".\dist\eduescale-scraper\eduescale-scraper.exe") -join "`n"
-          if ($LASTEXITCODE -ne 0) { throw "Could not inspect the scraper executable." }
-          $scraperCertificate = Get-ChildItem ".\dist\eduescale-scraper" -Filter "cacert.pem" -Recurse
-          if ($null -eq $scraperCertificate) {
-            throw "The scraper certificate bundle is missing."
+          $downloaderContents = (& $viewer -l ".\dist\eduescale-downloader\eduescale-downloader.exe") -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "Could not inspect the downloader executable." }
+          $downloaderCertificate = Get-ChildItem ".\dist\eduescale-downloader" -Filter "cacert.pem" -Recurse
+          if ($null -eq $downloaderCertificate) {
+            throw "The downloader certificate bundle is missing."
           }
       - name: Prepare portable Windows application
         if: github.event_name == 'workflow_dispatch'
         shell: pwsh
         working-directory: eduescale-desktop
         run: |
-          Copy-Item ".\dist\eduescale-scraper" ".\dist\eduescale-gui\eduescale-scraper" -Recurse
-          & ".\dist\eduescale-gui\eduescale-scraper\eduescale-scraper.exe" list
-          if ($LASTEXITCODE -ne 0) { throw "The portable scraper could not start." }
+          Copy-Item ".\dist\eduescale-downloader" ".\dist\eduescale-gui\eduescale-downloader" -Recurse
+          & ".\dist\eduescale-gui\eduescale-downloader\eduescale-downloader.exe" --help
+          if ($LASTEXITCODE -ne 0) { throw "The portable downloader could not start." }
       - name: Upload Windows application and installer
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4

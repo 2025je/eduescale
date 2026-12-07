@@ -3,12 +3,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from eduescale_contracts.schools import SchoolFilters
 from pydantic import TypeAdapter, ValidationError
 from PySide6.QtCore import QUrl
 
 from eduescale.application.errors import DataAccessError
 from eduescale.domain.offline_search import LocalSearchFilter
-from eduescale.domain.schools import SchoolFilters
 from eduescale.gui.contracts.ports import (
     DataSource,
     DistrictMapCatalogPort,

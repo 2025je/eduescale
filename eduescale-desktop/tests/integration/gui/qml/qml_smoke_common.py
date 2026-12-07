@@ -63,7 +63,7 @@ class FakeLocationService(QObject):
         pass
 
 
-class FakeScrapeRunner(QObject):
+class FakeDownloadRunner(QObject):
     started = Signal()
     progressChanged = Signal(object)
     schoolsReceived = Signal(object)
@@ -134,7 +134,7 @@ assert configure_application_icon(application), "Application icon could not be l
 assert not application.windowIcon().isNull()
 settings = QSettings(sys.argv[2], QSettings.Format.IniFormat)
 settings.setValue("export/lastDirectory", str(Path(sys.argv[2]).parent))
-scrape_runner = FakeScrapeRunner()
+download_runner = FakeDownloadRunner()
 export_runner = FakeExportRunner()
 offline_database_use_cases = OfflineDatabaseUseCases(SqliteOfflineDatabaseRepository())
 district_map_catalog = DistrictMapCatalog()
@@ -142,7 +142,7 @@ local_database_search_runner = LocalDatabaseSearchRunner(offline_database_use_ca
 view_model = SchoolFinderViewModel(
     FakeLocationService(),
     school_search_workflow=SchoolSearchWorkflow(
-        scrape_runner,
+        download_runner,
         local_database_search_runner,
     ),
     preferences=QSettingsDesktopPreferences(settings),
@@ -156,7 +156,7 @@ view_model = SchoolFinderViewModel(
     ),
     offline_database_update_service=OfflineDatabaseUpdateService(
         offline_database_use_cases,
-        scrape_runner,
+        download_runner,
     ),
     export_request_service=ExportRequestService(),
     offline_database_use_cases=offline_database_use_cases,
@@ -493,7 +493,7 @@ assert version_info.property("text") == (
     f"{view_model.property('eduEscaleApplicationVersion')}"
 )
 download_button = child("scrapeButton")
-scrape_button_label = child("scrapeButtonLabel")
+download_button_label = child("scrapeButtonLabel")
 history_button = child("exportHistoryButton")
 history_dialog = child("exportHistoryDialog")
 offline_database_summary_dialog = child("offlineDatabaseSummaryDialog")
@@ -525,7 +525,17 @@ def assert_about_accessible(qtbot):
     qtbot.waitUntil(lambda: dialog.property("visible"))
     assert "0.1.0" in child("aboutVersionLabel").property("text")
     assert "MIT" in child("aboutLicenseLabel").property("text")
-    assert child("aboutComponentList").property("count") > 50
+    notices_path = (
+        Path(__file__).parents[4]
+        / "eduescale"
+        / "gui"
+        / "assets"
+        / "legal"
+        / "third_party.json"
+    )
+    components = json.loads(notices_path.read_text(encoding="utf-8"))["components"]
+    assert {"httpx", "Protego"} <= {component["name"] for component in components}
+    assert child("aboutComponentList").property("count") == len(components)
     assert child("checkDesktopUpdatesButton").property("visible")
     assert not child("openDesktopUpdateButton").property("visible")
     updates = view_model._updates

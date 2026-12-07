@@ -30,7 +30,8 @@ RUN android --sdk="${ANDROID_SDK_ROOT}" sdk install platforms/android-37.0 build
 WORKDIR /workspace
 ARG SOURCE_ROOT=eduescale-mobile
 COPY ${SOURCE_ROOT}/. .
-COPY test-fixtures/ ./test-fixtures/
+COPY eduescale-contracts/kotlin/ /eduescale-contracts/kotlin/
+COPY eduescale-contracts/tests/fixtures/ /eduescale-contracts/tests/fixtures/
 
 FROM android-base AS android-debug
 
@@ -40,6 +41,11 @@ RUN --mount=type=cache,target=/root/.gradle \
     && rm -rf /root/.gradle/caches/journal-1 \
     && ./gradlew --no-daemon --console=plain --max-workers=2 \
         "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8" \
+        -p /eduescale-contracts/kotlin test ktlintCheck \
+    && ./gradlew --no-daemon --console=plain --max-workers=2 \
+        "-Dorg.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8" \
+        :contracts:ktlintCheck \
+        :contracts:test \
         :app:ktlintCheck \
         :app:detekt \
         :app:lintCompleteDebug \

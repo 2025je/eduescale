@@ -4,12 +4,12 @@ from pathlib import Path
 from PySide6.QtCore import Q_ARG, QMetaObject
 from qml_smoke_common import (
     child,
+    download_runner,
     export_runner,
     live_map_bridge,
     qml_value,
     school_locations,
     school_record,
-    scrape_runner,
     view_model,
     window,
 )
@@ -45,13 +45,13 @@ def run(qtbot):
     assert QMetaObject.invokeMethod(window, "addFilterSet")
     child("scrapeButton").click()
     qtbot.waitUntil(lambda: child("schoolWizardReviewPage").property("visible"))
-    with qtbot.waitSignal(scrape_runner.started, timeout=5000):
+    with qtbot.waitSignal(download_runner.started, timeout=5000):
         child("startSearchButton").click()
-    assert view_model.scrapeRunning
-    assert scrape_runner.started_requests[0][1][0].district_code == "150101"
+    assert view_model.operationRunning
+    assert download_runner.started_requests[0][1][0].district_code == "150101"
 
     with qtbot.waitSignal(view_model.schoolLocationsReceived, timeout=5000):
-        scrape_runner.schoolsReceived.emit([school_record])
+        download_runner.schoolsReceived.emit([school_record])
     assert len(school_locations) == 1
     assert QMetaObject.invokeMethod(
         live_map_bridge,
@@ -64,7 +64,7 @@ def run(qtbot):
 
     database_path = Path(sys.argv[2]).parent / "schools.sqlite3"
     with qtbot.waitSignal(view_model.schoolSearchCompleted, timeout=5000):
-        scrape_runner.completed.emit(str(database_path), 1, 1, 1)
+        download_runner.completed.emit(str(database_path), 1, 1, 1)
     assert view_model.property("exportsAvailable")
     output_path = database_path.with_suffix(".xlsx")
     view_model.exportExcelFile(output_path.as_uri())

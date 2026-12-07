@@ -12,7 +12,7 @@ ColumnLayout {
     required property int searchCount
     property int workflowStep: 0
 
-    signal scrapeRequested()
+    signal searchRequested()
 
     spacing: 0
 
@@ -41,7 +41,7 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 visible: root.workflowStep === 0
-                    && (root.viewModel == null || !root.viewModel.scrapeRunning)
+                    && (root.viewModel == null || !root.viewModel.operationRunning)
                 spacing: 6
 
                 MaterialSymbol {
@@ -70,7 +70,7 @@ ColumnLayout {
                 visible: root.viewModel != null
                     && root.viewModel.progressVisible
                     && (root.workflowStep >= 2
-                        || (root.workflowStep === 0 && root.viewModel.scrapeRunning))
+                        || (root.workflowStep === 0 && root.viewModel.operationRunning))
                 from: 0
                 to: root.viewModel != null
                     ? Math.max(root.viewModel.progressMaximum, 1) : 1
@@ -83,12 +83,12 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: root.workflowStep >= 2
                     || (root.workflowStep === 0 && root.viewModel != null
-                        && root.viewModel.scrapeRunning)
+                        && root.viewModel.operationRunning)
                 spacing: 6
 
                 MaterialSymbol {
                     symbolName: root.viewModel != null
-                        && (root.viewModel.scrapeRunning || root.viewModel.exportRunning)
+                        && (root.viewModel.operationRunning || root.viewModel.exportRunning)
                         ? "hourglass_top" : "info"
                     symbolSize: EduStyle.Style.smallFontSize + 2
                     symbolColor: EduStyle.Style.mutedTextColor
@@ -100,7 +100,7 @@ ColumnLayout {
                     objectName: "statusLabel"
                     Layout.fillWidth: true
                     text: root.viewModel == null ? ""
-                        : root.viewModel.scrapeRunning || root.viewModel.exportRunning
+                        : root.viewModel.operationRunning || root.viewModel.exportRunning
                         ? root.viewModel.progressMessage
                         : root.viewModel.statusText
                     color: EduStyle.Style.mutedTextColor
@@ -121,7 +121,7 @@ ColumnLayout {
                 rowSpacing: 8
 
                 StyledButton {
-                    id: scrapeButton
+                    id: reviewButton
                     objectName: "scrapeButton"
                     labelObjectName: "scrapeButtonLabel"
                     variant: "primary"
@@ -134,28 +134,28 @@ ColumnLayout {
                     padding: 8
                     visible: root.viewModel != null
                         && root.workflowStep === 0
-                        && !root.viewModel.scrapeRunning
+                        && !root.viewModel.operationRunning
                     iconName: "search"
                     text: root.viewModel == null ? "Revisar búsqueda"
                         : root.viewModel.cancelRequested
                         ? "Cancelando extracción..."
-                        : root.viewModel.scrapeRunning
+                        : root.viewModel.operationRunning
                         ? "Consultando datos..."
                         : root.viewModel.exportRunning
                         ? "Generando archivo..."
                         : "Revisar búsqueda"
                     enabled: root.viewModel != null
-                        && !root.viewModel.scrapeRunning
+                        && !root.viewModel.operationRunning
                         && !root.viewModel.exportRunning
                         && root.searchCount > 0
                         && (root.viewModel.dataSource !== "offline"
                             || root.viewModel.offlineDatabaseAvailable)
                     Accessible.name: "Revisar filtros antes de iniciar la búsqueda"
-                    onClicked: root.scrapeRequested()
+                    onClicked: root.searchRequested()
                 }
 
                 StyledButton {
-                    id: cancelScrapeButton
+                    id: cancelOperationButton
                     objectName: "cancelScrapeButton"
                     labelObjectName: "cancelScrapeButtonLabel"
                     variant: "danger"
@@ -167,14 +167,14 @@ ColumnLayout {
                     padding: 8
                     visible: root.viewModel != null
                         && (root.workflowStep === 0 || root.workflowStep === 2)
-                        && root.viewModel.scrapeRunning
+                        && root.viewModel.operationRunning
                     enabled: root.viewModel != null
                         && !root.viewModel.cancelRequested
                     iconName: "cancel"
                     text: root.viewModel != null && root.viewModel.cancelRequested
                         ? "Cancelando..."
                         : root.workflowStep === 0 ? "Cancelar actualización" : "Cancelar"
-                    onClicked: root.viewModel.cancelScrape()
+                    onClicked: root.viewModel.cancelOperation()
                 }
 
             }

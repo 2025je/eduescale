@@ -15,7 +15,7 @@ from qml_smoke_common import (
     wait_for_web_check,
 )
 
-from eduescale.gui.models.school_map import school_id_for_record
+from eduescale.application.schools.school_map import school_id_for_record
 
 
 def _record(index):

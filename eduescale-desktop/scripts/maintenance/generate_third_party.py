@@ -19,6 +19,7 @@ LICENSE_PATH = LEGAL_DIRECTORY / "LICENSE.txt"
 
 APPLICATION_LICENSE = "MIT"
 APPLICATION_COPYRIGHT = "Copyright (c) 2026 2025je"
+FIRST_PARTY_COMPONENTS = frozenset({"eduescale-contracts", "eduescale-downloader"})
 
 CLASSIFIER_LICENSES = {
     "Apache Software License": "Apache-2.0",
@@ -137,6 +138,7 @@ def _python_components() -> list[dict[str, object]]:
             "url": _homepage_of(distribution.metadata),
         }
         for key, distribution in sorted(found.items())
+        if key not in FIRST_PARTY_COMPONENTS
     ]
 
 

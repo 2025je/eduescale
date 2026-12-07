@@ -2,7 +2,7 @@
 
 Aplicación de escritorio en Python para extraer los servicios educativos publicados en
 el [Padrón de IIEE de ESCALE](https://escale.minedu.gob.pe/padron-de-iiee).
-La app usa Scrapy con `AsyncioSelectorReactor` para consultar la API del buscador
+La app usa HTTPX para consultar la API del buscador
 oficial y guardar los resultados temporalmente. Desde la interfaz puedes exportar
 los datos a Excel, PDF o a un archivo `.eduescale` para la app Android. La
 interfaz está hecha con QML, PySide6 Essentials y Qt WebEngine para renderizar el
@@ -47,7 +47,6 @@ también informa del progreso y avisa al terminar o fallar una búsqueda mientra
 la ventana está oculta o minimizada, si el sistema admite notificaciones. Sin
 bandeja disponible, cerrar la ventana termina la aplicación normalmente.
 
-También se puede iniciar con `uv run python app.py` por compatibilidad.
 En Windows, la ejecución desde el código usa una identidad propia en la barra
 de tareas, separada de la aplicación instalada.
 La aplicación guarda automáticamente la posición y maximización de la ventana,
@@ -72,11 +71,14 @@ sin sobrescribirlo y muestra el error.
 
 ## Uso como librería
 
-Los modelos Pydantic y el cliente de ESCALE se importan desde sus capas:
+Los modelos compartidos y el cliente de ESCALE se importan de sus proyectos:
 
 ```python
-from eduescale.domain.schools import SchoolFilters
-from eduescale.infrastructure.escale.client import build_search_params, fetch_regions
+from eduescale_contracts.schools import SchoolFilters
+from eduescale_downloader.infrastructure.escale.client import (
+    build_search_params,
+    fetch_regions,
+)
 
 regions = fetch_regions()
 params = build_search_params(
@@ -90,10 +92,15 @@ params = build_search_params(
 
 El código sigue Clean Architecture: `domain/` contiene modelos y reglas
 independientes de Qt y de la base de datos; `application/` define puertos y
-coordina casos de uso; `infrastructure/` implementa ESCALE, SQLite/SQLAlchemy,
-Scrapy, exportaciones y acceso al sistema operativo; `gui/` contiene la
+coordina casos de uso; `infrastructure/` implementa SQLite/SQLAlchemy,
+exportaciones y acceso al sistema operativo; `gui/` contiene la
 presentación Qt/QML, organizada en contratos, adaptadores, servicios, modelos y
 ViewModels. Pydantic valida los modelos de dominio y los manifiestos persistidos.
+El [descargador](../eduescale-downloader/README.md) consulta ESCALE en un proceso
+separado; el [contrato](../eduescale-contracts/README.md) define sus modelos,
+eventos y snapshot NDJSON. Desktop valida el snapshot y lo importa a SQLite
+antes de publicar los resultados. El formato `.eduescale` para Android es
+independiente de este intercambio.
 
 Los casos de uso se agrupan en `application/schools`, `offline`, `geography` y
 `exports`. Los de exportación también incluyen el formato EduEscale; las
@@ -126,11 +133,10 @@ construcción deben ejecutarse fuera del hilo de la interfaz si la base es grand
 `gui.application.ApplicationContainer` usa `dependency-injector` para construir
 y conectar adaptadores, casos de uso y servicios Qt. Se crea un contenedor por
 ViewModel; `gui.application.create_view_model` conserva los overrides para
-pruebas y usos personalizados. Los módulos antiguos de nivel superior se
-conservan como fachadas de compatibilidad para las importaciones públicas
-existentes. Las vistas QML se agrupan en `pages/`, `components/`, `dialogs/`,
-`panels/`, `maps/` y `styles/`; cada grupo se publica como módulo
-`EduEscale.Gui.*` y el motor carga estos módulos desde los recursos Qt.
+pruebas y usos personalizados. Las vistas QML se agrupan en `pages/`,
+`components/`, `dialogs/`, `panels/`, `maps/` y `styles/`; cada grupo se
+publica como módulo `EduEscale.Gui.*` y el motor carga estos módulos desde los
+recursos Qt.
 `SearchConfigurationPage.qml` reúne la configuración de filtros,
 `DataSourcePanel.qml` presenta la fuente de datos y
 `EduEscaleOptionsDialog.qml` valida las opciones de exportación;
@@ -425,13 +431,13 @@ el código de gestión de ESCALE y `nivel` identifica la categoría educativa.
 `codigo_local` identifica el local educativo.
 La app móvil combina los registros con el mismo código de local, nombre,
 gestión y ubicación para mostrar un solo marcador con todos sus niveles; los
-alumnos y las secciones se suman entre esos niveles. El scraper omite los
+alumnos y las secciones se suman entre esos niveles. El descargador omite los
 registros sin una clasificación admitida.
 
-También puedes ejecutar el spider directamente desde la terminal:
+También puedes ejecutar el extractor directamente desde la terminal:
 
 ```powershell
-uv run --project . --directory eduescale scrapy crawl colegios -a output=colegios_escale.xlsx -a region_code=22 -a management=publica,privada -a level=primaria,cetpro
+uv run eduescale-download-export --output colegios_escale.xlsx --region-code 22 --management publica,privada --level primaria,cetpro
 ```
 
 Este comando también genera `colegios_escale.eduescale` en la misma carpeta.
@@ -539,15 +545,21 @@ sepáralos con comas.
 
 La app consulta los servicios activos, como en la configuración predeterminada
 del buscador de ESCALE. La ubicación corresponde al local donde se brinda el
-servicio educativo, según las consideraciones de la fuente oficial. Scrapy usa
-el reactor asyncio y consulta el servicio en páginas de 50 registros.
+servicio educativo, según las consideraciones de la fuente oficial. El extractor
+HTTPX respeta `robots.txt` y consulta el servicio en páginas de 50 registros,
+con hasta cuatro solicitudes concurrentes y reintentos ante errores temporales.
+Las respuestas se limitan a 8 MiB y el XML se procesa con `defusedxml`.
+Los reintentos respetan `Retry-After` hasta un máximo de 30 segundos; para
+controlar el tamaño se limita tanto el contenido recibido como el
+descomprimido (gzip o deflate).
 La deduplicación entre filtros conserva la comparación de todos los campos del
 registro y usa una base SQLite temporal para evitar que el conjunto de claves
-crezca en memoria; se elimina al cerrar el spider.
+crezca en memoria; se elimina al finalizar la extracción.
 El formulario se apila en una columna cuando la ventana mide menos de 720 px;
 el contenido sigue siendo desplazable en ventanas pequeñas.
-Las consultas directas de ubicación reintentan errores temporales de red y
-respuestas HTTP recuperables con backoff acotado y respetan `Retry-After`.
+Las consultas directas de ubicación también usan HTTPX y reintentan errores
+temporales de red y respuestas HTTP recuperables con backoff acotado, respetan
+`Retry-After` y limitan las respuestas a 8 MiB.
 La aplicación recuerda el tamaño de la ventana y la última carpeta de exportación
 en las preferencias locales. En Windows, los logs rotativos se guardan en
 `%LOCALAPPDATA%\EduEscale\logs` (5 MiB por archivo y tres respaldos).
@@ -568,7 +580,7 @@ de presentación, mientras que los puertos de scraping y de finalización de
 descargas exponen capacidades distintas.
 El runner recibe explícitamente si ejecuta una búsqueda online o actualiza la
 base offline; no infiere el modo a partir de la extensión del archivo. Un parser
-separado interpreta la salida de Scrapy y emite métricas estructuradas que el
+separado interpreta la salida del extractor y emite métricas estructuradas que el
 ViewModel convierte en mensajes localizados para la interfaz.
 
 ## Pruebas
@@ -673,18 +685,18 @@ Nox:
 uv run --group nox nox -s build
 ```
 
-La carpeta `dist` contendrá las carpetas `eduescale-gui` y `eduescale-scraper`
+La carpeta `dist` contendrá las carpetas `eduescale-gui` y `eduescale-downloader`
 con los ejecutables y sus dependencias, y
 `installer\EduEscale-Setup-<versión>.exe`. El instalador coloca ambos componentes
 juntos en `Program Files`, crea accesos directos en el menú Inicio y permite
 crear uno en el escritorio. La interfaz usa `QProcess` para iniciar el worker
-de Scrapy como proceso separado y recibir su progreso; por eso el ejecutable
+de extracción como proceso separado y recibir su progreso; por eso el ejecutable
 del worker debe permanecer junto a la aplicación. Se distribuye como carpeta
 para que, al cancelar una extracción, Windows cierre el proceso que mantiene
 abierta la base de datos temporal.
-Nox usa `packaging/eduescale-gui.spec` y `packaging/eduescale-scraper.spec`
+Nox usa `packaging/eduescale-gui.spec` y `packaging/eduescale-downloader.spec`
 como configuración de empaquetado. GitHub Actions ejecuta las pruebas, Ruff, mypy, ambos builds de
-Windows y una comprobación del comando `list` del scraper, los recursos QML de Material,
+Windows y una comprobación del comando `--help` del extractor, los recursos QML de Material,
 los certificados, MapLibre y Qt WebEngine incluidos en la GUI en cada push y pull request.
 También se puede ejecutar manualmente desde GitHub Actions; ese flujo permite
 descargar la carpeta portable de la interfaz (con el worker dentro) y el

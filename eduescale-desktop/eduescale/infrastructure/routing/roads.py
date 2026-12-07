@@ -9,8 +9,6 @@ import sys
 import tempfile
 import time
 from collections.abc import Callable
-from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -18,6 +16,7 @@ from typing import Any
 import requests
 
 from eduescale.application.errors import SearchCancelled
+from eduescale.infrastructure.http_retry import retry_after_seconds
 
 ROAD_RELEASE = "https://github.com/2025je/eduescale/releases/download/vial-peru"
 MAX_ROAD_AREA_MINUTES = 120
@@ -70,25 +69,13 @@ def _wait_for_download_retry(
     delay = min(DOWNLOAD_BACKOFF * (2**attempt), DOWNLOAD_BACKOFF_MAX)
     if response is not None:
         retry_after = response.headers.get("Retry-After", "")
-        if retry_after.isascii() and retry_after.isdigit():
-            try:
-                delay = max(delay, min(int(retry_after), DOWNLOAD_RETRY_AFTER_MAX))
-            except ValueError:
-                LOGGER.warning("Invalid Retry-After header for road graph download.")
-        elif retry_after:
-            try:
-                date = parsedate_to_datetime(retry_after)
-                if date.tzinfo is None:
-                    date = date.replace(tzinfo=timezone.utc)
-                delay = max(
-                    delay,
-                    min(
-                        max(0.0, (date - datetime.now(timezone.utc)).total_seconds()),
-                        DOWNLOAD_RETRY_AFTER_MAX,
-                    ),
-                )
-            except (TypeError, ValueError, OverflowError):
-                LOGGER.warning("Invalid Retry-After header for road graph download.")
+        try:
+            server_delay = retry_after_seconds(retry_after, DOWNLOAD_RETRY_AFTER_MAX)
+        except ValueError:
+            LOGGER.warning("Invalid Retry-After header for road graph download.")
+        else:
+            if server_delay is not None:
+                delay = max(delay, server_delay)
     message = (
         f"Error de descarga: {error}. "
         f"Reintentando ({attempt + 1}/{DOWNLOAD_RETRIES})..."

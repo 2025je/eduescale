@@ -333,12 +333,12 @@ Item {
             StyledButton {
                 objectName: "schoolWizardCancelButton"
                 visible: root.window.workflowStep === 2
-                enabled: root.window.viewModel.scrapeRunning
+                enabled: root.window.viewModel.operationRunning
                     && !root.window.viewModel.cancelRequested
                 text: root.window.viewModel.cancelRequested
                     ? "Cancelando..." : "Cancelar búsqueda"
                 variant: "danger"
-                onClicked: root.window.viewModel.cancelScrape()
+                onClicked: root.window.viewModel.cancelOperation()
             }
 
             StyledButton {

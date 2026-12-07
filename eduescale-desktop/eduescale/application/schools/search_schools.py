@@ -4,8 +4,9 @@ from functools import partial
 from pathlib import Path
 from typing import Literal, Protocol
 
+from eduescale_contracts.schools import SchoolFilters
+
 from eduescale.domain.offline_search import LocalSearchFilter
-from eduescale.domain.schools import SchoolFilters
 
 SearchSource = Literal["online", "offline"]
 SearchOperation = Literal["online_search", "offline_search"]

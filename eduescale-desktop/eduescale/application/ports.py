@@ -2,8 +2,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal, Protocol
 
+from eduescale_contracts.schools import SchoolFilters
+
 from eduescale.domain.offline_search import LocalSearchFilter
-from eduescale.domain.schools import SchoolFilters
 
 LocationList = list[tuple[str, str]]
 SearchProgress = Callable[[int, int, int], None]
