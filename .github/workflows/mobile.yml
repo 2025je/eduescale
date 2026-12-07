@@ -40,7 +40,7 @@ jobs:
       - name: Generate current Desktop contract fixtures
         run: uv run --locked python scripts/fixtures/generate_format_contract_fixtures.py
         working-directory: eduescale-desktop
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Run Android tests and build with Docker Compose
         run: docker compose run --build --rm android
         working-directory: eduescale-mobile
@@ -80,7 +80,7 @@ jobs:
       - name: Generate current Desktop contract fixtures
         run: uv run --locked python scripts/fixtures/generate_format_contract_fixtures.py
         working-directory: eduescale-desktop
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - name: Recreate Android signing files from GitHub secrets
         env:
           ANDROID_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
