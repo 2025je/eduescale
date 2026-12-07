@@ -525,16 +525,13 @@ def assert_about_accessible(qtbot):
     qtbot.waitUntil(lambda: dialog.property("visible"))
     assert "0.1.0" in child("aboutVersionLabel").property("text")
     assert "MIT" in child("aboutLicenseLabel").property("text")
-    notices_path = (
-        Path(__file__).parents[4]
-        / "eduescale"
-        / "gui"
-        / "assets"
-        / "legal"
-        / "third_party.json"
-    )
-    components = json.loads(notices_path.read_text(encoding="utf-8"))["components"]
+    components = view_model.aboutInfo["components"]
     assert {"httpx", "Protego"} <= {component["name"] for component in components}
+    assert {
+        "Desktop · Python",
+        "Downloader · Python",
+        "Contracts · Python",
+    } <= {component["category"] for component in components}
     assert child("aboutComponentList").property("count") == len(components)
     assert child("checkDesktopUpdatesButton").property("visible")
     assert not child("openDesktopUpdateButton").property("visible")

@@ -1,0 +1,86 @@
+name: Python packages CI
+
+on:
+  push:
+    paths:
+      - "eduescale-downloader/**"
+      - "eduescale-contracts/**"
+      - "noxfile.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/python-packages.yml"
+  pull_request:
+    paths:
+      - "eduescale-downloader/**"
+      - "eduescale-contracts/**"
+      - "noxfile.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/python-packages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: ${{ matrix.project }} / Python ${{ matrix.python }}
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [downloader, contracts]
+        python: ["3.10", "3.11", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: |
+            uv.lock
+            eduescale-downloader/uv.lock
+            eduescale-contracts/uv.lock
+      - name: Test project with its own lock
+        run: uv run --locked --python ${{ matrix.python }} --group nox nox -s tests_${{ matrix.project }} --force-python ${{ matrix.python }} --error-on-missing-interpreters
+      - name: Lint project with its own lock
+        if: matrix.python == '3.14'
+        run: uv run --locked --group nox nox -s lint_${{ matrix.project }}
+      - name: Smoke-test installed contracts wheel
+        if: matrix.project == 'contracts'
+        shell: pwsh
+        run: |
+          $wheelDir = Join-Path $env:RUNNER_TEMP "contracts-wheel"
+          $venv = Join-Path $env:RUNNER_TEMP "contratos-ñ-${{ matrix.python }}"
+          uv build --project .\eduescale-contracts --wheel --out-dir $wheelDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wheel = Get-ChildItem -LiteralPath $wheelDir -Filter "eduescale_contracts-*.whl"
+          if (@($wheel).Count -ne 1) { throw "Expected one contracts wheel." }
+          uv venv --python ${{ matrix.python }} $venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = Join-Path $venv "Scripts\python.exe"
+          uv pip install --python $python $wheel.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $fixture = Join-Path $env:GITHUB_WORKSPACE "eduescale-contracts\tests\fixtures\snapshot-v1-historical.eduescale-snapshot"
+          @'
+          import json
+          import sys
+          from importlib.resources import files
+          from pathlib import Path
+
+          import eduescale_contracts
+          from eduescale_contracts.snapshot import SnapshotReader
+
+          assert Path(eduescale_contracts.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+          schema = json.loads(files("eduescale_contracts").joinpath("schemas", "snapshot-v1.schema.json").read_text(encoding="utf-8"))
+          assert set(schema["discriminator"]["mapping"]) == {"header", "record", "footer"}
+          with open(sys.argv[1], "rb") as stream:
+              reader = SnapshotReader(stream)
+              records = list(reader.records())
+          assert records[0].nombre == "Colegio historico"
+          assert reader.footer is not None
+          '@ | & $python -I - $fixture
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

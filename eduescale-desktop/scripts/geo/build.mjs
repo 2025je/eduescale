@@ -5,7 +5,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 
 await build({
     entryPoints: [`${root}/scripts/geo/entry.mjs`],
-    outfile: `${root}/eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js`,
+    outfile: process.argv[2] ?? `${root}/.map-build/eduescale-geo.js`,
     bundle: true,
     format: "iife",
     globalName: "EduescaleGeo",

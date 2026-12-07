@@ -6,6 +6,9 @@ import vm from "node:vm";
 const assets = path.join(
     path.dirname(fileURLToPath(import.meta.url)), "../../eduescale/gui/assets/maplibre"
 );
+const generated = path.join(
+    path.dirname(fileURLToPath(import.meta.url)), "../../.map-build"
+);
 
 export function createMapContext(...scripts) {
     const context = vm.createContext({
@@ -65,9 +68,11 @@ export function createMapContext(...scripts) {
 
 export function loadScripts(context, ...scripts) {
     for (const script of scripts) {
-        const scriptPath = script.startsWith("vendor/")
-            ? path.join(assets, script)
-            : path.join(assets, "generated", script);
+        const scriptPath = script === "vendor/turf/eduescale-geo.js"
+            ? path.join(generated, "eduescale-geo.js")
+            : script.startsWith("vendor/")
+                ? path.join(assets, script)
+                : path.join(generated, "generated", script);
         vm.runInContext(
             fs.readFileSync(scriptPath, "utf8"),
             context,

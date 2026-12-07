@@ -33,3 +33,14 @@ Desktop ofrece `eduescale-download-export` para descargar y exportar Excel y
 descargador y entrega NDJSON para su importación local.
 
 Pruebas desde la raíz: `uv run --project eduescale-downloader --group test pytest eduescale-downloader\tests`.
+También pueden ejecutarse en un entorno Nox independiente con su propio lock:
+`uv run --locked --group nox nox -s tests_downloader`.
+Para lint y tipos independientes:
+`uv run --locked --group nox nox -s lint_downloader`.
+
+La API Python pública `eduescale_downloader.api.download_snapshot` recibe un
+destino, una lista de `SchoolFilters` y, opcionalmente, el directorio y la
+huella del checkpoint. `eduescale_downloader.cli` expone el parser y la
+conversión de sus filtros para los comandos que comparten esa interfaz.
+Las implementaciones en `infrastructure` son internas.
+La distribución local de wheels se describe en el [README raíz](../README.md).

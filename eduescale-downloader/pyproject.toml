@@ -9,7 +9,7 @@ description = "Descargador del padrón ESCALE"
 license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
-    "eduescale-contracts",
+    "eduescale-contracts>=0.1.0,<0.2.0",
     "httpx>=0.27",
     "protego>=0.5",
     "defusedxml>=0.7.1",
@@ -19,6 +19,7 @@ dependencies = [
 
 [dependency-groups]
 test = ["pytest", "pytest-mock"]
+lint = ["mypy", "ruff", "types-defusedxml>=0.7.0.20260504"]
 
 [project.scripts]
 eduescale-downloader = "eduescale_downloader.worker:main"
@@ -31,3 +32,8 @@ packages = ["eduescale_downloader"]
 
 [tool.ruff]
 target-version = "py310"
+
+[tool.mypy]
+python_version = "3.10"
+check_untyped_defs = true
+warn_unused_configs = true

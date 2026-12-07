@@ -6,12 +6,20 @@ on:
       - "eduescale-desktop/**"
       - "eduescale-downloader/**"
       - "eduescale-contracts/**"
+      - "noxfile.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "tests/**"
       - ".github/workflows/desktop.yml"
   pull_request:
     paths:
       - "eduescale-desktop/**"
       - "eduescale-downloader/**"
       - "eduescale-contracts/**"
+      - "noxfile.py"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "tests/**"
       - ".github/workflows/desktop.yml"
   workflow_dispatch:
 
@@ -36,47 +44,17 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
-          cache-dependency-glob: "eduescale-desktop/uv.lock"
+          cache-dependency-glob: |
+            uv.lock
+            eduescale-desktop/uv.lock
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
       - name: Run tests with coverage and timeout
         run: uv run --locked --python ${{ matrix.python }} --group nox nox -s tests --force-python ${{ matrix.python }} --error-on-missing-interpreters -- -n 2 --timeout=150
-        working-directory: eduescale-desktop
-      - name: Smoke-test installed contracts wheel
-        shell: pwsh
-        run: |
-          $wheelDir = Join-Path $env:RUNNER_TEMP "contracts-wheel"
-          $venv = Join-Path $env:RUNNER_TEMP "contratos-ñ-${{ matrix.python }}"
-          uv build --project .\eduescale-contracts --wheel --out-dir $wheelDir
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $wheel = Get-ChildItem -LiteralPath $wheelDir -Filter "eduescale_contracts-*.whl"
-          if (@($wheel).Count -ne 1) { throw "Expected one contracts wheel." }
-          uv venv --python ${{ matrix.python }} $venv
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $python = Join-Path $venv "Scripts\python.exe"
-          uv pip install --python $python $wheel.FullName
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $fixture = Join-Path $env:GITHUB_WORKSPACE "eduescale-contracts\tests\fixtures\snapshot-v1-historical.eduescale-snapshot"
-          @'
-          import json
-          import sys
-          from importlib.resources import files
-          from pathlib import Path
-
-          import eduescale_contracts
-          from eduescale_contracts.snapshot import SnapshotReader
-
-          assert Path(eduescale_contracts.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
-          schema = json.loads(files("eduescale_contracts").joinpath("schemas", "snapshot-v1.schema.json").read_text(encoding="utf-8"))
-          assert set(schema["discriminator"]["mapping"]) == {"header", "record", "footer"}
-          with open(sys.argv[1], "rb") as stream:
-              reader = SnapshotReader(stream)
-              records = list(reader.records())
-          assert records[0].nombre == "Colegio historico"
-          assert reader.footer is not None
-          '@ | & $python -I - $fixture
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check repository project boundaries
+        if: matrix.python == '3.14'
+        run: uv run --locked --group nox nox -s tests_architecture
 
   windows:
     runs-on: windows-latest
@@ -87,27 +65,109 @@ jobs:
         with:
           python-version: "3.14"
           enable-cache: true
-          cache-dependency-glob: "eduescale-desktop/uv.lock"
+          cache-dependency-glob: |
+            uv.lock
+            eduescale-desktop/uv.lock
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
+      - name: Install JavaScript dependencies
+        run: npm ci
+        working-directory: eduescale-desktop
       - name: Run JavaScript tests with coverage
         run: uv run --locked --group nox nox -s js_tests
-        working-directory: eduescale-desktop
-      - name: Verify generated map and Turf bundles are up to date
+      - name: Run lint and Windows builds
+        run: uv run --locked --group nox nox -s lint build
+      - name: Build and verify local Python wheels
+        shell: pwsh
+        run: |
+          $wheels = Join-Path $env:RUNNER_TEMP "python-wheels"
+          uv run --locked --group nox nox -s build_wheels -- $wheels
+          if ($LASTEXITCODE -ne 0) { throw "Python wheel build failed." }
+          $env:UV_PROJECT_ENVIRONMENT = Join-Path $env:RUNNER_TEMP "wheel-smoke"
+          uv sync --project .\eduescale-desktop --locked --no-default-groups --no-install-project --no-install-package eduescale-downloader --no-install-package eduescale-contracts
+          if ($LASTEXITCODE -ne 0) { throw "Could not install external dependencies." }
+          $python = Join-Path $env:UV_PROJECT_ENVIRONMENT "Scripts\python.exe"
+          $version = uv version --project .\eduescale-desktop --short
+          if ($LASTEXITCODE -ne 0) { throw "Could not read Desktop version." }
+          uv pip install --python $python --no-index --find-links $wheels "eduescale==$version"
+          if ($LASTEXITCODE -ne 0) { throw "Could not resolve local wheels." }
+          uv pip check --python $python
+          if ($LASTEXITCODE -ne 0) { throw "Installed wheel dependencies are inconsistent." }
+          @'
+          import sys
+          from importlib.resources import files
+          from pathlib import Path
+          import eduescale
+          import eduescale_contracts
+          import eduescale_downloader
+          from eduescale.download_export import main as export_main
+          from eduescale_downloader.api import download_snapshot
+
+          assert all(Path(module.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())
+                     for module in (eduescale, eduescale_contracts, eduescale_downloader))
+          assert files("eduescale_contracts").joinpath("py.typed").is_file()
+          assert files("eduescale_downloader").joinpath("py.typed").is_file()
+          assert callable(download_snapshot)
+          assert callable(export_main)
+          '@ | & $python -I -
+          if ($LASTEXITCODE -ne 0) { throw "Installed wheels could not be imported." }
+      - name: Upload Python wheels
+        uses: actions/upload-artifact@v4
+        with:
+          name: eduescale-python-wheels-${{ github.sha }}
+          path: ${{ runner.temp }}/python-wheels/*.whl
+          retention-days: 7
+      - name: Verify Desktop sdist and wheel
         shell: pwsh
         working-directory: eduescale-desktop
         run: |
-          npm ci
-          npm run typecheck:maplibre
-          npm run build:maplibre
-          npm run build:geo
-          git diff --exit-code -- eduescale/gui/assets/maplibre/generated/map-*.js eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js
-      - name: Run lint and Windows builds
-        run: uv run --locked --group nox nox -s lint build
-        working-directory: eduescale-desktop
+          $env:DESKTOP_DIST_DIR = Join-Path $env:RUNNER_TEMP "desktop-python-dist"
+          uv build --out-dir $env:DESKTOP_DIST_DIR
+          if ($LASTEXITCODE -ne 0) { throw "Desktop sdist or wheel build failed." }
+          @'
+          import os
+          import tarfile
+          import zipfile
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          dist = Path(os.environ["DESKTOP_DIST_DIR"])
+          sdists = list(dist.glob("*.tar.gz"))
+          wheels = list(dist.glob("*.whl"))
+          if len(sdists) != 1 or len(wheels) != 1:
+              raise SystemExit("Expected one Desktop sdist and one wheel.")
+          with tarfile.open(sdists[0], "r:gz") as archive:
+              names = set(archive.getnames())
+              prefix = sdists[0].name[:-7] + "/"
+              qrc_path = prefix + "eduescale/gui/resources.qrc"
+              manifest = ElementTree.fromstring(archive.extractfile(qrc_path).read())
+              required = {
+                  "package.json", "package-lock.json",
+                  "scripts/maintenance/compile_resources.py",
+                  "scripts/maintenance/generate_third_party.py",
+                  "scripts/maplibre/build.mjs", "scripts/geo/build.mjs",
+                  "scripts/geo/entry.mjs", "eduescale/gui/resources.rcc",
+              }
+              for resource in manifest.iter("file"):
+                  source = resource.text
+                  alias = resource.get("alias", "")
+                  if alias.startswith("assets/maplibre/generated/"):
+                      script = Path(alias).name
+                      required.add("eduescale/gui/assets/maplibre/src/" + script[:-3] + ".ts")
+                  elif alias != "assets/maplibre/vendor/turf/eduescale-geo.js":
+                      required.add("eduescale/gui/" + source)
+              missing = sorted(path for path in required if prefix + path not in names)
+              if missing:
+                  raise SystemExit(f"Desktop sdist is missing build inputs: {missing}")
+          with zipfile.ZipFile(wheels[0]) as wheel:
+              bundled = wheel.read("eduescale/gui/resources.rcc")
+              if bundled != Path("eduescale/gui/resources.rcc").read_bytes():
+                  raise SystemExit("Desktop wheel does not contain the built Qt resources.")
+          '@ | & "..\.nox\build\Scripts\python.exe" -
+          if ($LASTEXITCODE -ne 0) { throw "Desktop distribution verification failed." }
       - name: Verify Windows installer
         shell: pwsh
         working-directory: eduescale-desktop
@@ -137,8 +197,10 @@ jobs:
             }
           }
           $resourceCheck = @'
+          import json
           from pathlib import Path
-          from PySide6.QtCore import QFile, QResource
+          from PySide6.QtCore import QFile, QIODevice, QResource
+          from scripts.maintenance.generate_third_party import build_notices
 
           resource_path = Path("dist/eduescale-gui/_internal/eduescale/gui/resources.rcc")
           if not QResource.registerResource(str(resource_path.resolve())):
@@ -166,12 +228,32 @@ jobs:
           missing = [resource for resource in resources if not QFile(resource).exists()]
           if missing:
               raise SystemExit(f"Missing Qt resources: {missing}")
+          map_scripts = (
+              "generated/map-styles.js", "generated/map-boundaries.js",
+              "generated/map-layers.js", "generated/map-schools.js",
+              "generated/map-travel.js", "generated/map.js",
+              "vendor/turf/eduescale-geo.js",
+          )
+          for script in map_scripts:
+              bundled = QFile(f":/eduescale/gui/assets/maplibre/{script}")
+              if not bundled.open(QIODevice.OpenModeFlag.ReadOnly):
+                  raise SystemExit(f"Could not read packaged map script: {script}")
+              generated = Path(".map-build") / (
+                  "eduescale-geo.js" if script.startswith("vendor/") else script
+              )
+              if bytes(bundled.readAll()) != generated.read_bytes():
+                  raise SystemExit(f"Packaged map script differs from build: {script}")
+          notices = QFile(":/eduescale/gui/assets/legal/third_party.json")
+          if not notices.open(QIODevice.OpenModeFlag.ReadOnly):
+              raise SystemExit("Could not read packaged third-party notices.")
+          if json.loads(bytes(notices.readAll())) != build_notices():
+              raise SystemExit("Packaged third-party notices do not match build dependencies.")
           '@
-          $resourceCheck | & ".\.nox\build\Scripts\python.exe" -
+          $resourceCheck | & "..\.nox\build\Scripts\python.exe" -
           if ($LASTEXITCODE -ne 0) {
-            throw "Resources are missing from the EduEscale Qt bundle."
+            throw "The EduEscale Qt bundle failed resource verification."
           }
-          $viewer = ".\.nox\build\Scripts\pyi-archive_viewer.exe"
+          $viewer = "..\.nox\build\Scripts\pyi-archive_viewer.exe"
           $downloaderContents = (& $viewer -l ".\dist\eduescale-downloader\eduescale-downloader.exe") -join "`n"
           if ($LASTEXITCODE -ne 0) { throw "Could not inspect the downloader executable." }
           $downloaderCertificate = Get-ChildItem ".\dist\eduescale-downloader" -Filter "cacert.pem" -Recurse

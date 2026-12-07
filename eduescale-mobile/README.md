@@ -211,6 +211,13 @@ el Gradle Wrapper incluido:
 .\gradlew.bat :app:assembleCompleteDebug :app:assembleLiteDebug
 ```
 
+Desde la raíz del repositorio, las sesiones Nox opcionales equivalentes son:
+
+```powershell
+uv run --locked --group nox nox -s tests_mobile
+uv run --locked --group nox nox -s build_mobile
+```
+
 El módulo `macrobenchmark` mide cinco arranques en frío con la app perfilable.
 Con un dispositivo físico conectado, instala primero la variante correspondiente
 y ejecuta su prueba:

@@ -1,7 +1,10 @@
 import json
 from pathlib import Path
 
+from PySide6.QtCore import QFile, QIODevice, QResource
+
 from eduescale.gui.adapters.resources import read_resource_bytes
+from scripts.maintenance import compile_resources
 
 MAP_DATA_PATH = (
     Path(__file__).parents[4] / "eduescale" / "gui" / "assets" / "districts_map.json"
@@ -11,6 +14,45 @@ ESCALE_CODES_PATH = Path(__file__).parents[3] / "data" / "escale_district_codes.
 MAPLIBRE_ASSETS_PATH = (
     Path(__file__).parents[4] / "eduescale" / "gui" / "assets" / "maplibre"
 )
+GENERATED_MAP_PATH = Path(__file__).parents[4] / ".map-build"
+
+
+def test_resource_compilation_embeds_newly_generated_scripts(tmp_path, monkeypatch):
+    scripts = (
+        "map-styles.js",
+        "map-boundaries.js",
+        "map-layers.js",
+        "map-schools.js",
+        "map-travel.js",
+        "map.js",
+    )
+
+    def generate_scripts(directory):
+        map_directory = directory / "map"
+        map_directory.mkdir()
+        for script in scripts:
+            (map_directory / script).write_bytes(f"new {script}".encode())
+        (directory / "eduescale-geo.js").write_bytes(b"new turf")
+
+    monkeypatch.setattr(compile_resources, "_compile_javascript", generate_scripts)
+    monkeypatch.setattr(compile_resources, "build_notices", dict)
+    output = tmp_path / "resources.rcc"
+    compile_resources.compile_resources(output)
+
+    root = "/test-generated-map"
+    assert QResource.registerResource(str(output), root)
+    try:
+        for alias, expected in [
+            *((f"generated/{script}", f"new {script}".encode()) for script in scripts),
+            ("vendor/turf/eduescale-geo.js", b"new turf"),
+        ]:
+            resource = QFile(f":{root}/eduescale/gui/assets/maplibre/{alias}")
+            assert resource.open(QIODevice.OpenModeFlag.ReadOnly)
+            assert bytes(resource.readAll()) == expected
+            resource.close()
+            del resource
+    finally:
+        assert QResource.unregisterResource(str(output), root)
 
 
 def test_district_map_covers_the_verified_escale_catalog():
@@ -115,7 +157,7 @@ def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():
         "map.js",
     )
     map_script = "\n".join(
-        (MAPLIBRE_ASSETS_PATH / "generated" / script).read_text(encoding="utf-8")
+        (GENERATED_MAP_PATH / "generated" / script).read_text(encoding="utf-8")
         for script in scripts
     )
 
@@ -128,8 +170,12 @@ def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():
     for script in scripts:
         assert (
             read_resource_bytes(f"assets/maplibre/generated/{script}")
-            == (MAPLIBRE_ASSETS_PATH / "generated" / script).read_bytes()
+            == (GENERATED_MAP_PATH / "generated" / script).read_bytes()
         )
+    assert (
+        read_resource_bytes("assets/maplibre/vendor/turf/eduescale-geo.js")
+        == (GENERATED_MAP_PATH / "eduescale-geo.js").read_bytes()
+    )
     assert 'fetch("../boundaries_index.json")' in map_script
     assert 'fetch("../limites.pmtiles")' in map_script
     assert '"pmtiles://limites"' in map_script

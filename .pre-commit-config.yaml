@@ -3,7 +3,7 @@ repos:
     hooks:
       - id: desktop-lint
         name: Desktop lint
-        entry: uv run --directory eduescale-desktop --locked --group nox nox -r -s lint
+        entry: uv run --locked --group nox nox -r -s lint
         language: system
-        files: ^(eduescale-desktop|eduescale-downloader|eduescale-contracts)/(.*\.(pyi?|m?js|cjs)$|pyproject\.toml$|uv\.lock$|package(-lock)?\.json$)
+        files: ^(noxfile\.py|pyproject\.toml|uv\.lock|tests/.*\.py|(eduescale-desktop|eduescale-downloader|eduescale-contracts)/(.*\.(pyi?|m?js|cjs)$|pyproject\.toml$|uv\.lock$|package(-lock)?\.json$))$
         pass_filenames: false

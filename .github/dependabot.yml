@@ -6,7 +6,22 @@ updates:
       interval: "weekly"
 
   - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "uv"
     directory: "/eduescale-desktop"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "uv"
+    directory: "/eduescale-downloader"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "uv"
+    directory: "/eduescale-contracts"
     schedule:
       interval: "weekly"
 
@@ -17,6 +32,11 @@ updates:
 
   - package-ecosystem: "gradle"
     directory: "/eduescale-mobile"
+    schedule:
+      interval: "weekly"
+
+  - package-ecosystem: "gradle"
+    directory: "/eduescale-contracts/kotlin"
     schedule:
       interval: "weekly"
 

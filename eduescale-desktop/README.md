@@ -159,8 +159,8 @@ singleton QML `eduescale/gui/qml/styles/Style.qml`; todos los desplegables usan
 el componente `eduescale/gui/qml/components/StyledComboBox.qml` para mantener
 el mismo estilo en su lista emergente. El mapa separa su estructura en
 `eduescale/gui/assets/maplibre/map.html`, su lógica fuente TypeScript en
-`eduescale/gui/assets/maplibre/src/` y los JavaScript compilados en
-`eduescale/gui/assets/maplibre/generated/` para Qt WebEngine. La fuente incluye
+`eduescale/gui/assets/maplibre/src/` y los JavaScript generados para Qt WebEngine.
+La fuente incluye
 `map-styles.ts`, `map-boundaries.ts`,
 `map-layers.ts`, `map-schools.ts`, `map-travel.ts` y `map.ts`;
 `map.ts` inicializa y mantiene privada la instancia del mapa. Los scripts se cargan en orden desde
@@ -176,10 +176,16 @@ Los archivos de MapLibre GL JS, CSS y su licencia se encuentran en
 `eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/`.
 El botón «Acerca de» muestra la licencia de EduEscale (MIT, ver `LICENSE` en la raíz
 del repositorio) y las librerías, fuentes y datos de terceros con su versión y
-licencia. Esa lista está en `eduescale/gui/assets/legal/third_party.json` y se
-genera con `uv run python scripts/maintenance/generate_third_party.py` tras cambiar
-dependencias; una prueba falla si el archivo queda desactualizado. La copia de
-`LICENSE` en `eduescale/gui/assets/legal/LICENSE.txt` debe ser idéntica a la de la raíz.
+licencia. La lista incluida en los recursos se genera automáticamente a partir
+de las dependencias instaladas al compilar con Nox, tanto para las pruebas como
+para el instalador. No es necesario actualizar el JSON del repositorio cuando
+Dependabot cambia las dependencias. La generación falla si falta alguna
+dependencia requerida. Las dependencias de Python se agrupan por Desktop,
+Downloader y Contracts; las compartidas aparecen en cada grupo correspondiente.
+Las versiones JavaScript provienen de `package-lock.json`; actualizar los
+bundles vendorizados sigue el procedimiento de «Límites del mapa».
+La copia de `LICENSE` en `eduescale/gui/assets/legal/LICENSE.txt` debe ser
+idéntica a la de la raíz.
 
 Desde **Acerca de > Buscar actualizaciones** se puede consultar manualmente
 GitHub. Si hay una versión más reciente, se muestran sus notas y un botón abre
@@ -201,8 +207,19 @@ imágenes y la fuente se compilan en `eduescale/gui/resources.rcc` a partir del 
 ejecuta:
 
 ```shell
-uv run pyside6-rcc --binary eduescale/gui/resources.qrc -o eduescale/gui/resources.rcc
+npm ci
+uv run python -m scripts.maintenance.compile_resources
 ```
+
+El segundo comando genera los scripts del mapa y de Turf en un directorio
+temporal y actualiza los avisos en el recurso compilado, sin modificar el JSON
+del repositorio. La aplicación ejecutada desde el código fuente y los
+builds directos de wheel utilizan el `resources.rcc` existente; si cambian las
+dependencias, ejecuta el comando anterior primero. El build oficial de Windows
+con Nox lo ejecuta automáticamente en su entorno de empaquetado.
+
+Para crear el paquete fuente y un wheel a partir de él, ejecuta `uv build`
+desde `eduescale-desktop`. El wheel incluye el `resources.rcc` existente.
 
 ### Registros de diagnóstico
 
@@ -446,21 +463,25 @@ Este comando también genera `colegios_escale.eduescale` en la misma carpeta.
 
 La versión de MapLibre GL JS está fijada en `package.json` para que Dependabot
 pueda avisar de nuevos releases. Como el bundle está vendorizado, actualiza
-juntos JavaScript, CSS y licencia al atender una actualización. Desde
-`eduescale-desktop`, ejecuta
-`uv run --group nox --group build nox -f noxfile.py -s update_maplibre` para
+juntos JavaScript, CSS y licencia al atender una actualización. Desde la raíz
+del repositorio, ejecuta
+`uv run --locked --group nox nox -s update_maplibre` para
 descargar y verificar el release fijado, sincronizar esos archivos y regenerar
 `resources.rcc`. La prueba `tests/integration/gui/test_vendor_assets.py` comprueba que la
 versión fijada coincida con el bundle.
 Los scripts TypeScript del mapa se verifican y compilan con Node.js 24 o superior.
 Desde `eduescale-desktop`, ejecuta `npm ci`, `npm run typecheck:maplibre` y
-`npm run build:maplibre`; este último actualiza los JavaScript versionados que
-carga Qt WebEngine. Nox vuelve a compilarlos y reconstruye `resources.rcc` al
-ejecutar pruebas, lint o build. Node se necesita para desarrollo y para crear
-paquetes; no es requisito para ejecutar la aplicación instalada.
+`npm run build:maplibre`; este último genera los JavaScript que usan las pruebas.
+Los archivos generados se ignoran en Git. Nox genera el mapa y Turf para las
+pruebas generales, de integración y JavaScript, además de lint y build; compila
+copias temporales en `resources.rcc` para las pruebas de integración y el build.
+Las copias utilizadas por las pruebas se guardan en `.map-build/`.
+Node se necesita para desarrollo y para crear paquetes; no es requisito para
+ejecutar la aplicación instalada.
 La geometría (punto en polígono, intersecciones y cajas envolventes) usa Turf.js,
-empaquetado con esbuild en `assets/maplibre/vendor/turf/eduescale-geo.js`. Para
-regenerarlo, ejecuta `npm ci` y `npm run build:geo` desde `eduescale-desktop`.
+empaquetado con esbuild en `.map-build/eduescale-geo.js` para las pruebas y como
+recurso Qt para la aplicación. Se genera automáticamente y se ignora en Git; para generarlo
+por separado, ejecuta `npm ci` y `npm run build:geo` desde `eduescale-desktop`.
 `nox -s lint` verifica los tipos TypeScript y ejecuta ESLint sobre el JavaScript
 generado (`npm run lint:js`); si `npm` no está instalado, omite ambos con una
 advertencia, salvo en CI, donde es obligatorio.
@@ -585,8 +606,10 @@ ViewModel convierte en mensajes localizados para la interfaz.
 
 ## Pruebas
 
+Desde la raíz del repositorio:
+
 ```powershell
-uv run --group nox nox -s tests
+uv run --locked --group nox nox -s tests
 ```
 
 Nox crea el entorno de pruebas con `uv`, instala el grupo `test` desde el
@@ -598,11 +621,17 @@ ambos tipos se agrupan en integración. Los benchmarks mantienen su carpeta y
 comando propios. Para ejecutar las pruebas Python por separado:
 
 ```powershell
-uv run --group nox nox -s tests_unit
-uv run --group nox nox -s tests_integration
+uv run --locked --group nox nox -s tests_unit
+uv run --locked --group nox nox -s tests_integration
 ```
 
 La sesión `tests` sigue ejecutando ambos grupos y es la que usa CI.
+Para ejecutar solo las pruebas de Desktop con su propio lock:
+
+```powershell
+uv run --locked --group nox nox -s tests_desktop
+```
+
 La suite QML incluye un recorrido completo breve y
 escenarios independientes de registros, diseño y filtros, búsqueda y exportación,
 controles offline y mapa offline. Cada escenario se ejecuta en su propio
@@ -631,14 +660,14 @@ de las áreas de alcance, además de los ejemplos concretos de la suite.
 Para medir un subconjunto de pruebas con Nox se pueden pasar argumentos a pytest:
 
 ```powershell
-uv run --group nox nox -s tests -- tests\integration\application
+uv run --locked --group nox nox -s tests -- tests\integration\application
 ```
 
 `pytest-timeout` y `pytest-xdist` permiten establecer un límite por prueba y
 ejecutar pruebas en paralelo de forma opcional:
 
 ```powershell
-uv run --group nox nox -s tests -- -n 2 --timeout=120
+uv run --locked --group nox nox -s tests -- -n 2 --timeout=120
 ```
 
 El límite está expresado en segundos. Ajusta el número de procesos y el límite
@@ -650,10 +679,10 @@ también la importación y configuración de Valhalla, sin descargar el grafo vi
 El lint y la compilación de Windows se ejecutan por separado con Python 3.14.
 
 Las pruebas JavaScript requieren Node.js 24 o superior y usan
-[Vitest](https://vitest.dev/) con cobertura V8. Desde `eduescale-desktop` ejecútalas con:
+[Vitest](https://vitest.dev/) con cobertura V8. Desde la raíz ejecútalas con:
 
 ```powershell
-uv run --group nox nox -s js_tests
+uv run --locked --group nox nox -s js_tests
 ```
 
 Las pruebas de `tests/unit/js` comprueban un controlador del mapa con dobles;
@@ -672,7 +701,7 @@ y la tabla de resultados con 20 000 colegios. Se desactivan en las pruebas
 normales; para ejecutarlos:
 
 ```powershell
-uv run --group nox nox -s benchmarks
+uv run --locked --group nox nox -s benchmarks
 ```
 
 ## Ejecutable para Windows
@@ -682,7 +711,7 @@ genera los ejecutables y el instalador con PyInstaller e Inno Setup a través de
 Nox:
 
 ```powershell
-uv run --group nox nox -s build
+uv run --locked --group nox nox -s build
 ```
 
 La carpeta `dist` contendrá las carpetas `eduescale-gui` y `eduescale-downloader`
@@ -706,7 +735,7 @@ Para comprobar lint, formato, tipos y código muerto con Ruff, mypy, vulture,
 qmllint y ESLint:
 
 ```powershell
-uv run --group nox nox -s lint
+uv run --locked --group nox nox -s lint
 ```
 
 La sesión ejecuta `pyside6-qmllint` sobre los archivos QML de la aplicación y
@@ -714,9 +743,11 @@ de Qt Quick Test. Reconstruye temporalmente los módulos del archivo de recursos
 para resolver sus imports. Las advertencias y errores hacen fallar la sesión.
 Las propiedades de contexto `schoolWindow` y `testSetup`, inyectadas por el
 entorno de Qt Quick Test, se declaran en su configuración de análisis.
+Para limitar lint a Desktop, usa `nox -s lint_desktop` mediante el mismo comando
+`uv run --locked --group nox`.
 
 Para aplicar el formato Ruff:
 
 ```powershell
-uv run --group nox nox -s format
+uv run --locked --group nox nox -s format
 ```

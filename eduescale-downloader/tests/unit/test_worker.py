@@ -24,17 +24,16 @@ def test_worker_parses_filters_and_runs_fetcher(tmp_path, monkeypatch, mocker):
             "fingerprint",
         ],
     )
-    fetcher = mocker.patch.object(download_worker, "SchoolFetcher")
+    download = mocker.patch.object(download_worker, "download_snapshot")
 
     download_worker.main()
 
-    fetcher.assert_called_once_with(
+    download.assert_called_once_with(
         tmp_path / "schools.eduescale-snapshot",
         [SchoolFilters(region_code="01", level=("primaria",))],
         checkpoint_dir=Path(tmp_path / "checkpoint"),
         checkpoint_fingerprint="fingerprint",
     )
-    fetcher.return_value.run.assert_called_once_with()
 
 
 def test_worker_uses_utf8_for_frozen_location_responses(monkeypatch, mocker):
@@ -76,12 +75,11 @@ def test_worker_rejects_other_output_extensions(
 def test_worker_accepts_uppercase_output_extension(tmp_path, monkeypatch, mocker):
     path = tmp_path / "schools.EDUESCALE-SNAPSHOT"
     monkeypatch.setattr(sys, "argv", ["eduescale-downloader", "--output", str(path)])
-    fetcher = mocker.patch.object(download_worker, "SchoolFetcher")
+    download = mocker.patch.object(download_worker, "download_snapshot")
 
     download_worker.main()
 
-    assert fetcher.call_args.args[0] == path
-    fetcher.return_value.run.assert_called_once_with()
+    assert download.call_args.args[0] == path
 
 
 def test_worker_emits_failed_terminal_event(tmp_path, monkeypatch, mocker, caplog):
@@ -90,9 +88,9 @@ def test_worker_emits_failed_terminal_event(tmp_path, monkeypatch, mocker, caplo
         "argv",
         ["eduescale-downloader", "--output", str(tmp_path / "data.eduescale-snapshot")],
     )
-    mocker.patch.object(
-        download_worker, "SchoolFetcher"
-    ).return_value.run.side_effect = ValueError("ESCALE no disponible")
+    mocker.patch.object(download_worker, "download_snapshot").side_effect = ValueError(
+        "ESCALE no disponible"
+    )
     with pytest.raises(ValueError, match="ESCALE no disponible"):
         download_worker.main()
     messages = [

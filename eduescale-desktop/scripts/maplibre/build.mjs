@@ -5,7 +5,9 @@ const assets = fileURLToPath(
     new URL("../../eduescale/gui/assets/maplibre/", import.meta.url)
 );
 const sourcesDir = `${assets}src/`;
-const generatedDir = `${assets}generated/`;
+const generatedDir = process.argv[2] ?? fileURLToPath(
+    new URL("../../.map-build/generated/", import.meta.url)
+);
 const sources = [
     "map-styles.ts",
     "map-boundaries.ts",

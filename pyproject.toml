@@ -1,0 +1,12 @@
+[project]
+name = "eduescale-workflows"
+version = "0.1.0"
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+nox = ["nox"]
+test = ["pytest"]
+
+[tool.uv]
+package = false

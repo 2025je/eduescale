@@ -1,4 +1,5 @@
 .venv/
+.nox/
 .coverage
 .coverage.*
 __pycache__/

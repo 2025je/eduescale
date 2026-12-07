@@ -15,7 +15,7 @@ export default [
     { ignores: ["node_modules/**", ".venv/**", "dist/**", "build/**", "**/vendor/**"] },
     js.configs.recommended,
     {
-        files: ["eduescale/gui/assets/maplibre/generated/*.js"],
+        files: [".map-build/generated/*.js"],
         languageOptions: {
             sourceType: "script",
             globals: { ...globals.browser, ...mapGlobals },
@@ -24,13 +24,13 @@ export default [
     {
         // Los scripts del mapa comparten funciones y variables globales entre sí.
         files: [
-            "eduescale/gui/assets/maplibre/generated/map-layers.js",
-            "eduescale/gui/assets/maplibre/generated/map-styles.js",
+            ".map-build/generated/map-layers.js",
+            ".map-build/generated/map-styles.js",
         ],
         rules: { "no-unused-vars": ["error", { vars: "local" }] },
     },
     {
-        files: ["eduescale/gui/assets/maplibre/generated/map.js"],
+        files: [".map-build/generated/map.js"],
         languageOptions: {
             globals: {
                 MAP_STYLES: "readonly",

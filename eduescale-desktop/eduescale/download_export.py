@@ -6,8 +6,8 @@ import time
 from pathlib import Path
 
 from eduescale_contracts.snapshot import SNAPSHOT_EXTENSION
-from eduescale_downloader.infrastructure.escale.school_fetcher import SchoolFetcher
-from eduescale_downloader.worker import build_parser, filters_from_args
+from eduescale_downloader.api import download_snapshot
+from eduescale_downloader.cli import build_parser, filters_from_args
 
 from eduescale.infrastructure.persistence.snapshot_import import import_snapshot
 
@@ -25,12 +25,12 @@ def main() -> None:
         prefix=".eduescale-download-", dir=args.output.parent
     ) as directory:
         snapshot = Path(directory) / f"colegios{SNAPSHOT_EXTENSION}"
-        SchoolFetcher(
+        download_snapshot(
             snapshot,
             filters_from_args(args),
             checkpoint_dir=args.checkpoint_dir,
             checkpoint_fingerprint=args.checkpoint_fingerprint,
-        ).run()
+        )
         import_snapshot(snapshot, args.output, lambda: False, started_monotonic=started)
 
 

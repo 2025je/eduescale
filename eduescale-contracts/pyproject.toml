@@ -12,6 +12,7 @@ dependencies = ["pydantic>=2.7.0", "cryptography>=44.0"]
 
 [dependency-groups]
 test = ["pytest", "jsonschema", "rfc3339-validator>=0.1.4"]
+lint = ["mypy", "ruff"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["python/eduescale_contracts"]
@@ -19,3 +20,8 @@ packages = ["python/eduescale_contracts"]
 [tool.ruff]
 target-version = "py310"
 src = ["python"]
+
+[tool.mypy]
+python_version = "3.10"
+check_untyped_defs = true
+warn_unused_configs = true

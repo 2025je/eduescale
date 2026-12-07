@@ -8,8 +8,8 @@ version = "0.1.0"
 description = "Cliente y buscador de servicios educativos del padrón oficial de ESCALE"
 requires-python = ">=3.10"
 dependencies = [
-    "eduescale-contracts",
-    "eduescale-downloader",
+    "eduescale-contracts>=0.1.0,<0.2.0",
+    "eduescale-downloader>=0.1.0,<0.2.0",
     "openpyxl>=3.1.5",
     "pyside6-essentials>=6.12.0",
     "pydantic>=2.7.0",
@@ -33,10 +33,6 @@ eduescale-contracts = { path = "../eduescale-contracts", editable = true }
 eduescale-downloader = { path = "../eduescale-downloader", editable = true }
 
 [dependency-groups]
-nox = [
-    "nox",
-    "nox-uv",
-]
 lint = [
     "mypy",
     "ruff",
@@ -86,7 +82,14 @@ exclude = [
 "eduescale/gui/resources.rcc" = "eduescale/gui/resources.rcc"
 
 [tool.hatch.build.targets.sdist]
-only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
+only-include = [
+    "README.md",
+    "pyproject.toml",
+    "package.json",
+    "package-lock.json",
+    "eduescale",
+    "scripts",
+]
 
 [tool.hatch.build.targets.sdist.force-include]
 "eduescale/gui/resources.qrc" = "eduescale/gui/resources.qrc"
@@ -134,12 +137,6 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 "eduescale/gui/assets/boundaries_index.json" = "eduescale/gui/assets/boundaries_index.json"
 "eduescale/gui/assets/limites.pmtiles" = "eduescale/gui/assets/limites.pmtiles"
 "eduescale/gui/assets/maplibre/map.html" = "eduescale/gui/assets/maplibre/map.html"
-"eduescale/gui/assets/maplibre/map-styles.js" = "eduescale/gui/assets/maplibre/map-styles.js"
-"eduescale/gui/assets/maplibre/map-boundaries.js" = "eduescale/gui/assets/maplibre/map-boundaries.js"
-"eduescale/gui/assets/maplibre/map-layers.js" = "eduescale/gui/assets/maplibre/map-layers.js"
-"eduescale/gui/assets/maplibre/map-schools.js" = "eduescale/gui/assets/maplibre/map-schools.js"
-"eduescale/gui/assets/maplibre/map-travel.js" = "eduescale/gui/assets/maplibre/map-travel.js"
-"eduescale/gui/assets/maplibre/map.js" = "eduescale/gui/assets/maplibre/map.js"
 "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js"
 "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.css" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.css"
 "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt"
@@ -147,7 +144,6 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 "eduescale/gui/assets/maplibre/vendor/pmtiles/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/pmtiles/LICENSE.txt"
 "eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/basemaps.js" = "eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/basemaps.js"
 "eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/LICENSE.txt"
-"eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js" = "eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js"
 "eduescale/gui/fonts/Roboto-Variable.ttf" = "eduescale/gui/fonts/Roboto-Variable.ttf"
 "eduescale/gui/fonts/OFL.txt" = "eduescale/gui/fonts/OFL.txt"
 

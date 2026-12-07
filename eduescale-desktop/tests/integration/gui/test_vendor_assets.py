@@ -42,16 +42,7 @@ def test_pmtiles_bundles_match_version_manifest():
 
 def test_geo_bundle_is_built_from_pinned_turf_packages():
     project_root = Path(__file__).parents[3]
-    bundle = (
-        project_root
-        / "eduescale"
-        / "gui"
-        / "assets"
-        / "maplibre"
-        / "vendor"
-        / "turf"
-        / "eduescale-geo.js"
-    )
+    bundle = project_root / ".map-build" / "eduescale-geo.js"
     dependencies = json.loads(
         (project_root / "package.json").read_text(encoding="utf-8")
     )["devDependencies"]

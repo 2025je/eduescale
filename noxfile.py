@@ -4,12 +4,37 @@ import tempfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-from nox import Session, options
-from nox_uv import session
+from nox import Session, options, session
 
 options.default_venv_backend = "uv"
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+REPO_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = REPO_ROOT / "eduescale-desktop"
+DOWNLOADER_ROOT = REPO_ROOT / "eduescale-downloader"
+CONTRACTS_ROOT = REPO_ROOT / "eduescale-contracts"
+MOBILE_ROOT = REPO_ROOT / "eduescale-mobile"
+
+
+def _sync_project(
+    session: Session, project: Path, group: str, *, non_editable: tuple[str, ...] = ()
+) -> None:
+    session.env["UV_PROJECT_ENVIRONMENT"] = session.virtualenv.location
+    session.env["UV_PYTHON"] = session.virtualenv.location
+    args = [
+        "uv",
+        "sync",
+        "--project",
+        str(project),
+        "--locked",
+        "--no-default-groups",
+        "--group",
+        group,
+    ]
+    if non_editable:
+        args.append("--no-editable")
+        for package in non_editable:
+            args.extend(("--reinstall-package", package))
+    session.run_install(*args)
 
 
 def _find_inno_compiler() -> str | None:
@@ -34,9 +59,10 @@ def _find_inno_compiler() -> str | None:
     return None
 
 
-@session(uv_groups=["test"])
+@session
 def tests(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "test")
     _prepare_maplibre(session)
     _compile_resources(session)
     session.run(
@@ -54,9 +80,25 @@ def tests(session: Session) -> None:
     )
 
 
-@session(uv_groups=["test"], default=False)
+@session(default=False)
+def tests_desktop(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "test")
+    _prepare_maplibre(session)
+    _compile_resources(session)
+    session.run(
+        "pytest",
+        "tests",
+        "--cov=eduescale",
+        "--cov-report=term-missing",
+        *session.posargs,
+    )
+
+
+@session(default=False)
 def tests_unit(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "test")
     session.run(
         "pytest",
         "-c",
@@ -72,9 +114,10 @@ def tests_unit(session: Session) -> None:
     )
 
 
-@session(uv_groups=["test"], default=False)
+@session(default=False)
 def tests_integration(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "test")
     _prepare_maplibre(session)
     _compile_resources(session)
     session.run(
@@ -91,9 +134,10 @@ def tests_integration(session: Session) -> None:
     )
 
 
-@session(uv_groups=["test"], default=False)
+@session(default=False)
 def benchmarks(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "test")
     session.run(
         "pytest",
         "tests/benchmarks",
@@ -119,11 +163,69 @@ def js_tests(session: Session) -> None:
     )
 
 
-@session(uv_groups=["lint"])
+@session(default=False)
+def tests_downloader(session: Session) -> None:
+    session.chdir(DOWNLOADER_ROOT)
+    _sync_project(
+        session,
+        DOWNLOADER_ROOT,
+        "test",
+        non_editable=("eduescale-downloader", "eduescale-contracts"),
+    )
+    session.run("pytest", "tests", *session.posargs)
+
+
+@session(default=False)
+def tests_contracts(session: Session) -> None:
+    session.chdir(CONTRACTS_ROOT)
+    _sync_project(
+        session, CONTRACTS_ROOT, "test", non_editable=("eduescale-contracts",)
+    )
+    session.run("pytest", "tests", *session.posargs)
+
+
+@session
+def tests_architecture(session: Session) -> None:
+    session.chdir(REPO_ROOT)
+    _sync_project(session, REPO_ROOT, "test")
+    session.run("pytest", "tests", *session.posargs)
+
+
+def _gradle(session: Session, *tasks: str) -> None:
+    wrapper = MOBILE_ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
+    session.run(str(wrapper), *tasks, *session.posargs, external=True)
+
+
+@session(venv_backend="none", default=False)
+def tests_contracts_kotlin(session: Session) -> None:
+    session.chdir(MOBILE_ROOT)
+    _gradle(session, "-p", str(CONTRACTS_ROOT / "kotlin"), "test", "ktlintCheck")
+
+
+@session(venv_backend="none", default=False)
+def tests_mobile(session: Session) -> None:
+    session.chdir(MOBILE_ROOT)
+    _gradle(session, ":app:testCompleteDebugUnitTest", ":app:testLiteDebugUnitTest")
+
+
+@session(venv_backend="none", default=False)
+def build_mobile(session: Session) -> None:
+    session.chdir(MOBILE_ROOT)
+    _gradle(session, ":app:assembleCompleteDebug", ":app:assembleLiteDebug")
+
+
+@session
 def lint(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "lint")
     session.run(
-        "ruff", "check", ".", "../eduescale-downloader", "../eduescale-contracts"
+        "ruff",
+        "check",
+        ".",
+        "../eduescale-downloader",
+        "../eduescale-contracts",
+        str(REPO_ROOT / "noxfile.py"),
+        str(REPO_ROOT / "tests"),
     )
     session.run(
         "ruff",
@@ -132,6 +234,8 @@ def lint(session: Session) -> None:
         ".",
         "../eduescale-downloader",
         "../eduescale-contracts",
+        str(REPO_ROOT / "noxfile.py"),
+        str(REPO_ROOT / "tests"),
     )
     session.run(
         "mypy",
@@ -139,6 +243,45 @@ def lint(session: Session) -> None:
         "../eduescale-downloader/eduescale_downloader",
         "../eduescale-contracts/python/eduescale_contracts",
     )
+    _lint_desktop_extras(session)
+
+
+@session(default=False)
+def lint_desktop(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "lint")
+    session.run("ruff", "check", ".")
+    session.run("ruff", "format", "--check", ".")
+    session.run("mypy", "eduescale")
+    _lint_desktop_extras(session)
+
+
+@session(default=False)
+def lint_downloader(session: Session) -> None:
+    session.chdir(DOWNLOADER_ROOT)
+    _sync_project(
+        session,
+        DOWNLOADER_ROOT,
+        "lint",
+        non_editable=("eduescale-downloader", "eduescale-contracts"),
+    )
+    session.run("ruff", "check", ".")
+    session.run("ruff", "format", "--check", ".")
+    session.run("mypy", "eduescale_downloader")
+
+
+@session(default=False)
+def lint_contracts(session: Session) -> None:
+    session.chdir(CONTRACTS_ROOT)
+    _sync_project(
+        session, CONTRACTS_ROOT, "lint", non_editable=("eduescale-contracts",)
+    )
+    session.run("ruff", "check", ".")
+    session.run("ruff", "format", "--check", ".")
+    session.run("mypy", "python/eduescale_contracts")
+
+
+def _lint_desktop_extras(session: Session) -> None:
     session.run("vulture")
     _lint_qml(session)
     _lint_javascript(session)
@@ -200,27 +343,36 @@ def _prepare_maplibre(session: Session) -> str:
         session.run(npm, "ci", external=True)
     session.run(npm, "run", "typecheck:maplibre", external=True)
     session.run(npm, "run", "build:maplibre", external=True)
+    session.run(npm, "run", "build:geo", external=True)
     return npm
 
 
 def _compile_resources(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    session.run("python", "-m", "scripts.maintenance.compile_resources")
+
+
+@session(default=False)
+def format(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "lint")
     session.run(
-        "pyside6-rcc",
-        "--binary",
-        "eduescale/gui/resources.qrc",
-        "-o",
-        "eduescale/gui/resources.rcc",
+        "ruff",
+        "check",
+        "--fix",
+        ".",
+        str(REPO_ROOT / "noxfile.py"),
+        str(REPO_ROOT / "tests"),
+    )
+    session.run(
+        "ruff", "format", ".", str(REPO_ROOT / "noxfile.py"), str(REPO_ROOT / "tests")
     )
 
 
-@session(uv_groups=["lint"])
-def format(session: Session) -> None:
-    session.run("ruff", "check", "--fix", ".")
-    session.run("ruff", "format", ".")
-
-
-@session(uv_groups=["build"])
+@session(default=False)
 def build(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "build")
     compiler = _find_inno_compiler()
     if compiler is None:
         session.error(
@@ -259,9 +411,37 @@ def build(session: Session) -> None:
     )
 
 
-@session(uv_groups=["build"], default=False)
+@session(default=False)
+def build_wheels(session: Session) -> None:
+    session.chdir(REPO_ROOT)
+    if len(session.posargs) > 1:
+        session.error("Pass at most one output directory to build_wheels.")
+    output = (
+        Path(session.posargs[0]).resolve()
+        if session.posargs
+        else REPO_ROOT / "dist" / "python-wheels"
+    )
+    session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "build")
+    _prepare_maplibre(session)
+    _compile_resources(session)
+    for project in (CONTRACTS_ROOT, DOWNLOADER_ROOT, PROJECT_ROOT):
+        session.run(
+            "uv",
+            "build",
+            "--project",
+            str(project),
+            "--wheel",
+            "--out-dir",
+            str(output),
+            external=True,
+        )
+
+
+@session(default=False)
 def update_maplibre(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "build")
     session.run("python", "scripts/maintenance/update_maplibre.py")
     _prepare_maplibre(session)
     _compile_resources(session)

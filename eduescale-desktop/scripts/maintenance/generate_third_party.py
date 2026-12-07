@@ -1,8 +1,4 @@
-"""Generate the notices shown in the About dialog.
-
-Run ``python scripts/maintenance/generate_third_party.py`` after changing dependencies, and
-``--check`` to verify that the committed file is up to date.
-"""
+"""Generate the notices shown in the About dialog from installed dependencies."""
 
 import json
 import re
@@ -109,31 +105,44 @@ def _runtime_requirements() -> list[Requirement]:
     return [Requirement(item) for item in re.findall(r'"([^"]+)"', block.group(1))]
 
 
-def _python_components() -> list[dict[str, object]]:
-    direct = {_normalize_name(item.name) for item in _runtime_requirements()}
-    pending = [item for item in _runtime_requirements() if _applies(item)]
+def _installed_distribution(requirement: Requirement) -> metadata.Distribution:
+    try:
+        return metadata.distribution(_normalize_name(requirement.name))
+    except metadata.PackageNotFoundError as error:
+        raise RuntimeError(
+            f"Required dependency {requirement} is not installed; "
+            "cannot generate complete third-party notices."
+        ) from error
+
+
+def _python_components(
+    requirements: list[Requirement], category: str
+) -> list[dict[str, object]]:
+    direct = {_normalize_name(item.name) for item in requirements}
+    pending = [item for item in requirements if _applies(item)]
     found: dict[str, metadata.Distribution] = {}
+    processed: set[tuple[str, frozenset[str]]] = set()
     while pending:
         requirement = pending.pop()
         key = _normalize_name(requirement.name)
-        if key in found:
+        extras = frozenset(requirement.extras)
+        if (key, extras) in processed:
             continue
-        try:
-            distribution = metadata.distribution(key)
-        except metadata.PackageNotFoundError:
-            continue
-        found[key] = distribution
+        processed.add((key, extras))
+        if key not in found:
+            found[key] = _installed_distribution(requirement)
+        distribution = found[key]
         pending.extend(
             child
             for child in map(Requirement, distribution.requires or [])
-            if _applies(child)
+            if any(_applies(child, extra) for extra in extras | {""})
         )
     return [
         {
             "name": distribution.metadata["Name"],
             "version": distribution.version,
             "license": _license_of(distribution.metadata),
-            "category": "Python",
+            "category": category,
             "direct": key in direct,
             "url": _homepage_of(distribution.metadata),
         }
@@ -142,8 +151,8 @@ def _python_components() -> list[dict[str, object]]:
     ]
 
 
-def _applies(requirement: Requirement) -> bool:
-    return requirement.marker is None or requirement.marker.evaluate({"extra": ""})
+def _applies(requirement: Requirement, extra: str = "") -> bool:
+    return requirement.marker is None or requirement.marker.evaluate({"extra": extra})
 
 
 def _javascript_components() -> list[dict[str, object]]:
@@ -173,6 +182,8 @@ def _application_version() -> str:
 
 
 def build_notices() -> dict[str, object]:
+    downloader = _installed_distribution(Requirement("eduescale-downloader"))
+    contracts = _installed_distribution(Requirement("eduescale-contracts"))
     return {
         "application": {
             "name": "EduEscale",
@@ -181,7 +192,15 @@ def build_notices() -> dict[str, object]:
             "copyright": APPLICATION_COPYRIGHT,
         },
         "components": [
-            *_python_components(),
+            *_python_components(_runtime_requirements(), "Desktop · Python"),
+            *_python_components(
+                list(map(Requirement, downloader.requires or [])),
+                "Downloader · Python",
+            ),
+            *_python_components(
+                list(map(Requirement, contracts.requires or [])),
+                "Contracts · Python",
+            ),
             *_javascript_components(),
             *STATIC_COMPONENTS,
         ],

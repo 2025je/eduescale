@@ -68,6 +68,11 @@ con `decode_event`; utilizan una versión propia. El snapshot no reemplaza el
 [formato `.eduescale`](./format/README.md).
 
 Pruebas desde la raíz: `uv run --project eduescale-contracts --group test pytest eduescale-contracts\tests`.
+También pueden ejecutarse en un entorno Nox independiente con su propio lock:
+`uv run --locked --group nox nox -s tests_contracts`.
+Esta sesión instala los proyectos sin modo editable.
+Para lint y tipos independientes:
+`uv run --locked --group nox nox -s lint_contracts`.
 En Windows con Python 3.11 y rutas con caracteres no ASCII, usar
 `uv run --project eduescale-contracts --python 3.11 --no-editable --reinstall-package eduescale-contracts --group test pytest eduescale-contracts\tests`.
 Esta alternativa reinstala una copia al ejecutar el comando, para incluir
@@ -75,4 +80,8 @@ los cambios. Evita la interpretación del archivo `.pth` editable con la
 codificación local de Python 3.11.
 Para probar Kotlin de forma independiente, usando el wrapper de Android:
 `eduescale-mobile\gradlew.bat -p eduescale-contracts\kotlin test ktlintCheck`.
+La sesión Nox equivalente es
+`uv run --locked --group nox nox -s tests_contracts_kotlin`.
 Android también incorpora el módulo como `:contracts`.
+La distribución local de wheels y los rangos de compatibilidad se describen en
+el [README raíz](../README.md).

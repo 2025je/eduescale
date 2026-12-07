@@ -131,7 +131,9 @@ StyledDialog {
             Layout.fillWidth: true
             visible: !root.showLicense
             text: "EduEscale usa los siguientes componentes de terceros, "
-                + "cada uno bajo su propia licencia."
+                + "cada uno bajo su propia licencia. Las dependencias compartidas "
+                + "aparecen en cada proyecto que las utiliza; «Directa» y «Transitiva» "
+                + "se refieren a ese proyecto."
             color: EduStyle.Style.mutedTextColor
             wrapMode: Text.WordWrap
         }
