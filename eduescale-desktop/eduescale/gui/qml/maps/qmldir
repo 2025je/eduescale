@@ -1,3 +1,9 @@
 module EduEscale.Gui.Maps
 DistrictMap 1.0 DistrictMap.qml
+DistrictMapControls 1.0 DistrictMapControls.qml
+SchoolMapLayer 1.0 SchoolMapLayer.qml
+MapStyleSelector 1.0 MapStyleSelector.qml
+MapStateManager 1.0 MapStateManager.qml
+TravelMapLayer 1.0 TravelMapLayer.qml
+TravelSettingsPopup 1.0 TravelSettingsPopup.qml
 MapSelectionState 1.0 MapSelectionState.qml

@@ -1,5 +1,24 @@
 window.mapTestScripts = window.mapTestScripts || {};
 Object.assign(window.mapTestScripts, {
+    async checkOfflineViewport(count, presentId, absentId, timeout = 15000) {
+        const deadline = Date.now() + timeout;
+        while (true) {
+            const data = await map.getSource('schools-live').getData();
+            const ids = new Set(data.features.map(feature => feature.id));
+            const present = data.features.find(feature => feature.id === presentId);
+            const rendered = present && map.queryRenderedFeatures(
+                map.project(present.geometry.coordinates), {layers: ['school-points']}
+            ).some(feature => feature.id === presentId);
+            if (data.features.length === count && ids.has(presentId) && !ids.has(absentId) && rendered) {
+                if (performance.memory && performance.memory.usedJSHeapSize > 256 * 1024 * 1024)
+                    throw new Error('El mapa superó el límite de memoria JavaScript');
+                return;
+            }
+            if (Date.now() >= deadline)
+                throw new Error(`Los marcadores visibles no coinciden con la extensión: ${data.features.length}/${count}, presente=${ids.has(presentId)}, ausente=${!ids.has(absentId)}, dibujado=${Boolean(rendered)}`);
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+    },
     positionOfflineSchool(schoolId) {
         map.getSource('schools-live').setData({
             type: 'FeatureCollection',
@@ -34,6 +53,17 @@ Object.assign(window.mapTestScripts, {
             map.getLayoutProperty('boundary-fill', 'visibility') !== 'visible'
         ) {
             throw new Error('La capa offline no está visible');
+        }
+    },
+    async checkOfflineClassification(schoolId) {
+        const deadline = Date.now() + 10000;
+        while (true) {
+            const data = await map.getSource('schools-live').getData();
+            const feature = data.features.find(item => item.id === schoolId);
+            if (feature && feature.properties.gestionTipo === 'mixta' &&
+                    feature.properties.nivelGlifos === 'P · S') return;
+            if (Date.now() >= deadline) throw new Error('La clasificación offline no se actualizó');
+            await new Promise(resolve => setTimeout(resolve, 50));
         }
     },
     async waitForSchoolAndBoundary() {

@@ -2,6 +2,7 @@ import threading
 
 from eduescale.application.errors import DataAccessError
 from eduescale.gui.adapters.offline_map import OfflineMapRunner
+from eduescale.gui.adapters.school_spatial_index import SchoolSpatialIndex
 
 
 def test_offline_map_discards_batches_from_cancelled_database(tmp_path, qtbot):
@@ -27,9 +28,11 @@ def test_offline_map_discards_batches_from_cancelled_database(tmp_path, qtbot):
     runner = OfflineMapRunner(UseCases())
     batches = []
     details = []
-    runner.schoolsReceived.connect(batches.append)
-    runner.detailsReceived.connect(details.append)
+    runner.viewportReceived.connect(
+        lambda values, exceeded: (batches.append(values), details.append(exceeded))
+    )
     try:
+        runner.set_viewport((-180, -90, 180, 90))
         runner.start(tmp_path / "first.sqlite3")
         qtbot.waitUntil(first_started.is_set, timeout=5000)
         with qtbot.waitSignal(runner.finished, timeout=5000):
@@ -37,14 +40,14 @@ def test_offline_map_discards_batches_from_cancelled_database(tmp_path, qtbot):
             release_first.set()
         assert len(batches) == 1
         assert batches[0][0]["latitud"] == -3.7
-        assert len(details) == 1
-        assert details[0][0]["nombre"] == "second.sqlite3"
+        assert details == [False]
+        assert batches[0][0]["nombre"] == "second.sqlite3"
     finally:
         release_first.set()
         runner.shutdown()
 
 
-def test_offline_map_updates_school_details_without_duplicate_points(tmp_path, qtbot):
+def test_offline_map_updates_marker_classification_across_batches(tmp_path, qtbot):
     class UseCases:
         def stream_schools(self, _path, _cancelled, batch):
             school = {
@@ -52,24 +55,42 @@ def test_offline_map_updates_school_details_without_duplicate_points(tmp_path, q
                 "codigo_local": "123",
                 "latitud": -12.1,
                 "longitud": -77.2,
+                "gestion": "publica",
             }
-            batch([{**school, "nivel": "primaria", "alumnos": 10}])
-            batch([{**school, "nivel": "secundaria", "alumnos": 20}])
+            batch(
+                [
+                    {
+                        **school,
+                        "nivel": "primaria",
+                        "gestion_dependencia": "A1",
+                        "alumnos": 10,
+                    }
+                ]
+            )
+            batch(
+                [
+                    {
+                        **school,
+                        "nivel": "secundaria",
+                        "gestion_dependencia": "A4",
+                        "alumnos": 20,
+                    }
+                ]
+            )
+            batch([{**school, "nivel": "secundaria", "gestion_dependencia": "A4"}])
 
     runner = OfflineMapRunner(UseCases())
-    points = []
     details = []
-    runner.schoolsReceived.connect(points.extend)
-    runner.detailsReceived.connect(details.extend)
+    runner.viewportReceived.connect(lambda values, _exceeded: details.extend(values))
     try:
+        runner.set_viewport((-180, -90, 180, 90))
         with qtbot.waitSignal(runner.finished, timeout=5000):
             runner.start(tmp_path / "schools.sqlite3")
-        assert len(details) == 2
-        assert len(points) == 1
-        assert details[0]["alumnos"] == 10
-        assert details[1]["schoolId"] == points[0]["schoolId"]
-        assert details[1]["alumnos"] == 30
-        assert details[1]["niveles"] == ["primaria", "secundaria"]
+        assert len(details) == 1
+        assert details[0]["gestionTipo"] == "mixta"
+        assert details[0]["nivelGlifos"] == "P · S"
+        assert details[0]["alumnos"] == 30
+        assert details[0]["niveles"] == ["primaria", "secundaria"]
     finally:
         runner.shutdown()
 
@@ -88,4 +109,46 @@ def test_offline_map_reports_database_errors(tmp_path, qtbot):
         assert errors == ["base dañada"]
         assert signal.args == ["base dañada"]
     finally:
+        runner.shutdown()
+
+
+def test_offline_map_discards_obsolete_viewport(tmp_path, qtbot, monkeypatch):
+    query_started = threading.Event()
+    release_query = threading.Event()
+    original_visible = SchoolSpatialIndex.visible
+
+    def blocked_visible(index, bounds, limit, cancelled):
+        if bounds[0] == -80:
+            query_started.set()
+            assert release_query.wait(5)
+        return original_visible(index, bounds, limit, cancelled)
+
+    monkeypatch.setattr(SchoolSpatialIndex, "visible", blocked_visible)
+
+    class UseCases:
+        def stream_schools(self, _path, _cancelled, batch):
+            batch(
+                [
+                    {"codigo_local": "first", "longitud": -77, "latitud": -12},
+                    {"codigo_local": "second", "longitud": -73, "latitud": -4},
+                ]
+            )
+
+    runner = OfflineMapRunner(UseCases())
+    received = []
+    runner.viewportReceived.connect(
+        lambda values, exceeded: received.append((values, exceeded))
+    )
+    try:
+        runner.set_viewport((-80, -15, -75, -10))
+        runner.start(tmp_path / "schools.sqlite3")
+        qtbot.waitUntil(query_started.is_set, timeout=5000)
+        with qtbot.waitSignal(runner.finished, timeout=5000):
+            runner.set_viewport((-74, -5, -72, -3))
+            release_query.set()
+        assert len(received) == 1
+        assert received[0][0][0]["codigoLocal"] == "second"
+        assert not received[0][1]
+    finally:
+        release_query.set()
         runner.shutdown()

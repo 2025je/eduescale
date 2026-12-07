@@ -1,11 +1,16 @@
 import ctypes
 import hashlib
+import logging
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
+import time
 from collections.abc import Callable
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from time import perf_counter
 from typing import Any
@@ -16,6 +21,11 @@ from eduescale.application.errors import SearchCancelled
 
 ROAD_RELEASE = "https://github.com/2025je/eduescale/releases/download/vial-peru"
 MAX_ROAD_AREA_MINUTES = 120
+DOWNLOAD_RETRIES = 3
+DOWNLOAD_BACKOFF = 0.5
+DOWNLOAD_BACKOFF_MAX = 8.0
+DOWNLOAD_RETRY_AFTER_MAX = 30.0
+LOGGER = logging.getLogger(__name__)
 
 
 class RoadActorCache:
@@ -34,13 +44,105 @@ class RoadActorCache:
         return self._actor
 
 
+def _wait_for_download_retry(
+    error: requests.RequestException,
+    attempt: int,
+    cancelled: Callable[[], bool],
+    status: Callable[[str], None] | None,
+) -> None:
+    if cancelled():
+        raise SearchCancelled
+    response = error.response
+    retryable = isinstance(
+        error,
+        (
+            requests.ConnectionError,
+            requests.Timeout,
+            requests.exceptions.ChunkedEncodingError,
+        ),
+    ) or (
+        isinstance(error, requests.HTTPError)
+        and response is not None
+        and (response.status_code == 429 or 500 <= response.status_code <= 599)
+    )
+    if not retryable or attempt >= DOWNLOAD_RETRIES:
+        raise error
+    delay = min(DOWNLOAD_BACKOFF * (2**attempt), DOWNLOAD_BACKOFF_MAX)
+    if response is not None:
+        retry_after = response.headers.get("Retry-After", "")
+        if retry_after.isascii() and retry_after.isdigit():
+            try:
+                delay = max(delay, min(int(retry_after), DOWNLOAD_RETRY_AFTER_MAX))
+            except ValueError:
+                LOGGER.warning("Invalid Retry-After header for road graph download.")
+        elif retry_after:
+            try:
+                date = parsedate_to_datetime(retry_after)
+                if date.tzinfo is None:
+                    date = date.replace(tzinfo=timezone.utc)
+                delay = max(
+                    delay,
+                    min(
+                        max(0.0, (date - datetime.now(timezone.utc)).total_seconds()),
+                        DOWNLOAD_RETRY_AFTER_MAX,
+                    ),
+                )
+            except (TypeError, ValueError, OverflowError):
+                LOGGER.warning("Invalid Retry-After header for road graph download.")
+    message = (
+        f"Error de descarga: {error}. "
+        f"Reintentando ({attempt + 1}/{DOWNLOAD_RETRIES})..."
+    )
+    LOGGER.warning("%s", message)
+    if status is not None:
+        status(message)
+    while delay > 0:
+        if cancelled():
+            raise SearchCancelled
+        interval = min(delay, 0.1)
+        time.sleep(interval)
+        delay -= interval
+    if cancelled():
+        raise SearchCancelled
+
+
+def _check_download_space(directory: Path, required: int) -> None:
+    free = shutil.disk_usage(directory).free
+    if free < required:
+        raise OSError(
+            "Espacio insuficiente para descargar la red vial: "
+            f"se necesitan {required} bytes y hay {free} bytes disponibles."
+        )
+
+
+def _response_length(response: requests.Response) -> int | None:
+    value = response.headers.get("Content-Length")
+    if value is None:
+        return None
+    if not value.isascii() or not value.isdigit():
+        raise ValueError("El tamaño de la descarga de la red vial no es válido.")
+    return int(value)
+
+
 def download_graph(
-    graph: Path, cancelled: Callable[[], bool], progress: Callable[[int, int], None]
+    graph: Path,
+    cancelled: Callable[[], bool],
+    progress: Callable[[int, int], None],
+    status: Callable[[str], None] | None = None,
 ) -> None:
     graph.parent.mkdir(parents=True, exist_ok=True)
-    with requests.get(f"{ROAD_RELEASE}/peru.tar.sha256", timeout=30) as response:
-        response.raise_for_status()
-        parts = response.text.split()
+    for attempt in range(DOWNLOAD_RETRIES + 1):
+        if cancelled():
+            raise SearchCancelled
+        try:
+            with requests.get(
+                f"{ROAD_RELEASE}/peru.tar.sha256", timeout=30
+            ) as response:
+                response.raise_for_status()
+                parts = response.text.split()
+            break
+        except requests.RequestException as error:
+            _wait_for_download_retry(error, attempt, cancelled, status)
     if not parts:
         raise ValueError("El checksum de la red vial está vacío.")
     checksum = parts[0].lower()
@@ -54,27 +156,111 @@ def download_graph(
     try:
         digest = hashlib.sha256()
         received = 0
-        with requests.get(
-            f"{ROAD_RELEASE}/peru.tar", stream=True, timeout=30
-        ) as response:
-            response.raise_for_status()
-            total = int(response.headers.get("Content-Length", "0"))
-            with temporary_path.open("wb") as target:
-                for chunk in response.iter_content(chunk_size=64 * 1024):
-                    if cancelled():
-                        raise SearchCancelled
-                    if chunk:
-                        target.write(chunk)
-                        digest.update(chunk)
-                        received += len(chunk)
-                        progress(received, total)
-                target.flush()
-                os.fsync(target.fileno())
+        total: int | None = None
+        validator = ""
+        with temporary_path.open("wb") as target:
+            for attempt in range(DOWNLOAD_RETRIES + 1):
+                if cancelled():
+                    raise SearchCancelled
+                headers = {"Accept-Encoding": "identity"}
+                if received:
+                    headers["Range"] = f"bytes={received}-"
+                    if validator:
+                        headers["If-Range"] = validator
+                try:
+                    with requests.get(
+                        f"{ROAD_RELEASE}/peru.tar",
+                        headers=headers,
+                        stream=True,
+                        timeout=30,
+                    ) as response:
+                        response.raise_for_status()
+                        encoding = response.headers.get("Content-Encoding", "identity")
+                        if encoding.lower() != "identity":
+                            raise ValueError(
+                                "La descarga de la red vial usa una codificación no compatible."
+                            )
+                        length = _response_length(response)
+                        if received and response.status_code == 206:
+                            content_range = response.headers.get("Content-Range", "")
+                            match = re.fullmatch(
+                                r"bytes (\d+)-(\d+)/(\d+)", content_range
+                            )
+                            if match is None:
+                                raise ValueError(
+                                    "El rango de la descarga de la red vial no es válido."
+                                )
+                            start, end, size = map(int, match.groups())
+                            if (
+                                start != received
+                                or end != size - 1
+                                or start > end
+                                or (total is not None and size != total)
+                                or (length is not None and length != size - start)
+                            ):
+                                raise ValueError(
+                                    "El rango de la descarga de la red vial no coincide."
+                                )
+                            total = size
+                        elif response.status_code == 200:
+                            if received:
+                                target.seek(0)
+                                target.truncate()
+                                digest = hashlib.sha256()
+                                received = 0
+                            total = length
+                            etag = response.headers.get("ETag", "")
+                            validator = (
+                                etag
+                                if etag and not etag.startswith("W/")
+                                else response.headers.get("Last-Modified", "")
+                            )
+                        else:
+                            raise ValueError(
+                                "La respuesta de la descarga de la red vial no es válida."
+                            )
+                        if total is not None:
+                            _check_download_space(graph.parent, total - received)
+                        else:
+                            _check_download_space(graph.parent, 1)
+                        if status is not None:
+                            status("")
+                        progress(received, total or 0)
+                        for chunk in response.iter_content(chunk_size=64 * 1024):
+                            if cancelled():
+                                raise SearchCancelled
+                            if not chunk:
+                                continue
+                            if total is not None and len(chunk) > total - received:
+                                raise ValueError(
+                                    "La descarga de la red vial supera el tamaño indicado."
+                                )
+                            if total is None:
+                                _check_download_space(graph.parent, len(chunk))
+                            target.write(chunk)
+                            digest.update(chunk)
+                            received += len(chunk)
+                            progress(received, total or 0)
+                        if total is not None and received != total:
+                            raise requests.ConnectionError(
+                                f"La descarga se interrumpió tras {received} de {total} bytes."
+                            )
+                    break
+                except requests.RequestException as error:
+                    if total is not None and received == total and received:
+                        if digest.hexdigest() != checksum:
+                            raise ValueError(
+                                "La descarga de la red vial está incompleta o dañada."
+                            ) from error
+                        break
+                    _wait_for_download_retry(error, attempt, cancelled, status)
+            target.flush()
+            os.fsync(target.fileno())
         if cancelled():
             raise SearchCancelled
         if (
             not received
-            or (total and received != total)
+            or (total is not None and received != total)
             or digest.hexdigest() != checksum
         ):
             raise ValueError("La descarga de la red vial está incompleta o dañada.")

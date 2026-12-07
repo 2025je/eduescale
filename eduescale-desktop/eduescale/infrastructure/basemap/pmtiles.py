@@ -19,6 +19,9 @@ COMPRESSION_NONE = 1
 COMPRESSION_GZIP = 2
 MAX_RANGE_GAP = 64 * 1024
 MAX_RANGE_SIZE = 16 * 1024 * 1024
+MAX_DIRECTORY_ENTRIES = 1_000_000
+MAX_DIRECTORY_SIZE = 10 + 40 * MAX_DIRECTORY_ENTRIES
+MAX_UINT64 = (1 << 64) - 1
 WORKERS = 8
 RETRIES = 3
 USER_AGENT = "EduEscaleDesktop/1.0 (+https://github.com/2025je/eduescale)"
@@ -74,14 +77,20 @@ class Entry:
 
 
 def read_varint(data: bytes, position: int) -> tuple[int, int]:
-    result = shift = 0
-    while True:
+    if position < 0:
+        raise ValueError("La posición del varint PMTiles no es válida.")
+    result = 0
+    for index in range(10):
+        if position >= len(data):
+            raise ValueError("El varint PMTiles está incompleto.")
         byte = data[position]
         position += 1
-        result |= (byte & 0x7F) << shift
+        if index == 9 and byte > 1:
+            raise ValueError("El varint PMTiles excede 64 bits.")
+        result |= (byte & 0x7F) << (7 * index)
         if byte < 0x80:
             return result, position
-        shift += 7
+    raise ValueError("El varint PMTiles es demasiado largo.")
 
 
 def write_varint(value: int) -> bytes:
@@ -101,12 +110,46 @@ def decompress(data: bytes, compression: int) -> bytes:
     raise ValueError("La compresión del archivo PMTiles no es compatible.")
 
 
+def decompress_directory(data: bytes, compression: int) -> bytes:
+    if compression == COMPRESSION_NONE:
+        result = data
+    elif compression == COMPRESSION_GZIP:
+        try:
+            decoder = zlib.decompressobj(zlib.MAX_WBITS | 32)
+            result = decoder.decompress(data, MAX_DIRECTORY_SIZE + 1)
+        except zlib.error as error:
+            raise ValueError(
+                "El directorio PMTiles comprimido no es válido."
+            ) from error
+        if len(result) > MAX_DIRECTORY_SIZE or decoder.unconsumed_tail:
+            raise ValueError("El directorio PMTiles es demasiado grande.")
+        if not decoder.eof:
+            raise ValueError("El directorio PMTiles comprimido está incompleto.")
+        if decoder.unused_data:
+            raise ValueError(
+                "El directorio PMTiles comprimido contiene datos adicionales."
+            )
+    else:
+        raise ValueError("La compresión del archivo PMTiles no es compatible.")
+    if len(result) > MAX_DIRECTORY_SIZE:
+        raise ValueError("El directorio PMTiles es demasiado grande.")
+    return result
+
+
 def parse_directory(data: bytes) -> list[Entry]:
     count, position = read_varint(data, 0)
+    if count > MAX_DIRECTORY_ENTRIES:
+        raise ValueError("El directorio PMTiles tiene demasiadas entradas.")
+    if count > (len(data) - position) // 4:
+        raise ValueError("El directorio PMTiles está incompleto.")
     tile_ids: list[int] = []
     last = 0
-    for _ in range(count):
+    for index in range(count):
         delta, position = read_varint(data, position)
+        if (index and delta == 0) or delta > MAX_UINT64 - last:
+            raise ValueError(
+                "Los identificadores del directorio PMTiles no son válidos."
+            )
         last += delta
         tile_ids.append(last)
     run_lengths = []
@@ -116,17 +159,35 @@ def parse_directory(data: bytes) -> list[Entry]:
     lengths = []
     for _ in range(count):
         value, position = read_varint(data, position)
+        if value == 0:
+            raise ValueError(
+                "La longitud de una entrada del directorio PMTiles es cero."
+            )
         lengths.append(value)
     entries: list[Entry] = []
     for index in range(count):
         value, position = read_varint(data, position)
-        if value == 0 and index > 0:
+        if value == 0:
+            if index == 0:
+                raise ValueError(
+                    "El primer offset del directorio PMTiles no es válido."
+                )
             offset = entries[index - 1].offset + entries[index - 1].length
         else:
             offset = value - 1
+        if lengths[index] > MAX_UINT64 - offset:
+            raise ValueError("El offset del directorio PMTiles excede 64 bits.")
+        if run_lengths[index] and run_lengths[index] - 1 > MAX_UINT64 - tile_ids[index]:
+            raise ValueError(
+                "El rango de teselas del directorio PMTiles excede 64 bits."
+            )
+        if index and entries[-1].run_length > tile_ids[index] - entries[-1].tile_id:
+            raise ValueError("Las entradas del directorio PMTiles se superponen.")
         entries.append(
             Entry(tile_ids[index], offset, lengths[index], run_lengths[index])
         )
+    if position != len(data):
+        raise ValueError("El directorio PMTiles contiene datos adicionales.")
     return entries
 
 
@@ -235,7 +296,13 @@ def plan_extract(
 ) -> ExtractPlan:
     first = reader.read(0, 16384)
     header = Header.parse(first)
-    root = decompress(
+    if (
+        header.root_offset < HEADER_LENGTH
+        or header.root_length == 0
+        or header.root_offset + header.root_length > min(len(first), 16384)
+    ):
+        raise ValueError("El directorio raíz PMTiles está incompleto o fuera de rango.")
+    root = decompress_directory(
         first[header.root_offset : header.root_offset + header.root_length],
         header.internal_compression,
     )
@@ -246,6 +313,7 @@ def plan_extract(
     wanted = wanted_tile_ids(bounds, max_zoom)
     upper = 1 << 62
     found: list[Entry] = []
+    seen_leaves: set[tuple[int, int]] = set()
     level: list[tuple[list[Entry], int]] = [(parse_directory(root), upper)]
     with ThreadPoolExecutor(max_workers=WORKERS) as executor:
         while level:
@@ -254,6 +322,16 @@ def plan_extract(
             leaves: list[tuple[Entry, int]] = []
             for entries, limit in level:
                 for index, entry in enumerate(entries):
+                    section_length = (
+                        header.data_length if entry.run_length else header.leaf_length
+                    )
+                    if (
+                        entry.offset > section_length
+                        or entry.length > section_length - entry.offset
+                    ):
+                        raise ValueError(
+                            "Una entrada del directorio PMTiles está fuera de rango."
+                        )
                     end = (
                         entries[index + 1].tile_id
                         if index + 1 < len(entries)
@@ -265,13 +343,23 @@ def plan_extract(
                         ):
                             found.append(entry)
                     elif _has_wanted(wanted, entry.tile_id, end):
+                        leaf = (entry.offset, entry.length)
+                        if leaf in seen_leaves:
+                            raise ValueError(
+                                "El directorio PMTiles contiene referencias repetidas."
+                            )
+                        seen_leaves.add(leaf)
                         leaves.append((entry, end))
 
             def fetch(item: tuple[Entry, int]) -> tuple[list[Entry], int]:
                 entry, end = item
                 data = reader.read(header.leaf_offset + entry.offset, entry.length)
+                if len(data) != entry.length:
+                    raise ValueError(
+                        "El directorio PMTiles descargado está incompleto."
+                    )
                 return parse_directory(
-                    decompress(data, header.internal_compression)
+                    decompress_directory(data, header.internal_compression)
                 ), end
 
             level = list(executor.map(fetch, leaves))

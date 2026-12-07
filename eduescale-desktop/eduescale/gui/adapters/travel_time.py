@@ -1,19 +1,16 @@
 import json
-import logging
 import math
-import sys
-import threading
 from pathlib import Path
-from time import perf_counter
 
-from PySide6.QtCore import Property, QObject, QRunnable, QThreadPool, Signal, Slot
+from PySide6.QtCore import Property, QObject, QThreadPool, Signal, Slot
 
-from eduescale.application.errors import SearchCancelled
 from eduescale.domain.travel_time import (
     road_extent_circle,
     straight_line_area,
     straight_line_seconds,
 )
+from eduescale.gui.adapters import travel_jobs
+from eduescale.gui.adapters.road_graph import RoadGraphManager
 from eduescale.infrastructure.routing.roads import (
     MAX_ROAD_AREA_MINUTES,
     RoadActorCache,
@@ -23,398 +20,20 @@ from eduescale.infrastructure.routing.roads import (
     road_metrics_many,
 )
 
-LOGGER = logging.getLogger(__name__)
-
-
-class _DownloadSignals(QObject):
-    progress = Signal(int, int)
-    completed = Signal()
-    failed = Signal(str)
-    finished = Signal()
-
-
-class _DownloadJob(QRunnable):
-    def __init__(self, path: Path):
-        super().__init__()
-        self.path = path
-        self.cancelled = threading.Event()
-        self.signals = _DownloadSignals()
-        self._last_progress = 0
-
-    def run(self):
-        try:
-            download_graph(self.path, self.cancelled.is_set, self._progress)
-        except SearchCancelled:
-            pass
-        except Exception as error:
-            LOGGER.exception("Could not download the offline road graph.")
-            self.signals.failed.emit(str(error))
-        else:
-            self.signals.completed.emit()
-        finally:
-            self.signals.finished.emit()
-
-    def _progress(self, received: int, total: int) -> None:
-        if received - self._last_progress >= 1024 * 1024 or received == total:
-            self._last_progress = received
-            self.signals.progress.emit(received, total)
-
-
-class RoadGraphManager(QObject):
-    stateChanged = Signal()
-
-    def __init__(self, data_directory: Path, parent: QObject | None = None):
-        super().__init__(parent)
-        self.path = data_directory / "routing" / "peru.tar"
-        self._pool = QThreadPool(self)
-        self._job: _DownloadJob | None = None
-        self._busy = False
-        self._progress = 0
-        self._total = 0
-        self._error = ""
-
-    @Property(bool, constant=True)
-    def supported(self) -> bool:
-        return sys.version_info >= (3, 12)
-
-    @Property(bool, notify=stateChanged)
-    def available(self) -> bool:
-        return self.path.is_file()
-
-    @Property(bool, notify=stateChanged)
-    def busy(self) -> bool:
-        return self._busy
-
-    @Property(float, notify=stateChanged)
-    def progress(self) -> float:
-        return self._progress / self._total if self._total else 0
-
-    @Property(str, notify=stateChanged)
-    def error(self) -> str:
-        return self._error
-
-    @Slot()
-    def download(self) -> None:
-        if self._busy:
-            return
-        if not self.supported:
-            self._error = "Las rutas por carretera requieren Python 3.12 o superior."
-            self.stateChanged.emit()
-            return
-        job = _DownloadJob(self.path)
-        job.signals.progress.connect(self._set_progress)
-        job.signals.completed.connect(self._completed)
-        job.signals.failed.connect(self._failed)
-        job.signals.finished.connect(self._finished)
-        self._job = job
-        self._busy = True
-        self._progress = 0
-        self._total = 0
-        self._error = ""
-        self.stateChanged.emit()
-        self._pool.start(job)
-
-    @Slot(int, int)
-    def _set_progress(self, received: int, total: int) -> None:
-        self._progress = received
-        self._total = total
-        self.stateChanged.emit()
-
-    @Slot()
-    def _completed(self) -> None:
-        self.stateChanged.emit()
-
-    @Slot(str)
-    def _failed(self, error: str) -> None:
-        self._error = error
-        self.stateChanged.emit()
-
-    @Slot()
-    def _finished(self) -> None:
-        self._job = None
-        self._busy = False
-        self.stateChanged.emit()
-
-    def shutdown(self) -> None:
-        if self._job is not None:
-            self._job.cancelled.set()
-        self._pool.waitForDone()
-        self._job = None
-
-
-class _TravelSignals(QObject):
-    areaReady = Signal(int, str, str, object)
-    completed = Signal(int)
-    failed = Signal(int, str)
-    finished = Signal(int)
-
-
-class _TravelJob(QRunnable):
-    def __init__(
-        self,
-        request_id: int,
-        origin: tuple[float, float],
-        seconds: float,
-        method: str,
-        transport: str,
-        speed: float,
-        graph: Path,
-        cache: RoadActorCache | None = None,
-    ):
-        super().__init__()
-        self.request_id = request_id
-        self.origin = origin
-        self.seconds = seconds
-        self.method = method
-        self.transport = transport
-        self.speed = speed
-        self.graph = graph
-        self.cache = cache or RoadActorCache()
-        self.queued_at = perf_counter()
-        self.cancelled = threading.Event()
-        self.signals = _TravelSignals()
-
-    def run(self):
-        try:
-            if self.cancelled.is_set():
-                raise SearchCancelled
-            if self.method in {"straight", "both"}:
-                area = straight_line_area(self.origin, self.seconds, self.speed)
-                self._publish_area("straight", area)
-            if self.method in {"road", "both"}:
-                measurements: dict[str, float] = {
-                    "queue": perf_counter() - self.queued_at
-                }
-
-                def record_road_timings(preparation: float, calculation: float) -> None:
-                    measurements["preparation"] = preparation
-                    measurements["calculation"] = calculation
-
-                area = road_area(
-                    self.graph,
-                    self.origin,
-                    int(self.seconds / 60),
-                    self.transport,
-                    self.cancelled.is_set,
-                    cache=self.cache,
-                    timings=record_road_timings,
-                )
-                circle = road_extent_circle(self.origin, area)
-                self._publish_area("road-circle", circle)
-                self._publish_area("road", area, measurements)
-            if self.cancelled.is_set():
-                raise SearchCancelled
-            self.signals.completed.emit(self.request_id)
-        except SearchCancelled:
-            pass
-        except Exception as error:
-            LOGGER.exception("Could not calculate the school travel area.")
-            self.signals.failed.emit(self.request_id, str(error))
-        finally:
-            self.signals.finished.emit(self.request_id)
-
-    def _publish_area(
-        self,
-        method: str,
-        area: dict[str, object],
-        measurements: dict[str, float] | None = None,
-    ) -> None:
-        if self.cancelled.is_set():
-            raise SearchCancelled
-        started = perf_counter()
-        area_json = json.dumps(area, allow_nan=False, separators=(",", ":"))
-        if measurements is not None:
-            measurements["serialization"] = perf_counter() - started
-        self.signals.areaReady.emit(
-            self.request_id, method, area_json, measurements or {}
-        )
-
-
-class _SchoolMetricsSignals(QObject):
-    completed = Signal(int, str, str, float, float)
-    failed = Signal(int, str, str, str)
-    finished = Signal(int)
-
-
-class _SchoolMetricsJob(QRunnable):
-    def __init__(
-        self,
-        request_id: int,
-        school_id: str,
-        origin: tuple[float, float],
-        destination: tuple[float, float],
-        methods: tuple[str, ...],
-        transport: str,
-        speed: float,
-        graph: Path,
-        cache: RoadActorCache,
-    ):
-        super().__init__()
-        self.request_id = request_id
-        self.school_id = school_id
-        self.origin = origin
-        self.destination = destination
-        self.methods = methods
-        self.transport = transport
-        self.speed = speed
-        self.graph = graph
-        self.cache = cache
-        self.cancelled = threading.Event()
-        self.signals = _SchoolMetricsSignals()
-
-    def run(self):
-        try:
-            for method in self.methods:
-                try:
-                    if self.cancelled.is_set():
-                        raise SearchCancelled
-                    if method == "straight":
-                        seconds = straight_line_seconds(
-                            self.origin, self.destination, self.speed
-                        )
-                        distance_km = seconds * self.speed / 3600
-                    else:
-                        distance_km, seconds = road_metrics(
-                            self.graph,
-                            self.origin,
-                            self.destination,
-                            self.transport,
-                            self.cancelled.is_set,
-                            cache=self.cache,
-                        )
-                    if self.cancelled.is_set():
-                        raise SearchCancelled
-                    self.signals.completed.emit(
-                        self.request_id, self.school_id, method, distance_km, seconds
-                    )
-                except SearchCancelled:
-                    raise
-                except Exception as error:
-                    LOGGER.exception(
-                        "Could not calculate the selected school's %s travel metrics.",
-                        method,
-                    )
-                    self.signals.failed.emit(
-                        self.request_id, self.school_id, method, str(error)
-                    )
-        except SearchCancelled:
-            pass
-        finally:
-            self.signals.finished.emit(self.request_id)
-
-
-class _DistrictMetricsSignals(QObject):
-    completed = Signal(int, object)
-    failed = Signal(int, str)
-    finished = Signal(int)
-
-
-class _DistrictMetricsJob(QRunnable):
-    def __init__(
-        self,
-        request_id: int,
-        origin: tuple[float, float],
-        destinations: tuple[tuple[str, tuple[float, float]], ...],
-        transport: str,
-        speed: float,
-        graph: Path,
-        cache: RoadActorCache,
-        road_error: str,
-    ):
-        super().__init__()
-        self.request_id = request_id
-        self.origin = origin
-        self.destinations = destinations
-        self.transport = transport
-        self.speed = speed
-        self.graph = graph
-        self.cache = cache
-        self.road_error = road_error
-        self.cancelled = threading.Event()
-        self.signals = _DistrictMetricsSignals()
-
-    def run(self):
-        metrics: dict[str, dict[str, dict[str, float | str]]] = {}
-        try:
-            for code, destination in self.destinations:
-                if self.cancelled.is_set():
-                    raise SearchCancelled
-                straight: dict[str, float | str]
-                try:
-                    seconds = straight_line_seconds(
-                        self.origin, destination, self.speed
-                    )
-                    distance_km = seconds * self.speed / 3600
-                    straight = {
-                        "state": "ready",
-                        "distanceKm": distance_km,
-                        "seconds": seconds,
-                    }
-                except Exception as error:
-                    LOGGER.exception(
-                        "Could not calculate straight-line metrics for district %s.",
-                        code,
-                    )
-                    straight = {"state": "error", "error": str(error)}
-                road: dict[str, float | str]
-                if self.road_error:
-                    road = {"state": "error", "error": self.road_error}
-                else:
-                    road = {"state": "loading"}
-                metrics[code] = {
-                    "straight": straight,
-                    "road": road,
-                }
-
-            if not self.road_error:
-                try:
-                    road_results = road_metrics_many(
-                        self.graph,
-                        self.origin,
-                        [destination for _, destination in self.destinations],
-                        self.transport,
-                        self.cancelled.is_set,
-                        cache=self.cache,
-                    )
-                    if len(road_results) != len(self.destinations):
-                        raise ValueError(
-                            "El motor devolvió una cantidad incompleta de rutas."
-                        )
-                except SearchCancelled:
-                    raise
-                except Exception as error:
-                    LOGGER.exception("Could not calculate district road metrics.")
-                    for code, _ in self.destinations:
-                        metrics[code]["road"] = {
-                            "state": "error",
-                            "error": str(error),
-                        }
-                else:
-                    for (code, _), route in zip(
-                        self.destinations, road_results, strict=True
-                    ):
-                        metrics[code]["road"] = (
-                            {
-                                "state": "error",
-                                "error": "No se encontró una ruta vial hasta el distrito.",
-                            }
-                            if route is None
-                            else {
-                                "state": "ready",
-                                "distanceKm": route[0],
-                                "seconds": route[1],
-                            }
-                        )
-            if self.cancelled.is_set():
-                raise SearchCancelled
-            self.signals.completed.emit(self.request_id, metrics)
-        except SearchCancelled:
-            pass
-        except Exception as error:
-            LOGGER.exception("Could not calculate travel metrics for districts.")
-            self.signals.failed.emit(self.request_id, str(error))
-        finally:
-            self.signals.finished.emit(self.request_id)
+__all__ = [
+    "MAX_ROAD_AREA_MINUTES",
+    "RoadActorCache",
+    "RoadGraphManager",
+    "TravelTimeController",
+    "TravelTimes",
+    "download_graph",
+    "road_area",
+    "road_extent_circle",
+    "road_metrics",
+    "road_metrics_many",
+    "straight_line_area",
+    "straight_line_seconds",
+]
 
 
 class TravelTimeController(QObject):
@@ -429,7 +48,7 @@ class TravelTimeController(QObject):
         self._pool.setMaxThreadCount(1)
         self._pool.setExpiryTimeout(-1)
         self._road_cache = RoadActorCache()
-        self._jobs: dict[int, _TravelJob] = {}
+        self._jobs: dict[int, travel_jobs.TravelJob] = {}
         self._request_id = 0
         self._busy = False
         self._status = ""
@@ -439,7 +58,7 @@ class TravelTimeController(QObject):
         self._school_metrics_pool.setMaxThreadCount(1)
         self._school_metrics_pool.setExpiryTimeout(-1)
         self._school_metrics_cache = RoadActorCache()
-        self._school_metrics_jobs: dict[int, _SchoolMetricsJob] = {}
+        self._school_metrics_jobs: dict[int, travel_jobs.SchoolMetricsJob] = {}
         self._school_metrics_request_id = 0
         self._school_metrics_school_id = ""
         self._school_metrics: dict[str, dict[str, float | str]] = {}
@@ -448,7 +67,7 @@ class TravelTimeController(QObject):
         self._district_metrics_pool.setMaxThreadCount(1)
         self._district_metrics_pool.setExpiryTimeout(-1)
         self._district_metrics_cache = RoadActorCache()
-        self._district_metrics_jobs: dict[int, _DistrictMetricsJob] = {}
+        self._district_metrics_jobs: dict[int, travel_jobs.DistrictMetricsJob] = {}
         self._district_metrics_request_id = 0
         self._district_metrics: dict[str, dict[str, dict[str, float | str]]] = {}
         self._district_metrics_busy = False
@@ -540,7 +159,7 @@ class TravelTimeController(QObject):
         elif method in {"road", "both"} and minutes > MAX_ROAD_AREA_MINUTES:
             self._status = "El área por carretera admite como máximo 120 minutos."
         else:
-            job = _TravelJob(
+            job = travel_jobs.TravelJob(
                 self._request_id,
                 (latitude, longitude),
                 minutes * 60,
@@ -666,7 +285,7 @@ class TravelTimeController(QObject):
             if not runnable_methods:
                 self.stateChanged.emit()
                 return
-            job = _SchoolMetricsJob(
+            job = travel_jobs.SchoolMetricsJob(
                 request_id,
                 school_id,
                 (origin_latitude, origin_longitude),
@@ -811,7 +430,7 @@ class TravelTimeController(QObject):
         }
         self._district_metrics_busy = True
         self._district_metrics_error = ""
-        job = _DistrictMetricsJob(
+        job = travel_jobs.DistrictMetricsJob(
             self._district_metrics_request_id,
             (origin_latitude, origin_longitude),
             tuple(destinations),

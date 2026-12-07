@@ -14,8 +14,7 @@ from eduescale.gui.viewmodels.offline_map import OfflineMapViewModel
 
 def test_offline_map_viewmodel_coordinates_refresh_details_and_errors(tmp_path, qtbot):
     class Runner(QObject):
-        schoolsReceived = Signal(list)
-        detailsReceived = Signal(list)
+        viewportReceived = Signal(list, bool)
         failed = Signal(str)
         finished = Signal()
 
@@ -29,6 +28,9 @@ def test_offline_map_viewmodel_coordinates_refresh_details_and_errors(tmp_path, 
 
         def cancel(self):
             self.cancellations += 1
+
+        def set_viewport(self, bounds):
+            pass
 
         def shutdown(self):
             pass
@@ -51,7 +53,19 @@ def test_offline_map_viewmodel_coordinates_refresh_details_and_errors(tmp_path, 
     assert runner.starts == [path]
     assert runner.cancellations == 1
     with qtbot.waitSignal(model.detailsChanged, timeout=5000) as signal:
-        runner.detailsReceived.emit([{"schoolId": "1", "nombre": "Colegio"}])
+        runner.viewportReceived.emit(
+            [
+                {
+                    "schoolId": "1",
+                    "nombre": "Colegio",
+                    "longitud": -77,
+                    "latitud": -12,
+                    "gestionTipo": "publica",
+                    "nivelGlifos": "P",
+                }
+            ],
+            False,
+        )
     assert changes == [["1"]]
     assert signal.args == [["1"]]
     details = model.details("1")
@@ -187,6 +201,7 @@ def test_offline_map_reloads_after_database_update(
     resets = []
     view_model.offlineMapLocationsReceived.connect(points.extend)
     view_model.offlineMapLocationsCleared.connect(lambda: resets.append(True))
+    view_model.setOfflineMapViewport(-180, -90, 180, 90)
     view_model.setOfflineMapVisible(True)
     with qtbot.waitSignal(view_model.offlineMapLocationsReceived, timeout=5000):
         assert view_model.selectOfflineDatabase(

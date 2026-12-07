@@ -24,6 +24,12 @@
     <file alias="qml/EduEscale/Gui/Dialogs/OfflineDatabaseSummaryDialog.qml">qml/dialogs/OfflineDatabaseSummaryDialog.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/qmldir">qml/maps/qmldir</file>
     <file alias="qml/EduEscale/Gui/Maps/DistrictMap.qml">qml/maps/DistrictMap.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/DistrictMapControls.qml">qml/maps/DistrictMapControls.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/SchoolMapLayer.qml">qml/maps/SchoolMapLayer.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/MapStyleSelector.qml">qml/maps/MapStyleSelector.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/MapStateManager.qml">qml/maps/MapStateManager.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/TravelMapLayer.qml">qml/maps/TravelMapLayer.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/TravelSettingsPopup.qml">qml/maps/TravelSettingsPopup.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/MapSelectionState.qml">qml/maps/MapSelectionState.qml</file>
     <file alias="qml/EduEscale/Gui/Pages/qmldir">qml/pages/qmldir</file>
     <file alias="qml/EduEscale/Gui/Pages/SearchConfigurationPage.qml">qml/pages/SearchConfigurationPage.qml</file>

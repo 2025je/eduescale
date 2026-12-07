@@ -94,6 +94,35 @@ coordina casos de uso; `infrastructure/` implementa ESCALE, SQLite/SQLAlchemy,
 Scrapy, exportaciones y acceso al sistema operativo; `gui/` contiene la
 presentación Qt/QML, organizada en contratos, adaptadores, servicios, modelos y
 ViewModels. Pydantic valida los modelos de dominio y los manifiestos persistidos.
+
+Los casos de uso se agrupan en `application/schools`, `offline`, `geography` y
+`exports`. Los de exportación también incluyen el formato EduEscale; las
+fachadas existentes coordinan estos casos para mantener los flujos de la interfaz.
+`ListSchools` y `GetSchoolDetails` aceptan un catálogo de resultados de búsqueda
+o un índice offline, y agrupan ofertas por la misma identidad utilizada en el
+mapa, incluso cuando un colegio no tiene coordenadas. La lista se pagina con
+`offset` y `limit`; un identificador inexistente devuelve `None`.
+
+Para consultar una base offline fuera de Qt se puede construir un índice temporal:
+
+```python
+from eduescale.application.schools.list_schools import ListSchools
+from eduescale.infrastructure.persistence.local_database import (
+    SqliteOfflineDatabaseRepository,
+)
+from eduescale.infrastructure.persistence.offline_school_catalog import (
+    offline_school_catalog,
+)
+
+with offline_school_catalog(
+    database_path, SqliteOfflineDatabaseRepository(), lambda: False
+) as catalog:
+    first_page = ListSchools(catalog).execute(offset=0, limit=100)
+```
+
+La construcción recorre la base una vez y elimina el índice temporal al salir del
+contexto. El tercer argumento permite cancelar el recorrido; las consultas y la
+construcción deben ejecutarse fuera del hilo de la interfaz si la base es grande.
 `gui.application.ApplicationContainer` usa `dependency-injector` para construir
 y conectar adaptadores, casos de uso y servicios Qt. Se crea un contenedor por
 ViewModel; `gui.application.create_view_model` conserva los overrides para
@@ -106,6 +135,10 @@ existentes. Las vistas QML se agrupan en `pages/`, `components/`, `dialogs/`,
 `DataSourcePanel.qml` presenta la fuente de datos y
 `EduEscaleOptionsDialog.qml` valida las opciones de exportación;
 `MapSelectionState.qml` administra la navegación y selección jerárquica;
+`DistrictMap.qml` compone los controles, las capas de colegios y viaje, el
+selector de estilo y el gestor de preferencias del mapa. El adaptador
+`travel_time.py` conserva la interfaz pública y delega la red vial y los
+trabajos de cálculo en `road_graph.py` y `travel_jobs.py`;
 `SchoolSearchResultsPage.qml` presenta la descarga y sus resultados, y
 `OfflineMapViewModel` coordina los puntos y detalles de la base offline.
 `LocationSelectionViewModel` gestiona los desplegables de ubicación y
@@ -217,10 +250,14 @@ Secundaria, Básica Alternativa, Educación Especial, Superior Pedagógica,
 Superior Artística, Superior Tecnológica o CETPRO.
 Al usar una base offline, la casilla **Mostrar colegios de la base offline**
 del mapa de selección permite mostrar u ocultar sus colegios con coordenadas
-válidas. Está marcada por defecto; los puntos se cargan progresivamente.
+válidas. Está marcada por defecto. Se construye un índice espacial temporal sin
+modificar la base original y se cargan por lotes los colegios de la extensión
+visible. Si hay más de 10 000 colegios en la vista, el mapa pide acercarse antes
+de mostrarlos.
 Haz clic en un colegio para ver su ficha; al hacer clic fuera de los colegios
 puedes seguir seleccionando los límites geográficos. Los
-puntos corresponden a toda la base, antes de aplicar los filtros de búsqueda.
+puntos visibles corresponden a la base completa, antes de aplicar los filtros de
+búsqueda.
 En ambos mapas, **Agrupar colegios** permite activar o desactivar los grupos;
 está desmarcada por defecto y muestra los puntos individuales.
 La ficha de cada colegio con coordenadas válidas incluye dos códigos QR,
@@ -268,7 +305,10 @@ en automóvil o 5 km/h a pie por defecto); el área es un círculo aproximado y
 no sigue calles ni obstáculos.
 **Por carretera** usa una red vial offline de Perú para automóvil o a pie:
 descárgala explícitamente desde el panel (aproximadamente 425 MiB, más espacio
-temporal durante la descarga). Requiere Python 3.12 o superior. Los tiempos
+temporal durante la descarga). La descarga comprueba el espacio disponible y
+reintenta los errores temporales; si el servidor admite rangos, continúa desde
+los bytes recibidos. En caso contrario reinicia la descarga. El panel muestra los
+bytes descargados y los reintentos. Requiere Python 3.12 o superior. Los tiempos
 son estimaciones sin tráfico en tiempo real; los accesos desde el origen y los
 colegios a la red vial son aproximados y no se incluyen en el tiempo. El área
 por carretera es una isócrona aproximada de hasta 120 minutos; cerca de sus
@@ -431,7 +471,8 @@ Internet y conservan la atribución de cada proveedor en el mapa.
 El botón **Mapa offline** junto al selector extrae de Protomaps un único archivo
 PMTiles de Perú (zoom máximo 4–14, 10 por defecto; aprox. 5 MB en z8, 25 MB en
 z10, 110 MB en z12 y 450 MB en z14), más tipografías y sprites, en la carpeta de
-datos de la aplicación. Al terminar aparecen los estilos «Offline · Claro /
+datos de la aplicación. Durante la extracción se rechazan directorios PMTiles
+corruptos o con más de un millón de entradas. Al terminar aparecen los estilos «Offline · Claro /
 Oscuro / Grises», que se leen mediante el esquema propio `eduescale-map://` de
 Qt WebEngine, sin servidor ni puertos. Por encima del zoom descargado el mapa se
 amplía sin más detalle. Los demás estilos siguen requiriendo Internet.
@@ -590,8 +631,11 @@ uv run --group nox nox -s tests -- -n 2 --timeout=120
 
 El límite está expresado en segundos. Ajusta el número de procesos y el límite
 según los recursos del equipo; las pruebas QML usan Qt WebEngine.
-El CI de Desktop ejecuta las pruebas con dos procesos y un límite de 150 segundos
-por prueba, antes de ejecutar el lint y la compilación.
+El CI de Desktop ejecuta la suite Python en Windows con Python 3.10, 3.11,
+3.12 y 3.14, con dos procesos y un límite de 150 segundos por prueba. En 3.10
+y 3.11 verifica que las rutas por carretera se rechacen; en 3.12 y 3.14 comprueba
+también la importación y configuración de Valhalla, sin descargar el grafo vial.
+El lint y la compilación de Windows se ejecutan por separado con Python 3.14.
 
 Las pruebas JavaScript requieren Node.js 24 o superior y usan
 [Vitest](https://vitest.dev/) con cobertura V8. Desde `eduescale-desktop` ejecútalas con:

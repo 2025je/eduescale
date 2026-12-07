@@ -47,6 +47,39 @@ test("school locations reject invalid coordinates and duplicates", () => {
     assert.equal(updates[2].add.length, 1);
 });
 
+test("school locations update classification without duplicating markers", () => {
+    const { context, updates } = setup();
+    const point = {
+        schoolId: "001", longitud: -77, latitud: -12,
+        gestionTipo: "publica", nivelGlifos: "P",
+    };
+    context.appendSchoolLocations([point]);
+    context.appendSchoolLocations([{
+        ...point, gestionTipo: "mixta", nivelGlifos: "P · S",
+    }]);
+    assert.equal(context.schoolLayer.features.length, 1);
+    assert.equal(context.schoolLayer.features[0].properties.gestionTipo, "mixta");
+    assert.equal(context.schoolLayer.features[0].properties.nivelGlifos, "P · S");
+    assert.equal(updates[1].update[0].id, "001");
+    assert.deepEqual(
+        Array.from(updates[1].update[0].addOrUpdateProperties, property => [property.key, property.value]),
+        [["gestionTipo", "mixta"], ["nivelGlifos", "P · S"]],
+    );
+});
+
+test("school locations are removed incrementally and can be added again", () => {
+    const { context, updates } = setup();
+    const first = { schoolId: "001", longitud: -77, latitud: -12 };
+    const second = { schoolId: "002", longitud: -76, latitud: -12 };
+    context.appendSchoolLocations([first, second]);
+    context.schoolLayer.removeSchoolLocations(["001"]);
+    assert.deepEqual(Array.from(updates[1].remove), ["001"]);
+    assert.deepEqual(Array.from(context.schoolLayer.features, feature => feature.id), ["002"]);
+    context.appendSchoolLocations([first]);
+    assert.equal(context.schoolLayer.features.length, 2);
+    assert.equal(updates[2].add[0].id, "001");
+});
+
 test("school state is private and its feature list cannot be changed externally", () => {
     const { context } = setup();
     context.appendSchoolLocations([{ schoolId: "001", longitud: -77, latitud: -12 }]);

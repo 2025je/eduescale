@@ -4,6 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 
 from eduescale.application.errors import DataAccessError
+from eduescale.application.schools.get_school_details import GetSchoolDetails
 from eduescale.gui.contracts.ports import DataSource, OfflineMapRunnerPort
 from eduescale.gui.models.school_map import SchoolMapState
 from eduescale.gui.models.school_table import SchoolTableModel
@@ -58,6 +59,7 @@ class SearchOperationsViewModel(QObject):
         self.cancel_requested = False
         self._school_search_active = False
         self._school_map = SchoolMapState()
+        self._get_school_details = GetSchoolDetails(self._school_map)
         self.school_table = SchoolTableModel(self)
         self._database_update_target: Path | None = None
         workflow.started.connect(self._started)
@@ -70,8 +72,8 @@ class SearchOperationsViewModel(QObject):
         workflow.warning.connect(self._warning)
 
     def school_details(self, school_id: str) -> dict[str, object]:
-        details = self._school_map.details(school_id)
-        if details is None:
+        details = self._get_school_details.execute(school_id) if school_id else None
+        if details is None or details["longitud"] is None or details["latitud"] is None:
             LOGGER.warning("Requested details for unknown school %s.", school_id)
             return {}
         return details

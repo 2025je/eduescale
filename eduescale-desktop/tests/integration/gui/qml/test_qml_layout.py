@@ -16,6 +16,11 @@ def test_main_qml_scenarios(tmp_path, scenario):
     run_scenario(tmp_path, scenario)
 
 
+@pytest.mark.parametrize("school_count", (50_000, 100_000))
+def test_offline_map_large_database(tmp_path, school_count):
+    run_scenario(tmp_path, "offline_map_scale", str(school_count))
+
+
 def run_scenario(tmp_path, scenario, phase=None):
     environment = os.environ.copy()
     environment.setdefault("QT_QPA_PLATFORM", "offscreen")

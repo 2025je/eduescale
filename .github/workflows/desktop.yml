@@ -19,6 +19,31 @@ permissions:
   contents: read
 
 jobs:
+  python-tests:
+    name: Python ${{ matrix.python }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}\eduescale-desktop
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: "eduescale-desktop/uv.lock"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run tests with coverage and timeout
+        run: uv run --locked --python ${{ matrix.python }} --group nox nox -s tests --force-python ${{ matrix.python }} --error-on-missing-interpreters -- -n 2 --timeout=150
+        working-directory: eduescale-desktop
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -34,9 +59,6 @@ jobs:
           node-version: "24"
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
-      - name: Run tests with coverage and timeout
-        run: uv run --locked --group nox nox -s tests -- -n 2 --timeout=150
-        working-directory: eduescale-desktop
       - name: Run JavaScript tests with coverage
         run: uv run --locked --group nox nox -s js_tests
         working-directory: eduescale-desktop

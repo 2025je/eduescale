@@ -1,4 +1,5 @@
 import logging
+import math
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal, Slot
@@ -11,7 +12,9 @@ LOGGER = logging.getLogger(__name__)
 class OfflineMapViewModel(QObject):
     locationsReceived = Signal(list)
     locationsCleared = Signal()
+    locationsRemoved = Signal(list)
     detailsChanged = Signal(list)
+    limitChanged = Signal(bool)
     errorRaised = Signal(str, str)
 
     def __init__(self, runner: OfflineMapRunnerPort, parent: QObject | None = None):
@@ -20,8 +23,7 @@ class OfflineMapViewModel(QObject):
         self._initialized = False
         self._enabled = False
         self._details: dict[str, dict[str, object]] = {}
-        runner.schoolsReceived.connect(self.locationsReceived.emit)
-        runner.detailsReceived.connect(self._receive_details)
+        runner.viewportReceived.connect(self._receive_viewport)
         runner.failed.connect(self._failed)
 
     def details(self, school_id: str) -> dict[str, object]:
@@ -48,6 +50,7 @@ class OfflineMapViewModel(QObject):
         self._runner.cancel()
         self._details.clear()
         self.locationsCleared.emit()
+        self.limitChanged.emit(False)
         if (
             data_source == "offline"
             and self._enabled
@@ -56,20 +59,59 @@ class OfflineMapViewModel(QObject):
         ):
             self._runner.start(database_path)
 
+    def set_viewport(
+        self, west: float, south: float, east: float, north: float
+    ) -> None:
+        bounds = (west, south, east, north)
+        if (
+            not all(math.isfinite(value) for value in bounds)
+            or east < west
+            or south > north
+        ):
+            LOGGER.error("Invalid offline map viewport: %s", bounds)
+            self.errorRaised.emit(
+                "No se pudieron mostrar colegios de la base offline",
+                "La extensión del mapa no es válida.",
+            )
+            return
+        self._runner.set_viewport(bounds)
+
     @Slot(str)
     def _failed(self, details: str) -> None:
         self._details.clear()
         self.locationsCleared.emit()
+        self.limitChanged.emit(False)
         self.errorRaised.emit(
             "No se pudieron mostrar colegios de la base offline", details
         )
 
-    @Slot(list)
-    def _receive_details(self, details_batch: list[dict[str, object]]) -> None:
-        changed_ids = []
-        for details in details_batch:
-            school_id = str(details["schoolId"])
-            self._details[school_id] = details
-            changed_ids.append(school_id)
-        if changed_ids:
-            self.detailsChanged.emit(changed_ids)
+    @Slot(list, bool)
+    def _receive_viewport(
+        self, details: list[dict[str, object]], exceeded: bool
+    ) -> None:
+        next_details = {str(item["schoolId"]): item for item in details}
+        removed = list(self._details.keys() - next_details.keys())
+        changed = [
+            item
+            for school_id, item in next_details.items()
+            if self._details.get(school_id) != item
+        ]
+        self._details = next_details
+        if removed:
+            self.locationsRemoved.emit(removed)
+        if changed:
+            self.detailsChanged.emit([str(item["schoolId"]) for item in changed])
+            self.locationsReceived.emit(
+                [
+                    {
+                        "schoolId": item["schoolId"],
+                        "nombre": item["nombre"],
+                        "longitud": item["longitud"],
+                        "latitud": item["latitud"],
+                        "gestionTipo": item["gestionTipo"],
+                        "nivelGlifos": item["nivelGlifos"],
+                    }
+                    for item in changed
+                ]
+            )
+        self.limitChanged.emit(exceeded)

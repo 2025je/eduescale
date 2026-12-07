@@ -6,7 +6,9 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
                 MapProperties
             >
         >,
-        schoolFeatureIds: new Set(),
+        schoolFeaturesById: new Map<string, import("geojson").Feature<
+            import("geojson").Point, MapProperties
+        >>(),
         schoolMode: false,
         schoolOverlay: false,
         schoolsVisible: true,
@@ -60,15 +62,33 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
             "schools-live"
         );
         const additions: typeof schoolState.schoolFeatures = [];
+        const updates: import("maplibre-gl").GeoJSONFeatureDiff[] = [];
         for (const location of locations) {
             if (!location || typeof location.schoolId !== "string"
                     || !location.schoolId.length
                     || !Number.isFinite(location.longitud)
                     || !Number.isFinite(location.latitud)
                     || Math.abs(location.longitud) > 180
-                    || Math.abs(location.latitud) > 90
-                    || schoolState.schoolFeatureIds.has(location.schoolId))
+                    || Math.abs(location.latitud) > 90)
                 continue;
+            const existing = schoolState.schoolFeaturesById.get(location.schoolId);
+            if (existing) {
+                const gestionTipo = location.gestionTipo || existing.properties.gestionTipo;
+                const nivelGlifos = location.nivelGlifos ?? existing.properties.nivelGlifos;
+                if (gestionTipo !== existing.properties.gestionTipo
+                        || nivelGlifos !== existing.properties.nivelGlifos) {
+                    existing.properties.gestionTipo = gestionTipo;
+                    existing.properties.nivelGlifos = nivelGlifos;
+                    updates.push({
+                        id: location.schoolId,
+                        addOrUpdateProperties: [
+                            {key: "gestionTipo", value: gestionTipo},
+                            {key: "nivelGlifos", value: nivelGlifos}
+                        ]
+                    });
+                }
+                continue;
+            }
             const feature: typeof schoolState.schoolFeatures[number] = {
                 type: "Feature",
                 id: location.schoolId,
@@ -82,12 +102,12 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
                     coordinates: [location.longitud, location.latitud]
                 }
             };
-            schoolState.schoolFeatureIds.add(location.schoolId);
+            schoolState.schoolFeaturesById.set(location.schoolId, feature);
             schoolState.schoolFeatures.push(feature);
             additions.push(feature);
         }
-        if (source && additions.length) {
-            source.updateData({add: additions});
+        if (source && (additions.length || updates.length)) {
+            source.updateData({add: additions, update: updates});
         }
     };
 
@@ -95,13 +115,26 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
         fitAllSchoolFeatures();
     };
 
+    function removeSchoolLocations(ids: string[]) {
+        const removed = new Set(ids);
+        for (const id of removed)
+            schoolState.schoolFeaturesById.delete(id);
+        schoolState.schoolFeatures = schoolState.schoolFeatures.filter(
+            feature => !removed.has(String(feature.id))
+        );
+        const source = getMap()
+            && getMap().getSource<import("maplibre-gl").GeoJSONSource>("schools-live");
+        if (source && removed.size)
+            source.updateData({remove: Array.from(removed)});
+    }
+
     function clearSchoolLocations() {
         if (schoolState.schoolFitReportTimer !== null) {
             clearTimeout(schoolState.schoolFitReportTimer);
             schoolState.schoolFitReportTimer = null;
         }
         schoolState.schoolFeatures = [];
-        schoolState.schoolFeatureIds.clear();
+        schoolState.schoolFeaturesById.clear();
         const source = getMap()
             && getMap().getSource<import("maplibre-gl").GeoJSONSource>(
                 "schools-live"
@@ -179,7 +212,7 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
         get clustering() { return schoolState.schoolClustering; },
         get ready() { return schoolState.schoolLayerReady; },
         markReady() { schoolState.schoolLayerReady = true; },
-        appendSchoolLocations, fitSchoolFeatures, focusSchool, clearSchoolLocations,
+        appendSchoolLocations, removeSchoolLocations, fitSchoolFeatures, focusSchool, clearSchoolLocations,
         setSchoolMode, setSchoolOverlay, setSchoolsVisible, setSchoolClustering
     });
 };

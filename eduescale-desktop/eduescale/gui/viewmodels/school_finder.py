@@ -69,7 +69,9 @@ class SchoolFinderViewModel(QObject):
     schoolLocationsReceived = Signal(list)
     offlineMapLocationsReceived = Signal(list)
     offlineMapLocationsCleared = Signal()
+    offlineMapLocationsRemoved = Signal(list)
     offlineMapDetailsChanged = Signal(list)
+    offlineMapLimitChanged = Signal(bool)
     schoolSearchStarted = Signal()
     schoolSearchCompleted = Signal()
     schoolSearchStopped = Signal(str)
@@ -107,7 +109,9 @@ class SchoolFinderViewModel(QObject):
             self.offlineMapLocationsReceived.emit
         )
         self._offline_map.locationsCleared.connect(self.offlineMapLocationsCleared.emit)
+        self._offline_map.locationsRemoved.connect(self.offlineMapLocationsRemoved.emit)
         self._offline_map.detailsChanged.connect(self.offlineMapDetailsChanged.emit)
+        self._offline_map.limitChanged.connect(self.offlineMapLimitChanged.emit)
         self._offline_map.errorRaised.connect(self.errorRaised.emit)
         self._travel_times = travel_times
         self._travel_district_suggestion_model = TravelDistrictSuggestionModel(self)
@@ -584,6 +588,12 @@ class SchoolFinderViewModel(QObject):
         self._offline_map.set_visible(
             enabled, self._data_source, self._offline_database_path
         )
+
+    @Slot(float, float, float, float)
+    def setOfflineMapViewport(
+        self, west: float, south: float, east: float, north: float
+    ) -> None:
+        self._offline_map.set_viewport(west, south, east, north)
 
     def _refresh_offline_map(self) -> None:
         self._offline_map.refresh(self._data_source, self._offline_database_path)

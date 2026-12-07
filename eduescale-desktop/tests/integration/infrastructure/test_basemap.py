@@ -6,15 +6,19 @@ import pytest
 from eduescale.application.errors import SearchCancelled
 from eduescale.infrastructure.basemap.pmtiles import (
     COMPRESSION_GZIP,
+    COMPRESSION_NONE,
     HEADER_LENGTH,
     Entry,
     Header,
     RangeReader,
     decompress,
+    decompress_directory,
     parse_directory,
     plan_extract,
+    read_varint,
     serialize_directory,
     write_extract,
+    write_varint,
     zxy_to_tile_id,
 )
 from eduescale.infrastructure.basemap.resources import read_url
@@ -32,6 +36,59 @@ def test_directory_serialization_round_trips():
     entries = [Entry(0, 0, 10, 1), Entry(1, 10, 20, 3), Entry(9, 10, 20, 1)]
 
     assert parse_directory(serialize_directory(entries)) == entries
+
+
+@pytest.mark.parametrize(
+    "data",
+    [b"", b"\x80", b"\x80" * 10, b"\xff" * 9 + b"\x02"],
+)
+def test_varint_rejects_truncation_overlength_and_overflow(data):
+    with pytest.raises(ValueError, match="varint"):
+        read_varint(data, 0)
+
+
+def test_varint_accepts_uint64_maximum():
+    data = b"\xff" * 9 + b"\x01"
+    assert read_varint(data, 0) == ((1 << 64) - 1, len(data))
+
+
+def test_varint_rejects_negative_position():
+    with pytest.raises(ValueError, match="varint"):
+        read_varint(b"\x00", -1)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"\x02\x00\x01\x01",
+        b"\x01\x00\x01\x01\x00",
+        b"\x01\x00\x01\x00\x01",
+        b"\x02\x00\x00\x01\x01\x01\x01\x01\x00",
+        b"\x02\x00\x01\x02\x01\x01\x01\x01\x00",
+        b"\x01\x00\x01\x01\x01\x00",
+        write_varint(1_000_001),
+        b"\x02" + write_varint((1 << 64) - 1) + b"\x01\x01\x01\x01\x01\x01\x01",
+        b"\x01\x00\x01\x02" + write_varint((1 << 64) - 1),
+    ],
+)
+def test_directory_rejects_malformed_entries(data):
+    with pytest.raises(ValueError, match="directorio|varint"):
+        parse_directory(data)
+
+
+def test_directory_decompression_rejects_oversized_and_truncated_data(mocker):
+    mocker.patch(
+        "eduescale.infrastructure.basemap.pmtiles.MAX_DIRECTORY_SIZE",
+        16,
+    )
+    with pytest.raises(ValueError, match="directorio"):
+        decompress_directory(gzip.compress(b"x" * 17), COMPRESSION_GZIP)
+    with pytest.raises(ValueError, match="directorio"):
+        decompress_directory(gzip.compress(b"valid")[:-2], COMPRESSION_GZIP)
+    with pytest.raises(ValueError, match="directorio"):
+        decompress_directory(b"invalid gzip", COMPRESSION_GZIP)
+    with pytest.raises(ValueError, match="directorio"):
+        decompress_directory(gzip.compress(b"valid") + b"extra", COMPRESSION_GZIP)
 
 
 def test_resources_return_byte_slices_and_block_path_traversal(tmp_path):
@@ -79,6 +136,57 @@ def source_archive():
         -1800000000, -850000000, 1800000000, 850000000, 0, 0, 0,
     )  # fmt: skip
     return header.serialize() + root + metadata + leaf + b"AA--BBB--CCC"
+
+
+def test_extract_rejects_truncated_root_directory():
+    archive = source_archive()
+    header = Header.parse(archive)
+    header.root_length = 16384
+    reader = BytesReader(header.serialize() + archive[HEADER_LENGTH:])
+
+    with pytest.raises(ValueError, match="directorio raíz"):
+        plan_extract(reader, (-170, 1, -100, 60), 1, lambda: False)
+
+
+def test_extract_rejects_entries_outside_tile_data():
+    archive = source_archive()
+    header = Header.parse(archive)
+    header.data_length = 1
+    reader = BytesReader(header.serialize() + archive[HEADER_LENGTH:])
+
+    with pytest.raises(ValueError, match="fuera de rango"):
+        plan_extract(reader, (-170, 1, -100, 60), 1, lambda: False)
+
+
+def test_extract_rejects_short_leaf_response():
+    archive = source_archive()
+    header = Header.parse(archive)
+
+    class ShortLeafReader(BytesReader):
+        def read(self, offset, length):
+            data = super().read(offset, length)
+            return data[:-1] if offset == header.leaf_offset else data
+
+    with pytest.raises(ValueError, match="descargado está incompleto"):
+        plan_extract(ShortLeafReader(archive), (-170, 1, -100, 60), 1, lambda: False)
+
+
+def test_extract_rejects_recursive_leaf_directory():
+    directory = serialize_directory([Entry(0, 0, 5, 0)])
+    header = Header.parse(source_archive())
+    header.internal_compression = COMPRESSION_NONE
+    header.root_offset = HEADER_LENGTH
+    header.root_length = len(directory)
+    header.metadata_offset = HEADER_LENGTH + len(directory)
+    header.metadata_length = 2
+    header.leaf_offset = header.metadata_offset + header.metadata_length
+    header.leaf_length = len(directory)
+    header.data_offset = header.leaf_offset + header.leaf_length
+    header.data_length = 0
+    reader = BytesReader(header.serialize() + directory + b"{}" + directory)
+
+    with pytest.raises(ValueError, match="referencias repetidas"):
+        plan_extract(reader, (-170, 1, -100, 60), 1, lambda: False)
 
 
 def test_extract_selects_tiles_from_leaf_and_writes_readable_archive(tmp_path):

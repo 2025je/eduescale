@@ -20,6 +20,14 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from eduescale.application.exports.export_eduescale import ExportEduEscale
+from eduescale.application.exports.export_excel import ExportExcel
+from eduescale.application.exports.export_pdf import ExportPdf
+from eduescale.application.offline.inspect_database import InspectDatabase
+from eduescale.application.offline.search_offline import SearchOffline
+from eduescale.application.offline.update_database import UpdateDatabase
+from eduescale.application.schools.get_school_details import GetSchoolDetails
+from eduescale.application.schools.list_schools import ListSchools
 from eduescale.application.use_cases.export_data import ExportData
 from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
@@ -122,18 +130,38 @@ class ApplicationContainer(containers.DeclarativeContainer):
         checkpoint_gateway=checkpoint_gateway,
     )
     export_gateway = providers.Singleton(FilesystemExportGateway)
+    export_excel = providers.Singleton(ExportExcel, gateway=export_gateway)
+    export_pdf = providers.Singleton(ExportPdf, gateway=export_gateway)
+    export_eduescale = providers.Singleton(ExportEduEscale, gateway=export_gateway)
     export_data = providers.Singleton(
         ExportData,
         gateway=export_gateway,
+        excel=export_excel,
+        pdf=export_pdf,
+        eduescale=export_eduescale,
     )
     export_runner = providers.Factory(
         ExportRunner,
         use_case=export_data,
     )
     offline_database_repository = providers.Singleton(SqliteOfflineDatabaseRepository)
+    inspect_database = providers.Singleton(
+        InspectDatabase, repository=offline_database_repository
+    )
+    search_offline = providers.Singleton(
+        SearchOffline, repository=offline_database_repository
+    )
+    update_database = providers.Singleton(
+        UpdateDatabase, repository=offline_database_repository
+    )
+    list_schools = providers.Factory(ListSchools)
+    get_school_details = providers.Factory(GetSchoolDetails)
     offline_database_use_cases = providers.Singleton(
         OfflineDatabaseUseCases,
         repository=offline_database_repository,
+        inspect=inspect_database,
+        search=search_offline,
+        update=update_database,
     )
     local_database_search_runner = providers.Factory(
         LocalDatabaseSearchRunner,

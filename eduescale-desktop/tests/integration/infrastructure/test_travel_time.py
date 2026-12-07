@@ -1,7 +1,9 @@
 import hashlib
 import math
 import sys
+import threading
 from copy import deepcopy
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -89,6 +91,8 @@ def test_download_verifies_checksum_and_preserves_existing_graph(tmp_path, mocke
     graph.write_bytes(b"existing")
 
     class Response:
+        status_code = 200
+
         def __init__(self, content, text=""):
             self.content = content
             self.text = text
@@ -116,7 +120,7 @@ def test_download_verifies_checksum_and_preserves_existing_graph(tmp_path, mocke
     progress = []
     roads.download_graph(graph, lambda: False, lambda *args: progress.append(args))
     assert graph.read_bytes() == body
-    assert progress == [(len(body), len(body))]
+    assert progress == [(0, len(body)), (len(body), len(body))]
 
     get.side_effect = [Response(b"", checksum), Response(b"wrong")]
     with pytest.raises(ValueError, match="incompleta o dañada"):
@@ -130,9 +134,330 @@ def test_download_verifies_checksum_and_preserves_existing_graph(tmp_path, mocke
     assert graph.read_bytes() == body
 
     get.side_effect = roads.requests.ConnectionError("sin conexión")
+    mocker.patch.object(roads.time, "sleep")
     with pytest.raises(roads.requests.ConnectionError):
         roads.download_graph(graph, lambda: False, lambda *_: None)
     assert graph.read_bytes() == body
+
+
+class RoadDownloadResponse:
+    def __init__(self, *, status=200, headers=None, text="", chunks=()):
+        self.status_code = status
+        self.headers = headers or {}
+        self.text = text
+        self.chunks = chunks
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        pass
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise roads.requests.HTTPError(f"HTTP {self.status_code}", response=self)
+
+    def iter_content(self, **_kwargs):
+        for chunk in self.chunks:
+            if isinstance(chunk, Exception):
+                raise chunk
+            yield chunk
+
+
+def test_download_retries_checksum_and_resumes_interrupted_stream(tmp_path, mocker):
+    graph = tmp_path / "peru.tar"
+    graph.write_bytes(b"old")
+    body = b"abcdef"
+    checksum = hashlib.sha256(body).hexdigest()
+    get = mocker.patch.object(
+        roads.requests,
+        "get",
+        side_effect=[
+            RoadDownloadResponse(status=429, headers={"Retry-After": "1"}),
+            RoadDownloadResponse(text=checksum),
+            RoadDownloadResponse(
+                headers={"Content-Length": "6", "ETag": '"version"'},
+                chunks=[b"abc", roads.requests.ConnectionError("connection lost")],
+            ),
+            RoadDownloadResponse(
+                status=206,
+                headers={"Content-Range": "bytes 3-5/6", "Content-Length": "3"},
+                chunks=[b"def"],
+            ),
+        ],
+    )
+    mocker.patch.object(roads.time, "sleep")
+    progress = []
+    messages = []
+    roads.download_graph(
+        graph, lambda: False, lambda *args: progress.append(args), messages.append
+    )
+
+    assert graph.read_bytes() == body
+    assert progress[-1] == (6, 6)
+    assert any("Reintentando" in message for message in messages)
+    assert get.call_args_list[-1].kwargs["headers"]["Range"] == "bytes=3-"
+    assert get.call_args_list[-1].kwargs["headers"]["If-Range"] == '"version"'
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_download_restarts_when_server_ignores_range(tmp_path, mocker):
+    body = b"abcdef"
+    checksum = hashlib.sha256(body).hexdigest()
+    mocker.patch.object(
+        roads.requests,
+        "get",
+        side_effect=[
+            RoadDownloadResponse(text=checksum),
+            RoadDownloadResponse(
+                headers={"Content-Length": "6"},
+                chunks=[b"abc", roads.requests.ConnectionError("lost")],
+            ),
+            RoadDownloadResponse(headers={"Content-Length": "6"}, chunks=[body]),
+        ],
+    )
+    mocker.patch.object(roads.time, "sleep")
+    progress = []
+    graph = tmp_path / "peru.tar"
+    roads.download_graph(graph, lambda: False, lambda *args: progress.append(args))
+    assert graph.read_bytes() == body
+    assert (0, 6) in progress
+
+
+def test_download_rejects_bad_resume_response_and_preserves_graph(tmp_path, mocker):
+    graph = tmp_path / "peru.tar"
+    graph.write_bytes(b"old")
+    mocker.patch.object(
+        roads.requests,
+        "get",
+        side_effect=[
+            RoadDownloadResponse(text=hashlib.sha256(b"abcdef").hexdigest()),
+            RoadDownloadResponse(
+                headers={"Content-Length": "6"},
+                chunks=[b"abc", roads.requests.ConnectionError("lost")],
+            ),
+            RoadDownloadResponse(
+                status=206, headers={"Content-Range": "bytes 2-5/6"}, chunks=[b"cdef"]
+            ),
+        ],
+    )
+    mocker.patch.object(roads.time, "sleep")
+    with pytest.raises(ValueError, match="rango"):
+        roads.download_graph(graph, lambda: False, lambda *_: None)
+    assert graph.read_bytes() == b"old"
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_download_checks_free_space_before_reading(tmp_path, mocker):
+    graph = tmp_path / "peru.tar"
+    graph.write_bytes(b"old")
+    mocker.patch.object(
+        roads.requests,
+        "get",
+        side_effect=[
+            RoadDownloadResponse(text=hashlib.sha256(b"abcdef").hexdigest()),
+            RoadDownloadResponse(headers={"Content-Length": "6"}, chunks=[b"abcdef"]),
+        ],
+    )
+    mocker.patch.object(
+        roads.shutil, "disk_usage", return_value=SimpleNamespace(free=5)
+    )
+    with pytest.raises(OSError, match="Espacio"):
+        roads.download_graph(graph, lambda: False, lambda *_: None)
+    assert graph.read_bytes() == b"old"
+    assert not list(tmp_path.glob("*.part"))
+
+
+@pytest.mark.parametrize("status", [429, 500, 503, 599])
+def test_download_retries_transient_http_errors(tmp_path, mocker, status):
+    body = b"graph"
+    get = mocker.patch.object(
+        roads.requests,
+        "get",
+        side_effect=[
+            RoadDownloadResponse(text=hashlib.sha256(body).hexdigest()),
+            RoadDownloadResponse(status=status),
+            RoadDownloadResponse(headers={"Content-Length": "5"}, chunks=[body]),
+        ],
+    )
+    mocker.patch.object(roads.time, "sleep")
+    roads.download_graph(tmp_path / "peru.tar", lambda: False, lambda *_: None)
+    assert get.call_count == 3
+
+
+def test_download_does_not_retry_permanent_http_error(tmp_path, mocker):
+    get = mocker.patch.object(
+        roads.requests, "get", return_value=RoadDownloadResponse(status=404)
+    )
+    with pytest.raises(roads.requests.HTTPError):
+        roads.download_graph(tmp_path / "peru.tar", lambda: False, lambda *_: None)
+    assert get.call_count == 1
+
+
+def test_download_retries_short_response_and_reports_exhaustion(tmp_path, mocker):
+    graph = tmp_path / "peru.tar"
+    graph.write_bytes(b"old")
+    get = mocker.patch.object(
+        roads.requests,
+        "get",
+        side_effect=[
+            RoadDownloadResponse(text=hashlib.sha256(b"abcdef").hexdigest()),
+            RoadDownloadResponse(headers={"Content-Length": "6"}, chunks=[b"abc"]),
+            *[roads.requests.ConnectionError("offline")] * roads.DOWNLOAD_RETRIES,
+        ],
+    )
+    mocker.patch.object(roads.time, "sleep")
+    with pytest.raises(roads.requests.ConnectionError, match="offline"):
+        roads.download_graph(graph, lambda: False, lambda *_: None)
+    assert get.call_count == roads.DOWNLOAD_RETRIES + 2
+    assert graph.read_bytes() == b"old"
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_download_can_cancel_during_retry_backoff(tmp_path, mocker):
+    graph = tmp_path / "peru.tar"
+    graph.write_bytes(b"old")
+    get = mocker.patch.object(
+        roads.requests, "get", side_effect=roads.requests.ConnectionError("offline")
+    )
+    cancelled = threading.Event()
+    mocker.patch.object(roads.time, "sleep", side_effect=lambda _: cancelled.set())
+    with pytest.raises(SearchCancelled):
+        roads.download_graph(graph, cancelled.is_set, lambda *_: None)
+    assert get.call_count == 1
+    assert graph.read_bytes() == b"old"
+
+
+def test_download_backoff_increases_and_limits_retry_after(mocker):
+    sleep = mocker.patch.object(roads.time, "sleep")
+    for attempt, expected in enumerate((0.5, 1.0, 2.0)):
+        sleep.reset_mock()
+        roads._wait_for_download_retry(
+            roads.requests.ConnectionError("offline"), attempt, lambda: False, None
+        )
+        assert sum(call.args[0] for call in sleep.call_args_list) == pytest.approx(
+            expected
+        )
+
+    sleep.reset_mock()
+    response = RoadDownloadResponse(status=429, headers={"Retry-After": "120"})
+    error = roads.requests.HTTPError("HTTP 429", response=response)
+    roads._wait_for_download_retry(error, 0, lambda: False, None)
+    assert sum(call.args[0] for call in sleep.call_args_list) == pytest.approx(30)
+
+
+def test_download_checks_space_with_unknown_content_length(tmp_path, mocker):
+    body = b"graph"
+    mocker.patch.object(
+        roads.requests,
+        "get",
+        side_effect=[
+            RoadDownloadResponse(text=hashlib.sha256(body).hexdigest()),
+            RoadDownloadResponse(chunks=[body]),
+        ],
+    )
+    mocker.patch.object(
+        roads.shutil, "disk_usage", return_value=SimpleNamespace(free=4)
+    )
+    with pytest.raises(OSError, match="Espacio"):
+        roads.download_graph(tmp_path / "peru.tar", lambda: False, lambda *_: None)
+    assert not list(tmp_path.glob("*.part"))
+
+
+def test_download_accepts_verified_complete_data_after_connection_error(
+    tmp_path, mocker
+):
+    body = b"graph"
+    mocker.patch.object(
+        roads.requests,
+        "get",
+        side_effect=[
+            RoadDownloadResponse(text=hashlib.sha256(body).hexdigest()),
+            RoadDownloadResponse(
+                headers={"Content-Length": "5"},
+                chunks=[body, roads.requests.ConnectionError("lost")],
+            ),
+        ],
+    )
+    graph = tmp_path / "peru.tar"
+    roads.download_graph(graph, lambda: False, lambda *_: None)
+    assert graph.read_bytes() == body
+
+
+def test_download_resumes_real_interrupted_http_stream(tmp_path, mocker):
+    body = b"a" * (64 * 1024) + b"remaining bytes"
+    checksum = hashlib.sha256(body).hexdigest()
+    ranges = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path.endswith(".sha256"):
+                data = checksum.encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+
+            requested_range = self.headers.get("Range")
+            ranges.append(requested_range)
+            if requested_range is None:
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("ETag", '"road-graph"')
+                self.end_headers()
+                self.wfile.write(body[: 64 * 1024])
+                self.wfile.flush()
+                self.close_connection = True
+            else:
+                start = 64 * 1024
+                self.send_response(206)
+                self.send_header(
+                    "Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}"
+                )
+                self.send_header("Content-Length", str(len(body) - start))
+                self.end_headers()
+                self.wfile.write(body[start:])
+
+        def log_message(self, _format, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        mocker.patch.object(
+            roads, "ROAD_RELEASE", f"http://127.0.0.1:{server.server_port}"
+        )
+        mocker.patch.object(roads.time, "sleep")
+        graph = tmp_path / "peru.tar"
+        roads.download_graph(graph, lambda: False, lambda *_: None)
+        assert graph.read_bytes() == body
+        assert ranges == [None, "bytes=65536-"]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+def test_download_cancellation_during_stream_cleans_partial(tmp_path, mocker):
+    graph = tmp_path / "peru.tar"
+    graph.write_bytes(b"old")
+    cancelled = threading.Event()
+    mocker.patch.object(
+        roads.requests,
+        "get",
+        side_effect=[
+            RoadDownloadResponse(text=hashlib.sha256(b"abcdef").hexdigest()),
+            RoadDownloadResponse(
+                headers={"Content-Length": "6"}, chunks=[b"abc", b"def"]
+            ),
+        ],
+    )
+    with pytest.raises(SearchCancelled):
+        roads.download_graph(graph, cancelled.is_set, lambda *_: cancelled.set())
+    assert graph.read_bytes() == b"old"
+    assert not list(tmp_path.glob("*.part"))
 
 
 def test_road_area_passes_transport_and_rejects_bad_response(tmp_path, mocker):
@@ -447,6 +772,25 @@ def test_road_actor_validates_input_and_configures_graph(tmp_path, mocker):
     assert configuration["mjolnir"]["traffic_extract"] == ""
     assert configuration["loki"]["service_defaults"]["search_cutoff"] == 35_000
     assert configuration["service_limits"]["auto"]["max_matrix_distance"] == 5_000_000
+
+
+@pytest.mark.skipif(sys.version_info < (3, 12), reason="Valhalla requires Python 3.12")
+def test_installed_valhalla_exposes_routing_api(tmp_path):
+    from valhalla import Actor, ValhallaError, get_config
+
+    graph = tmp_path / "peru.tar"
+    graph.touch()
+    configuration = get_config(tile_extract=graph, tile_dir="")
+
+    assert Path(configuration["mjolnir"]["tile_extract"]) == graph
+    assert callable(Actor)
+    assert issubclass(ValhallaError, Exception)
+
+
+@pytest.mark.skipif(sys.version_info >= (3, 12), reason="Python supports Valhalla")
+def test_road_actor_rejects_unsupported_python(tmp_path):
+    with pytest.raises(RuntimeError, match="Python 3.12 o superior"):
+        roads._road_actor(tmp_path / "peru.tar", "auto")
 
 
 peru_coordinates = st.tuples(

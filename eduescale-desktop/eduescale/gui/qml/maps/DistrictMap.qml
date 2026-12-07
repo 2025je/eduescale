@@ -24,6 +24,14 @@ Rectangle {
     property bool schoolOverlay: false
     property bool schoolOverlayControl: false
     property bool schoolLocationsVisible: true
+    property alias mapStyleSelector: controlPanel.styleSelector
+    property alias schoolClusterCheckBox: controlPanel.clusterControl
+    property alias travelMinutes: travelPopup.minutesControl
+    property alias travelStraightCheckBox: travelPopup.straightControl
+    property alias travelRoadCheckBox: travelPopup.roadControl
+    property alias travelTransport: travelPopup.transportControl
+    property alias travelSpeed: travelPopup.speedControl
+    property bool offlineSchoolLimitExceeded: false
     property var travelController: null
     property var basemapController: null
     property var stateStore: null
@@ -51,12 +59,13 @@ Rectangle {
         && travelController.roadGraph.available
     readonly property alias mapSurfaceItem: mapSurface
     readonly property bool maximized: fullscreenPopup.visible
-    property var pendingSchoolBatches: []
-    readonly property int maxSchoolLocationsPerUpdate: 500
-    property int schoolPointCount: 0
-    property bool schoolFitPending: false
-    property string schoolMapBoundsJson: ""
-    property real schoolMapZoom: 0
+    property alias pendingSchoolBatches: schoolLayer.pendingSchoolBatches
+    property alias schoolPointIds: schoolLayer.schoolPointIds
+    readonly property alias maxSchoolLocationsPerUpdate: schoolLayer.maxSchoolLocationsPerUpdate
+    property alias schoolPointCount: schoolLayer.schoolPointCount
+    property alias schoolFitPending: schoolLayer.schoolFitPending
+    property alias schoolMapBoundsJson: schoolLayer.schoolMapBoundsJson
+    property alias schoolMapZoom: schoolLayer.schoolMapZoom
     property var parentCodes: []
     property var selectionCodes: []
     property var selectedCodes: []
@@ -70,6 +79,7 @@ Rectangle {
     readonly property int featureCount: districtCodes.length
     signal districtsSuggested(var suggestions, var parameters, var controller)
     signal offlineSchoolVisibilityChanged(bool visible)
+    signal offlineSchoolViewportChanged(real west, real south, real east, real north)
     readonly property int expectedFeatureCount: {
         if (mapLevel === "department")
             return Object.keys(departmentMetadata).length
@@ -97,58 +107,20 @@ Rectangle {
     signal schoolSelected(string schoolId)
     signal schoolLocationsBatchSent(int count)
 
-    function scheduleStateSave() {
-        if (stateReady && stateStore)
-            mapStateTimer.restart()
-    }
+    function scheduleStateSave() { mapState.scheduleStateSave() }
+    function saveState() { mapState.saveState() }
 
-    function saveState() {
-        if (!stateReady || !stateStore)
-            return
-        stateStore.saveUiState(schoolMode ? "resultsMap" : "selectionMap", JSON.stringify({
-            camera: savedCamera,
-            style: savedStyle || String(mapStyleSelector.currentValue || "osm"),
-            visible: schoolLocationsVisible,
-            clustering: schoolClusterCheckBox.checked,
-            minutes: travelMinutes.value,
-            straight: travelStraightCheckBox.checked,
-            road: travelRoadCheckBox.checked,
-            transport: travelTransport.currentIndex,
-            speed: travelSpeed.value
-        }))
-    }
-
-    Component.onCompleted: {
-        if (!stateStore)
-            return
-        var state = JSON.parse(stateStore.loadUiState(schoolMode ? "resultsMap" : "selectionMap"))
-        if (state.camera && Number.isFinite(state.camera.longitude)
-                && Number.isFinite(state.camera.latitude) && Number.isFinite(state.camera.zoom)
-                && Math.abs(state.camera.longitude) <= 180 && Math.abs(state.camera.latitude) <= 90
-                && state.camera.zoom >= 1 && state.camera.zoom <= 19)
-            savedCamera = state.camera
-        if (typeof state.style === "string")
-            savedStyle = state.style
-        if (typeof state.visible === "boolean")
-            schoolLocationsVisible = state.visible
-        if (typeof state.clustering === "boolean")
-            schoolClusterCheckBox.checked = state.clustering
-        if (Number.isInteger(state.minutes) && state.minutes >= 1 && state.minutes <= 1440)
-            travelMinutes.value = state.minutes
-        if (typeof state.straight === "boolean")
-            travelStraightCheckBox.checked = state.straight
-        if (typeof state.road === "boolean")
-            travelRoadCheckBox.checked = state.road
-        if (state.transport === 0 || state.transport === 1)
-            travelTransport.currentIndex = state.transport
-        if (Number.isInteger(state.speed) && state.speed >= 1 && state.speed <= 200)
-            travelSpeed.value = state.speed
-        stateReady = true
-    }
-    Timer {
-        id: mapStateTimer
-        interval: 300
-        onTriggered: root.saveState()
+    Component.onCompleted: mapState.restoreState()
+    MapStateManager {
+        id: mapState
+        map: root
+        styleSelector: root.mapStyleSelector
+        clusterControl: root.schoolClusterCheckBox
+        minutesControl: root.travelMinutes
+        straightControl: root.travelStraightCheckBox
+        roadControl: root.travelRoadCheckBox
+        transportControl: root.travelTransport
+        speedControl: root.travelSpeed
     }
 
     function syncMapView(force) {
@@ -180,110 +152,17 @@ Rectangle {
         syncMapView()
     }
 
-    function appendSchoolLocations(locations) {
-        if (!locations || typeof locations.length !== "number"
-                || !locations.length)
-            return
-        schoolPointCount += locations.length
-        pendingSchoolBatches.push({locations: locations, offset: 0})
-        if (mapReady && !schoolBatchTimer.running)
-            schoolBatchTimer.start()
-    }
-
-    function flushSchoolLocations() {
-        if (!mapReady)
-            return
-        if (!pendingSchoolBatches.length) {
-            fitSchoolLocationsIfReady()
-            return
-        }
-        var locations = []
-        while (locations.length < maxSchoolLocationsPerUpdate
-                && pendingSchoolBatches.length) {
-            let batch = pendingSchoolBatches[0]
-            let count = Math.min(
-                maxSchoolLocationsPerUpdate - locations.length,
-                batch.locations.length - batch.offset
-            )
-            for (let index = 0; index < count; index++)
-                locations.push(batch.locations[batch.offset + index])
-            batch.offset += count
-            if (batch.offset === batch.locations.length)
-                pendingSchoolBatches.shift()
-        }
-        if (locations.length) {
-            webView.runJavaScript(
-                "window.appendSchoolLocations("
-                    + JSON.stringify(locations) + ")"
-            )
-            schoolLocationsBatchSent(locations.length)
-        }
-        if (pendingSchoolBatches.length)
-            schoolBatchTimer.start()
-        else
-            fitSchoolLocationsIfReady()
-    }
-
-    function fitSchoolLocations() {
-        if (!schoolPointCount)
-            return
-        schoolFitPending = true
-        if (mapReady && !schoolBatchTimer.running)
-            flushSchoolLocations()
-    }
-
-    function fitSchoolLocationsIfReady() {
-        if (!schoolFitPending || pendingSchoolBatches.length)
-            return
-        schoolFitPending = false
-        webView.runJavaScript("window.fitSchoolFeatures()")
-    }
-
-    function focusSchool(longitude, latitude) {
-        if (mapReady)
-            webView.runJavaScript(
-                "window.focusSchool(" + Number(longitude) + ","
-                    + Number(latitude) + ")"
-            )
-    }
-
-    function clearSchoolLocations() {
-        schoolBatchTimer.stop()
-        pendingSchoolBatches = []
-        schoolPointCount = 0
-        schoolFitPending = false
-        schoolMapBoundsJson = ""
-        schoolMapZoom = 0
-        if (mapReady)
-            webView.runJavaScript("window.clearSchoolLocations()")
-    }
-
-    function syncSchoolMode() {
-        if (mapReady) {
-            webView.runJavaScript(
-                "window.setSchoolMode(" + JSON.stringify(schoolMode) + ")"
-            )
-        }
-    }
-
-    function syncSchoolOverlay() {
-        if (mapReady)
-            webView.runJavaScript(
-                "window.setSchoolOverlay(" + JSON.stringify(schoolOverlay) + ")"
-            )
-    }
-
-    function syncSchoolClustering() {
-        if (mapReady)
-            webView.runJavaScript("window.setSchoolClustering("
-                + JSON.stringify(schoolClusterCheckBox.checked) + ")")
-    }
-
-    function syncSchoolsVisible() {
-        if (mapReady)
-            webView.runJavaScript("window.setSchoolsVisible("
-                + JSON.stringify(schoolLocationsVisible) + ")")
-    }
+    function appendSchoolLocations(locations) { schoolLayer.appendSchoolLocations(locations) }
+    function flushSchoolLocations() { schoolLayer.flushSchoolLocations() }
+    function fitSchoolLocations() { schoolLayer.fitSchoolLocations() }
+    function fitSchoolLocationsIfReady() { schoolLayer.fitSchoolLocationsIfReady() }
+    function focusSchool(longitude, latitude) { schoolLayer.focusSchool(longitude, latitude) }
+    function clearSchoolLocations() { schoolLayer.clearSchoolLocations() }
+    function removeSchoolLocations(ids) { schoolLayer.removeSchoolLocations(ids) }
+    function syncSchoolMode() { schoolLayer.syncSchoolMode() }
+    function syncSchoolOverlay() { schoolLayer.syncSchoolOverlay() }
+    function syncSchoolClustering() { schoolLayer.syncSchoolClustering() }
+    function syncSchoolsVisible() { schoolLayer.syncSchoolsVisible() }
 
     readonly property var offlineStyles: [
         {label: "Offline · Claro", styleKey: "pm-light"},
@@ -306,13 +185,13 @@ Rectangle {
         if (!mapReady || baseUrl === appliedBasemapUrl)
             return
         appliedBasemapUrl = baseUrl
-        var hasOffline = mapStyleModel.count > baseMapStyleCount
+        var hasOffline = mapStyleSelector.styleModel.count > baseMapStyleCount
         if (baseUrl && !hasOffline) {
             for (let i = 0; i < offlineStyles.length; ++i)
-                mapStyleModel.append(offlineStyles[i])
+                mapStyleSelector.styleModel.append(offlineStyles[i])
         } else if (!baseUrl && hasOffline) {
             let wasOffline = String(mapStyleSelector.currentValue).indexOf("pm-") === 0
-            mapStyleModel.remove(baseMapStyleCount, offlineStyles.length)
+            mapStyleSelector.styleModel.remove(baseMapStyleCount, offlineStyles.length)
             if (wasOffline)
                 selectMapStyle("liberty")
         }
@@ -323,115 +202,15 @@ Rectangle {
         }
     }
 
-    function syncTravelEnabled() {
-        if (mapReady)
-            webView.runJavaScript("window.setTravelEnabled("
-                + JSON.stringify(travelEnabled) + ")")
-        if (!travelEnabled) {
-            travelRecalculateTimer.stop()
-            selectedSchoolTravelTimer.stop()
-            travelPopup.close()
-            travelHasOrigin = false
-            waitingForTravelOrigin = false
-            if (travelController) {
-                travelController.invalidate()
-                travelController.clearSchoolMetrics()
-            }
-        }
-    }
-
-    function calculateTravel() {
-        travelRecalculateTimer.stop()
-        if (!travelStraightCheckBox.checked && !travelRoadCheckBox.checked) {
-            invalidateTravel()
-            return
-        }
-        var roadReady = travelController.roadGraph.supported
-            && travelController.roadGraph.available
-            && travelMinutes.value <= travelController.maxRoadAreaMinutes
-        travelController.calculate(
-            travelLatitude, travelLongitude, travelMinutes.value,
-            travelStraightCheckBox.checked
-                ? (travelRoadCheckBox.checked && roadReady ? "both" : "straight")
-                : "road",
-            travelTransport.currentIndex === 0 ? "auto" : "pedestrian",
-            travelSpeed.value
-        )
-    }
-
-    function changeTravelAreas() {
-        scheduleTravel()
-        scheduleSelectedSchoolTravel()
-    }
-
-    function scheduleTravelDistrictSuggestions() {
-        if (!autoSuggestTravelDistricts || !mapReady || !travelController
-                || !travelEnabled || !travelController.hasArea
-                || travelController.busy || travelSuggestionHandled)
-            return
-        travelSuggestionHandled = true
-        travelDistrictSuggestionTimer.restart()
-    }
-
-    function requestTravelDistrictSuggestions() {
-        if (!autoSuggestTravelDistricts || !mapReady || !travelController
-                || !travelController.hasArea || travelController.busy)
-            return
-        travelSuggestionHandled = true
-        findingTravelDistricts = true
-        travelError = ""
-        webView.runJavaScript(
-            "window.suggestDistrictsWithinTravelArea("
-                + JSON.stringify(travelStraightCheckBox.checked) + ","
-                + JSON.stringify(travelRoadCheckBox.checked) + ")"
-        )
-    }
-
-    function scheduleTravel() {
-        invalidateTravel()
-        if (travelController && travelEnabled && travelHasOrigin && visible
-                && (travelStraightCheckBox.checked || travelRoadCheckBox.checked))
-            travelRecalculateTimer.restart()
-    }
-
-    function invalidateTravel() {
-        travelRecalculateTimer.stop()
-        if (travelController)
-            travelController.invalidate()
-    }
-
-    function scheduleSelectedSchoolTravel() {
-        if (!travelController || !travelEnabled || !travelHasOrigin
-                || !selectedSchoolForTravel
-                || (!travelStraightCheckBox.checked && !travelRoadCheckBox.checked)) {
-            selectedSchoolTravelTimer.stop()
-            if (travelController)
-                travelController.clearSchoolMetrics()
-            return
-        }
-        travelController.clearSchoolMetrics()
-        selectedSchoolTravelTimer.restart()
-    }
-
-    function refreshSelectedSchoolTravel() {
-        var details = selectedSchoolForTravel
-        if (!details || !travelController || !travelEnabled || !travelHasOrigin) {
-            if (travelController)
-                travelController.clearSchoolMetrics()
-            return
-        }
-        travelController.calculateSchoolDistanceTime(
-            String(details.schoolId || ""),
-            travelLatitude,
-            travelLongitude,
-            Number(details.latitud),
-            Number(details.longitud),
-            travelStraightCheckBox.checked && travelRoadCheckBox.checked ? "both"
-                : travelStraightCheckBox.checked ? "straight" : "road",
-            travelTransport.currentIndex === 0 ? "auto" : "pedestrian",
-            travelSpeed.value
-        )
-    }
+    function syncTravelEnabled() { travelLayer.syncTravelEnabled() }
+    function calculateTravel() { travelLayer.calculateTravel() }
+    function changeTravelAreas() { travelLayer.changeTravelAreas() }
+    function scheduleTravelDistrictSuggestions() { travelLayer.scheduleTravelDistrictSuggestions() }
+    function requestTravelDistrictSuggestions() { travelLayer.requestTravelDistrictSuggestions() }
+    function scheduleTravel() { travelLayer.scheduleTravel() }
+    function invalidateTravel() { travelLayer.invalidateTravel() }
+    function scheduleSelectedSchoolTravel() { travelLayer.scheduleSelectedSchoolTravel() }
+    function refreshSelectedSchoolTravel() { travelLayer.refreshSelectedSchoolTravel() }
 
     onMapLevelChanged: syncMapView()
     onParentCodesChanged: syncMapView()
@@ -523,10 +302,10 @@ Rectangle {
         }
         function onAreaReady(requestId, method, areaJson) {
             var measureId = method === "road-circle"
-                || (method === "straight" && travelRoadCheckBox.checked
+                || (method === "straight" && root.travelRoadCheckBox.checked
                     && root.travelController.roadGraph.supported
                     && root.travelController.roadGraph.available
-                    && travelMinutes.value <= root.travelController.maxRoadAreaMinutes)
+                    && root.travelMinutes.value <= root.travelController.maxRoadAreaMinutes)
                 ? "null" : requestId
             webView.runJavaScript("window.setTravelArea(" + areaJson + "," + measureId
                 + "," + JSON.stringify(method) + ")")
@@ -540,11 +319,27 @@ Rectangle {
         }
     }
 
-    Timer {
-        id: schoolBatchTimer
-        interval: 50
-        repeat: false
-        onTriggered: root.flushSchoolLocations()
+    SchoolMapLayer {
+        id: schoolLayer
+        map: root
+        mapView: webView
+        clusterControl: root.schoolClusterCheckBox
+        onLocationsBatchSent: function(count) { root.schoolLocationsBatchSent(count) }
+    }
+
+    TravelMapLayer {
+        id: travelLayer
+        map: root
+        mapView: webView
+        popup: travelPopup
+        recalculateTimer: travelRecalculateTimer
+        districtSuggestionTimer: travelDistrictSuggestionTimer
+        selectedSchoolTimer: selectedSchoolTravelTimer
+        straightControl: root.travelStraightCheckBox
+        roadControl: root.travelRoadCheckBox
+        minutesControl: root.travelMinutes
+        transportControl: root.travelTransport
+        speedControl: root.travelSpeed
     }
 
     Timer {
@@ -654,6 +449,12 @@ Rectangle {
             root.scheduleStateSave()
         }
 
+        function reportSchoolViewport(west, south, east, north) {
+            if (!root.schoolMode)
+                root.offlineSchoolViewportChanged(
+                    Number(west), Number(south), Number(east), Number(north))
+        }
+
         function reportTravelError(message) {
             root.waitingForTravelOrigin = false
             root.findingTravelDistricts = false
@@ -704,9 +505,9 @@ Rectangle {
                 {
                     originLatitude: root.travelLatitude,
                     originLongitude: root.travelLongitude,
-                    transport: travelTransport.currentIndex === 0
+                    transport: travelPopup.transportControl.currentIndex === 0
                         ? "auto" : "pedestrian",
-                    speed: travelSpeed.value
+                    speed: travelPopup.speedControl.value
                 },
                 root.travelController
             )
@@ -833,6 +634,25 @@ Rectangle {
                     root.mapReady = false
                     root.loadingError = "No se pudo abrir el mapa local."
                 }
+            }
+        }
+
+        Label {
+            objectName: "offlineSchoolLimitNotice"
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 36
+            width: Math.min(parent.width - 24, implicitWidth + 24)
+            padding: 8
+            wrapMode: Text.WordWrap
+            horizontalAlignment: Text.AlignHCenter
+            text: "Hay más de 10 000 colegios en esta vista. Acerca el mapa para mostrarlos."
+            visible: root.offlineSchoolLimitExceeded && root.schoolLocationsVisible
+            z: 5
+            background: Rectangle {
+                color: EduStyle.Style.subtleSurfaceColor
+                border.color: EduStyle.Style.borderColor
+                radius: EduStyle.Style.cardRadius
             }
         }
 
@@ -1012,179 +832,13 @@ Rectangle {
             onClicked: root.controlsExpanded = !root.controlsExpanded
         }
 
-        Rectangle {
+        DistrictMapControls {
             id: controlPanel
-            objectName: "mapControlPanel"
-            anchors.top: controlPanelToggle.bottom
-            anchors.left: parent.left
-            anchors.leftMargin: 12
-            anchors.topMargin: 8
-            width: Math.min(mapSurface.width - 24, 300)
-            height: Math.min(
-                panelColumn.implicitHeight + 20, mapSurface.height - y - 12)
-            radius: EduStyle.Style.cardRadius
-            color: EduStyle.Style.surfaceColor
-            border.color: EduStyle.Style.borderColor
-            visible: root.controlsExpanded
-            clip: true
-            z: 4
-
-            Flickable {
-                anchors.fill: parent
-                anchors.margins: 10
-                contentWidth: width
-                contentHeight: panelColumn.implicitHeight
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
-
-            ColumnLayout {
-                id: panelColumn
-                width: parent.width
-                spacing: 8
-
-                ColumnLayout {
-                    objectName: "mapControlBaseSection"
-                    Layout.fillWidth: true
-                    spacing: 6
-
-                    Label {
-                        text: "Mapa base"
-                        font.bold: true
-                        color: EduStyle.Style.mutedTextColor
-                    }
-
-                    StyledComboBox {
-                        id: mapStyleSelector
-                        objectName: root.schoolMode
-                            ? "liveMapStyleSelector" : "mapStyleSelector"
-                        Layout.fillWidth: true
-                        implicitHeight: EduStyle.Style.mapStyleSelectorHeight
-                        enabled: root.mapReady
-                        textRole: "label"
-                        valueRole: "styleKey"
-                        model: ListModel {
-                            id: mapStyleModel
-                            ListElement { label: "Estándar OSM"; styleKey: "osm" }
-                            ListElement { label: "Liberty"; styleKey: "liberty" }
-                            ListElement { label: "Bright"; styleKey: "bright" }
-                            ListElement { label: "Positron"; styleKey: "positron" }
-                            ListElement { label: "Dark"; styleKey: "dark" }
-                            ListElement { label: "Fiord"; styleKey: "fiord" }
-                            ListElement { label: "Topográfico"; styleKey: "topographic" }
-                            ListElement { label: "Satélite"; styleKey: "satellite" }
-                        }
-                        onActivated: function(index) {
-                            root.savedStyle = ""
-                            root.scheduleStateSave()
-                            webView.runJavaScript(
-                                "window.setMapStyle("
-                                    + JSON.stringify(model.get(index).styleKey) + ")"
-                            )
-                        }
-                    }
-
-                    StyledButton {
-                        id: offlineMapButton
-                        objectName: root.schoolMode
-                            ? "liveOfflineMapButton" : "selectionOfflineMapButton"
-                        Layout.fillWidth: true
-                        visible: root.basemapController !== null
-                        enabled: root.mapReady
-                        text: "Mapa offline"
-                        iconName: "download"
-                        variant: "map"
-                        implicitHeight: EduStyle.Style.mapStyleSelectorHeight
-                        Accessible.name: "Mapa offline"
-                        onClicked: offlineMapPopup.open()
-                    }
-                }
-
-                ColumnLayout {
-                    id: schoolOptions
-                    objectName: "mapControlSchoolsSection"
-                    Layout.fillWidth: true
-                    spacing: 2
-                    visible: root.schoolMode || root.schoolOverlayControl
-
-                    Label {
-                        text: "Colegios"
-                        font.bold: true
-                        color: EduStyle.Style.mutedTextColor
-                    }
-
-                    StyledCheckBox {
-                        id: schoolVisibilityCheckBox
-                        objectName: root.schoolMode
-                            ? "liveSchoolVisibilityCheckBox" : "offlineSchoolVisibilityCheckBox"
-                        Layout.fillWidth: true
-                        checked: root.schoolLocationsVisible
-                        enabled: root.mapReady
-                        text: root.schoolMode
-                            ? "Mostrar colegios" : "Mostrar colegios de la base offline"
-                        Accessible.name: text
-                        onCheckedChanged: {
-                            root.schoolLocationsVisible = checked
-                            root.scheduleStateSave()
-                            root.syncSchoolsVisible()
-                            if (root.schoolOverlayControl)
-                                root.offlineSchoolVisibilityChanged(checked)
-                        }
-                    }
-
-                    StyledCheckBox {
-                        id: schoolClusterCheckBox
-                        objectName: root.schoolMode
-                            ? "liveSchoolClusterCheckBox" : "selectionSchoolClusterCheckBox"
-                        Layout.fillWidth: true
-                        checked: false
-                        enabled: root.mapReady && root.schoolLocationsVisible
-                        text: "Agrupar colegios"
-                        Accessible.name: text
-                        onCheckedChanged: {
-                            root.syncSchoolClustering()
-                            root.scheduleStateSave()
-                        }
-                    }
-                }
-
-                ColumnLayout {
-                    objectName: "mapControlTravelSection"
-                    Layout.fillWidth: true
-                    spacing: 6
-                    visible: root.travelEnabled
-
-                    Label {
-                        text: "Tiempo de viaje"
-                        font.bold: true
-                        color: EduStyle.Style.mutedTextColor
-                    }
-
-                    StyledButton {
-                        id: travelButton
-                        objectName: root.schoolMode
-                            ? "liveTravelButton" : "selectionTravelButton"
-                        Layout.fillWidth: true
-                        enabled: root.mapReady
-                        text: "Configurar tiempo de viaje"
-                        iconName: "schedule"
-                        variant: "map"
-                        implicitHeight: EduStyle.Style.mapStyleSelectorHeight
-                        onClicked: travelPopup.open()
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        visible: root.waitingForTravelOrigin
-                        wrapMode: Text.WordWrap
-                        text: "Haz clic en el mapa para elegir el origen."
-                        color: EduStyle.Style.textColor
-                    }
-                }
-
-                Item { Layout.fillHeight: true }
-            }
-            }
+            map: root
+            mapView: webView
+            toggle: controlPanelToggle
+            offlinePopup: offlineMapPopup
+            travelDialog: travelPopup
         }
 
         Popup {
@@ -1269,251 +923,14 @@ Rectangle {
             }
         }
 
-        Popup {
+        TravelSettingsPopup {
             id: travelPopup
-            objectName: "travelTimePopup"
-            x: mapSurface.width >= controlPanel.width + 12 + 8 + width + 12
-                ? controlPanel.x + controlPanel.width + 8 : 12
-            y: controlPanelToggle.y + controlPanelToggle.height + 8
-            width: Math.min(380, mapSurface.width - 24)
-            height: Math.min(520, mapSurface.height - y - 8)
-            padding: 10
-            clip: true
-            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-            background: Rectangle {
-                radius: EduStyle.Style.cardRadius
-                color: EduStyle.Style.surfaceColor
-                border.color: EduStyle.Style.borderColor
-            }
-            contentItem: ScrollView {
-                clip: true
-                contentWidth: availableWidth
-                ColumnLayout {
-                    width: parent.width
-                    spacing: 8
-                        Label {
-                            text: "Área de alcance por tiempo"
-                            font.bold: true
-                            Layout.fillWidth: true
-                        }
-                        Label {
-                            visible: root.schoolMode
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            text: "Se consideran solo los colegios de esta búsqueda."
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            text: root.travelHasOrigin
-                                ? "Origen: "
-                                    + (root.travelOriginDistrict
-                                        ? root.travelOriginDistrict + " · " : "")
-                                    + root.travelLatitude.toFixed(5) + ", "
-                                    + root.travelLongitude.toFixed(5) + ". Arrastra el marcador para moverlo."
-                                : "Selecciona un distrito o elige un punto de partida."
-                        }
-                        RowLayout {
-                            Layout.fillWidth: true
-                            StyledButton {
-                                objectName: "pickTravelPointButton"
-                                Layout.fillWidth: true
-                                text: "Elegir punto"
-                                onClicked: {
-                                    root.waitingForTravelOrigin = true
-                                    webView.runJavaScript("window.pickTravelOrigin('point')")
-                                    travelPopup.close()
-                                }
-                            }
-                            StyledButton {
-                                objectName: "pickTravelDistrictButton"
-                                Layout.fillWidth: true
-                                text: "Elegir distrito"
-                                onClicked: {
-                                    root.waitingForTravelOrigin = true
-                                    root.travelError = "Haz clic dentro de un distrito."
-                                    webView.runJavaScript("window.pickTravelOrigin('district')")
-                                    travelPopup.close()
-                                }
-                            }
-                        }
-                        Label { text: "Tiempo máximo (minutos)" }
-                        SpinBox {
-                            id: travelMinutes
-                            objectName: "travelMinutes"
-                            from: 1
-                            to: 1440
-                            value: 60
-                            editable: true
-                            onValueChanged: {
-                                root.scheduleTravel()
-                                root.scheduleStateSave()
-                            }
-                        }
-                        Label { text: "Áreas que se mostrarán" }
-                        StyledCheckBox {
-                            id: travelStraightCheckBox
-                            objectName: "travelStraightCheckBox"
-                            text: "Línea recta (rojo)"
-                            checked: true
-                            onClicked: {
-                                root.changeTravelAreas()
-                                root.scheduleStateSave()
-                            }
-                        }
-                        StyledCheckBox {
-                            id: travelRoadCheckBox
-                            objectName: "travelRoadCheckBox"
-                            text: "Por carretera (azul)"
-                            checked: true
-                            onClicked: {
-                                root.changeTravelAreas()
-                                root.scheduleStateSave()
-                            }
-                        }
-                        Label { text: "Medio de transporte" }
-                        StyledComboBox {
-                            id: travelTransport
-                            objectName: "travelTransport"
-                            Layout.fillWidth: true
-                            model: ["Automóvil", "A pie"]
-                            onCurrentIndexChanged: {
-                                travelSpeed.value = currentIndex === 0 ? 40 : 5
-                                root.scheduleTravel()
-                                root.scheduleSelectedSchoolTravel()
-                                root.scheduleStateSave()
-                            }
-                        }
-                        Label {
-                            visible: travelStraightCheckBox.checked
-                            text: "Velocidad estimada (km/h)"
-                        }
-                        SpinBox {
-                            id: travelSpeed
-                            objectName: "travelSpeed"
-                            visible: travelStraightCheckBox.checked
-                            from: 1
-                            to: 200
-                            value: 40
-                            editable: true
-                            onValueChanged: {
-                                root.scheduleTravel()
-                                root.scheduleSelectedSchoolTravel()
-                                root.scheduleStateSave()
-                            }
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            text: "La línea recta no sigue calles ni obstáculos. El círculo morado marca la distancia al punto más lejano del área por carretera. El área por carretera es aproximada, hasta 120 minutos, sin tráfico en tiempo real ni accesos a la red vial."
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            visible: travelRoadCheckBox.checked && root.travelController
-                                && !root.travelController.roadGraph.supported
-                            text: "El área por carretera requiere Python 3.12 o superior."
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            visible: travelRoadCheckBox.checked && root.travelController
-                                && root.travelController.roadGraph.supported
-                                && !root.travelController.roadGraph.available
-                            text: "Descarga la red vial para mostrar el área por carretera."
-                        }
-                        Label {
-                            objectName: "travelRoadTimeWarning"
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            visible: travelRoadCheckBox.checked && root.travelController
-                                && travelMinutes.value > root.travelController.maxRoadAreaMinutes
-                            text: root.travelController
-                                ? "El área por carretera admite como máximo "
-                                    + root.travelController.maxRoadAreaMinutes + " minutos."
-                                : ""
-                        }
-                        StyledButton {
-                            objectName: "downloadRoadGraphButton"
-                            Layout.fillWidth: true
-                            visible: travelRoadCheckBox.checked && root.travelController
-                                && root.travelController.roadGraph.supported
-                                && !root.travelController.roadGraph.available
-                            enabled: root.travelController != null
-                                && !root.travelController.roadGraph.busy
-                            text: root.travelController && root.travelController.roadGraph.busy
-                                ? "Descargando red vial..." : "Descargar red vial de Perú (~425 MiB)"
-                            onClicked: root.travelController.roadGraph.download()
-                        }
-                        ProgressBar {
-                            Layout.fillWidth: true
-                            visible: root.travelController && root.travelController.roadGraph.busy
-                            value: root.travelController ? root.travelController.roadGraph.progress : 0
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            visible: root.travelController && root.travelController.roadGraph.error.length > 0
-                            text: root.travelController ? root.travelController.roadGraph.error : ""
-                            color: EduStyle.Style.dangerColor
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            text: root.travelError.length ? root.travelError
-                                : root.travelController ? root.travelController.status : ""
-                        }
-                        StyledProgressBar {
-                            objectName: "travelProgress"
-                            Layout.fillWidth: true
-                            visible: root.travelController && root.travelController.busy
-                            indeterminate: true
-                            Accessible.name: "Progreso del cálculo del área de alcance"
-                        }
-                        Label {
-                            objectName: "travelTimingDiagnostics"
-                            Layout.fillWidth: true
-                            wrapMode: Text.WordWrap
-                            visible: root.travelController && root.travelController.hasArea
-                                && root.travelController.timings.preparation !== undefined
-                            text: {
-                                if (!visible)
-                                    return ""
-                                var t = root.travelController.timings
-                                var drawing = t.renderError !== undefined
-                                    ? "No disponible: " + t.renderError
-                                    : t.rendering !== undefined
-                                        ? t.rendering.toFixed(2) + " s"
-                                        : "Pendiente"
-                                return "Diagnóstico: espera " + t.queue.toFixed(2)
-                                    + " s · preparación del motor " + t.preparation.toFixed(2)
-                                    + " s · cálculo del área " + t.calculation.toFixed(2)
-                                    + " s · serialización " + t.serialization.toFixed(2)
-                                    + " s · dibujo " + drawing
-                                    + ". La lectura de la red también puede ocurrir durante el cálculo."
-                            }
-                        }
-                        StyledButton {
-                            objectName: "suggestTravelDistrictsButton"
-                            Layout.fillWidth: true
-                            visible: root.autoSuggestTravelDistricts
-                                && root.travelController && root.travelController.hasArea
-                            enabled: root.travelController
-                                && !root.travelController.busy
-                                && !root.findingTravelDistricts
-                            text: root.findingTravelDistricts
-                                ? "Identificando distritos..." : "Elegir distritos dentro del área"
-                            onClicked: root.requestTravelDistrictSuggestions()
-                        }
-                        StyledButton {
-                            Layout.fillWidth: true
-                            visible: root.travelController && (root.travelController.hasArea
-                                || travelRecalculateTimer.running)
-                            text: "Quitar área de alcance"
-                            onClicked: root.invalidateTravel()
-                        }
-                }
-            }
+            map: root
+            mapView: webView
+            surface: mapSurface
+            controls: controlPanel
+            toggle: controlPanelToggle
+            recalculateTimer: travelRecalculateTimer
         }
 
         Timer {

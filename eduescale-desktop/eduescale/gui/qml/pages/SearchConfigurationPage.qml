@@ -564,6 +564,9 @@ ScrollView {
                                         onOfflineSchoolVisibilityChanged: function (visible) {
                                             filterScrollView.viewModel.setOfflineMapVisible(visible);
                                         }
+                                        onOfflineSchoolViewportChanged: function (west, south, east, north) {
+                                            filterScrollView.viewModel.setOfflineMapViewport(west, south, east, north);
+                                        }
                                         Component.onCompleted: Qt.callLater(function () {
                                             filterScrollView.viewModel.setOfflineMapVisible(districtMap.schoolLocationsVisible);
                                         })
@@ -887,6 +890,14 @@ ScrollView {
         function onOfflineMapLocationsCleared() {
             filterScrollView.selectedOfflineSchoolDetails = ({});
             districtMap.clearSchoolLocations();
+        }
+        function onOfflineMapLocationsRemoved(schoolIds) {
+            if (schoolIds.indexOf(filterScrollView.selectedOfflineSchoolDetails.schoolId) >= 0)
+                filterScrollView.selectedOfflineSchoolDetails = ({});
+            districtMap.removeSchoolLocations(schoolIds);
+        }
+        function onOfflineMapLimitChanged(exceeded) {
+            districtMap.offlineSchoolLimitExceeded = exceeded;
         }
         function onOfflineMapDetailsChanged(schoolIds) {
             var schoolId = filterScrollView.selectedOfflineSchoolDetails.schoolId;

@@ -2,7 +2,7 @@
 window.createSchoolLayer = function(getMap, getBridge) {
   const schoolState = {
     schoolFeatures: [],
-    schoolFeatureIds: /* @__PURE__ */ new Set(),
+    schoolFeaturesById: /* @__PURE__ */ new Map(),
     schoolMode: false,
     schoolOverlay: false,
     schoolsVisible: true,
@@ -53,9 +53,27 @@ window.createSchoolLayer = function(getMap, getBridge) {
       "schools-live"
     );
     const additions = [];
+    const updates = [];
     for (const location of locations) {
-      if (!location || typeof location.schoolId !== "string" || !location.schoolId.length || !Number.isFinite(location.longitud) || !Number.isFinite(location.latitud) || Math.abs(location.longitud) > 180 || Math.abs(location.latitud) > 90 || schoolState.schoolFeatureIds.has(location.schoolId))
+      if (!location || typeof location.schoolId !== "string" || !location.schoolId.length || !Number.isFinite(location.longitud) || !Number.isFinite(location.latitud) || Math.abs(location.longitud) > 180 || Math.abs(location.latitud) > 90)
         continue;
+      const existing = schoolState.schoolFeaturesById.get(location.schoolId);
+      if (existing) {
+        const gestionTipo = location.gestionTipo || existing.properties.gestionTipo;
+        const nivelGlifos = location.nivelGlifos ?? existing.properties.nivelGlifos;
+        if (gestionTipo !== existing.properties.gestionTipo || nivelGlifos !== existing.properties.nivelGlifos) {
+          existing.properties.gestionTipo = gestionTipo;
+          existing.properties.nivelGlifos = nivelGlifos;
+          updates.push({
+            id: location.schoolId,
+            addOrUpdateProperties: [
+              { key: "gestionTipo", value: gestionTipo },
+              { key: "nivelGlifos", value: nivelGlifos }
+            ]
+          });
+        }
+        continue;
+      }
       const feature = {
         type: "Feature",
         id: location.schoolId,
@@ -69,12 +87,12 @@ window.createSchoolLayer = function(getMap, getBridge) {
           coordinates: [location.longitud, location.latitud]
         }
       };
-      schoolState.schoolFeatureIds.add(location.schoolId);
+      schoolState.schoolFeaturesById.set(location.schoolId, feature);
       schoolState.schoolFeatures.push(feature);
       additions.push(feature);
     }
-    if (source && additions.length) {
-      source.updateData({ add: additions });
+    if (source && (additions.length || updates.length)) {
+      source.updateData({ add: additions, update: updates });
     }
   }
   ;
@@ -82,13 +100,24 @@ window.createSchoolLayer = function(getMap, getBridge) {
     fitAllSchoolFeatures();
   }
   ;
+  function removeSchoolLocations(ids) {
+    const removed = new Set(ids);
+    for (const id of removed)
+      schoolState.schoolFeaturesById.delete(id);
+    schoolState.schoolFeatures = schoolState.schoolFeatures.filter(
+      (feature) => !removed.has(String(feature.id))
+    );
+    const source = getMap() && getMap().getSource("schools-live");
+    if (source && removed.size)
+      source.updateData({ remove: Array.from(removed) });
+  }
   function clearSchoolLocations() {
     if (schoolState.schoolFitReportTimer !== null) {
       clearTimeout(schoolState.schoolFitReportTimer);
       schoolState.schoolFitReportTimer = null;
     }
     schoolState.schoolFeatures = [];
-    schoolState.schoolFeatureIds.clear();
+    schoolState.schoolFeaturesById.clear();
     const source = getMap() && getMap().getSource(
       "schools-live"
     );
@@ -177,6 +206,7 @@ window.createSchoolLayer = function(getMap, getBridge) {
       schoolState.schoolLayerReady = true;
     },
     appendSchoolLocations,
+    removeSchoolLocations,
     fitSchoolFeatures,
     focusSchool,
     clearSchoolLocations,

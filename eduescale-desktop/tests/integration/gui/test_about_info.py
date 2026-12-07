@@ -1,4 +1,7 @@
+import sys
 from pathlib import Path
+
+import pytest
 
 from eduescale.gui.adapters.about import load_about_info
 from scripts.maintenance.generate_third_party import build_notices, render
@@ -6,6 +9,10 @@ from scripts.maintenance.generate_third_party import build_notices, render
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
+@pytest.mark.skipif(
+    sys.version_info[:2] != (3, 14),
+    reason="Notices are generated from the Python 3.14 Windows build environment",
+)
 def test_committed_notices_match_installed_dependencies():
     committed = (
         PROJECT_ROOT / "eduescale" / "gui" / "assets" / "legal" / "third_party.json"

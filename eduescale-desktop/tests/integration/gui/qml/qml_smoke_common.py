@@ -229,7 +229,7 @@ def disable_map_travel_suggestions(map_item):
     assert not expression.hasError(), expression.error().toString()
 
 
-def wait_for_web_check(qtbot, webview, map_item, script):
+def wait_for_web_check(qtbot, webview, map_item, script, timeout=15000):
     previous_district = map_item.property("travelOriginDistrict")
     marker = "__web_check_complete__"
     assert previous_district != marker
@@ -248,7 +248,7 @@ def wait_for_web_check(qtbot, webview, map_item, script):
                 map_item.property("travelOriginDistrict") == marker
                 or bool(map_item.property("loadingError"))
             ),
-            timeout=15000,
+            timeout=timeout,
         )
         assert not map_item.property("loadingError"), map_item.property("loadingError")
         assert map_item.property("travelOriginDistrict") == marker

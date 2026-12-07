@@ -99,12 +99,13 @@ class LocalDatabaseSearchRunnerPort(Protocol):
 
 
 class OfflineMapRunnerPort(Protocol):
-    schoolsReceived: SignalInstance
-    detailsReceived: SignalInstance
+    viewportReceived: SignalInstance
     failed: SignalInstance
     finished: SignalInstance
 
     def start(self, database_path: Path) -> None: ...
+
+    def set_viewport(self, bounds: tuple[float, float, float, float]) -> None: ...
 
     def cancel(self) -> None: ...
 

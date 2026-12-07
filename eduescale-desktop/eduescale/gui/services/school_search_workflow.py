@@ -5,6 +5,7 @@ from typing import Literal, Protocol
 
 from PySide6.QtCore import QObject, Signal, SignalInstance, Slot
 
+from eduescale.application.schools.search_schools import SearchSchools
 from eduescale.domain.schools import SchoolFilters
 from eduescale.gui.contracts.ports import (
     DataSource,
@@ -66,6 +67,9 @@ class SchoolSearchWorkflow(QObject):
         super().__init__(parent)
         self._scrape_runner = scrape_runner
         self._local_database_search_runner = local_database_search_runner
+        self._search_schools = SearchSchools(
+            scrape_runner, local_database_search_runner
+        )
         self._active_operation: SearchOperation | None = None
         for runner in (scrape_runner, local_database_search_runner):
             if isinstance(runner, QObject) and runner.parent() is None:
@@ -99,24 +103,15 @@ class SchoolSearchWorkflow(QObject):
         data_source: DataSource,
     ) -> None:
         self._ensure_idle()
-        if data_source not in {"online", "offline"}:
-            raise ValueError(f"Unknown school data source: {data_source}")
-        if data_source == "offline":
-            if request.offline_database_path is None or request.local_filters is None:
-                raise RuntimeError("La solicitud de búsqueda offline está incompleta.")
-            self._active_operation = "offline_search"
-            self._local_database_search_runner.start(
-                request.offline_database_path,
-                request.local_filters,
-            )
-            return
-
-        self._active_operation = "online_search"
-        self._scrape_runner.start(
+        search = self._search_schools.prepare(
+            data_source,
             request.output_path,
             request.filter_sets,
-            purpose="online_search",
+            request.offline_database_path,
+            request.local_filters,
         )
+        self._active_operation = search.operation
+        search.start()
 
     def start_database_update(self, database_path: Path) -> None:
         self._ensure_idle()

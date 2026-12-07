@@ -1,11 +1,10 @@
 from collections.abc import Callable
-from datetime import datetime, timezone
 from pathlib import Path
 
-from eduescale.application.models import (
-    LocationSchoolCount,
-    OfflineDatabaseLocationSummary,
-)
+from eduescale.application.models import OfflineDatabaseLocationSummary
+from eduescale.application.offline.inspect_database import InspectDatabase
+from eduescale.application.offline.search_offline import SearchOffline
+from eduescale.application.offline.update_database import UpdateDatabase
 from eduescale.application.ports import (
     OfflineDatabaseRepository,
     SearchProgress,
@@ -15,11 +14,20 @@ from eduescale.domain.offline_search import LocalSearchFilter
 
 
 class OfflineDatabaseUseCases:
-    def __init__(self, repository: OfflineDatabaseRepository):
-        self._repository = repository
+    def __init__(
+        self,
+        repository: OfflineDatabaseRepository,
+        *,
+        inspect: InspectDatabase | None = None,
+        search: SearchOffline | None = None,
+        update: UpdateDatabase | None = None,
+    ):
+        self._inspect = inspect if inspect is not None else InspectDatabase(repository)
+        self._search = search if search is not None else SearchOffline(repository)
+        self._update = update if update is not None else UpdateDatabase(repository)
 
     def validate(self, database_path: Path) -> None:
-        self._repository.validate(database_path)
+        self._inspect.validate(database_path)
 
     def stream_schools(
         self,
@@ -27,39 +35,16 @@ class OfflineDatabaseUseCases:
         cancelled: Callable[[], bool],
         school_batch: SearchSchoolBatch,
     ) -> None:
-        self._repository.stream_schools(database_path, cancelled, school_batch)
+        self._search.stream_schools(database_path, cancelled, school_batch)
 
     def read_metadata(self, database_path: Path) -> dict[str, str]:
-        return self._repository.read_metadata(database_path)
+        return self._inspect.read_metadata(database_path)
 
     def inspect(
         self,
         database_path: Path,
     ) -> tuple[dict[str, str], OfflineDatabaseLocationSummary]:
-        metadata, grouped_locations = self._repository.inspect(database_path)
-        locations = tuple(
-            LocationSchoolCount(
-                region=region,
-                province=province,
-                district=district,
-                schools=schools,
-            )
-            for region, province, district, schools in grouped_locations
-        )
-        return metadata, OfflineDatabaseLocationSummary(
-            total_schools=sum(location.schools for location in locations),
-            department_count=len({location.region for location in locations}),
-            province_count=len(
-                {(location.region, location.province) for location in locations}
-            ),
-            district_count=len(
-                {
-                    (location.region, location.province, location.district)
-                    for location in locations
-                }
-            ),
-            locations=locations,
-        )
+        return self._inspect.execute(database_path)
 
     def publish_download(
         self,
@@ -71,17 +56,14 @@ class OfflineDatabaseUseCases:
         pages: int,
         updated_at: str | None = None,
     ) -> dict[str, str]:
-        self._repository.write_metadata(
+        return self._update.execute(
             staged_path,
-            updated_at=updated_at
-            or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            target_path,
             total_records=total_records,
             unique_records=unique_records,
             pages=pages,
+            updated_at=updated_at,
         )
-        metadata = self._repository.read_metadata(staged_path)
-        self._repository.publish(staged_path, target_path)
-        return metadata
 
     def search(
         self,
@@ -92,7 +74,7 @@ class OfflineDatabaseUseCases:
         progress: SearchProgress,
         school_batch: SearchSchoolBatch | None = None,
     ) -> tuple[int, int]:
-        return self._repository.filter(
+        return self._search.execute(
             source_path,
             output_path,
             filters,

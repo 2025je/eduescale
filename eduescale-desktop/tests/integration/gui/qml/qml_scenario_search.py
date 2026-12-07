@@ -68,7 +68,7 @@ from qml_smoke_common import (
     wait_for_web_check as check_web,
 )
 
-from eduescale.gui.adapters import travel_time as travel_time_adapter
+from eduescale.gui.adapters import travel_jobs as travel_time_adapter
 
 
 def contrast_ratio(first, second):

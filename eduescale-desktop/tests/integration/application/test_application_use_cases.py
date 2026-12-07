@@ -1,5 +1,14 @@
 from pathlib import Path
 
+import pytest
+
+from eduescale.application.exports.export_eduescale import ExportEduEscale
+from eduescale.application.exports.export_excel import ExportExcel
+from eduescale.application.exports.export_pdf import ExportPdf
+from eduescale.application.offline.inspect_database import InspectDatabase
+from eduescale.application.offline.search_offline import SearchOffline
+from eduescale.application.offline.update_database import UpdateDatabase
+from eduescale.application.use_cases.export_data import ExportData
 from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
@@ -109,3 +118,59 @@ def test_inspect_returns_validated_location_summary(tmp_path):
         ("Loreto", "Maynas", "Iquitos", 2),
         ("Lima", "Lima", "Miraflores", 1),
     ]
+
+
+def test_offline_use_cases_are_independently_usable(tmp_path):
+    repository = _RecordingOfflineDatabaseRepository()
+    source = tmp_path / "source.sqlite3"
+    output = tmp_path / "output.sqlite3"
+    assert InspectDatabase(repository).execute(source)[1].total_schools == 3
+    assert SearchOffline(repository).execute(
+        source, output, [], lambda: False, lambda *_: None
+    ) == (2, 1)
+    assert UpdateDatabase(repository).execute(
+        source,
+        output,
+        total_records=2,
+        unique_records=1,
+        pages=1,
+        updated_at="2025-01-02T03:04:05+00:00",
+    ) == {"source": "ESCALE"}
+    assert repository.calls[-1] == ("publish", source, output)
+
+
+def test_update_does_not_publish_when_metadata_cannot_be_read(tmp_path, mocker):
+    repository = _RecordingOfflineDatabaseRepository()
+    mocker.patch.object(repository, "read_metadata", side_effect=ValueError("invalid"))
+    with pytest.raises(ValueError, match="invalid"):
+        UpdateDatabase(repository).execute(
+            tmp_path / "staged",
+            tmp_path / "target",
+            total_records=2,
+            unique_records=1,
+            pages=1,
+        )
+    assert not any(call[0] == "publish" for call in repository.calls)
+
+
+@pytest.mark.parametrize(
+    ("use_case_type", "kind"),
+    [(ExportExcel, "excel"), (ExportPdf, "pdf"), (ExportEduEscale, "eduescale")],
+)
+def test_export_use_cases_and_generic_dispatch_preserve_options(
+    tmp_path, mocker, use_case_type, kind
+):
+    gateway = mocker.Mock()
+    source = tmp_path / "source.sqlite3"
+    output = tmp_path / "output"
+    if kind == "eduescale":
+        use_case_type(gateway).execute(source, output, "secret", True)
+        gateway.export.assert_called_once_with(
+            kind, source, output, "secret", True, False
+        )
+    else:
+        use_case_type(gateway).execute(source, output, True)
+        gateway.export.assert_called_once_with(kind, source, output, None, False, True)
+    gateway.reset_mock()
+    ExportData(gateway).execute(kind, source, output, "secret", True, True)
+    gateway.export.assert_called_once_with(kind, source, output, "secret", True, True)

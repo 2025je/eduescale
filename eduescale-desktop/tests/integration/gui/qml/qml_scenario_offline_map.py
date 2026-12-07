@@ -34,8 +34,9 @@ from qml_smoke_common import (
     window,
 )
 
-from eduescale.gui.adapters import travel_time as travel_time_adapter
+from eduescale.gui.adapters import travel_jobs as travel_time_adapter
 from eduescale.gui.models.school_map import SchoolMapAccumulator
+from eduescale.infrastructure.persistence import local_database
 
 
 def run(qtbot):
@@ -48,6 +49,9 @@ def run(qtbot):
         )
 
     def open_travel_panel_in_maximized_map():
+        qtbot.waitUntil(
+            lambda: school_id in view_model._offline_map._details, timeout=10000
+        )
         assert QMetaObject.invokeMethod(
             district_map.findChild(QObject, "mapBridge"),
             "selectSchoolFromWeb",
@@ -88,14 +92,14 @@ def run(qtbot):
             "CREATE TABLE records (region TEXT, province TEXT, district TEXT, payload TEXT)"
         )
         for record in (
-            school_record,
-            {**school_record, "nivel": "secundaria"},
+            {**school_record, "gestion_dependencia": "A1"},
+            {**school_record, "nivel": "secundaria", "gestion_dependencia": "A4"},
             {
                 **school_record,
                 "codigo_local": "lejos",
-                "nombre": "Colegio lejano",
-                "latitud": -3.7,
-                "longitud": -73.2,
+                "nombre": "Colegio cercano",
+                "latitud": -12.11,
+                "longitud": -77.21,
             },
             {**school_record, "codigo_local": "sin-coordenadas", "latitud": None},
         ):
@@ -104,6 +108,8 @@ def run(qtbot):
                 ("Lima", "Lima", "Lima", json.dumps(record)),
             )
         database.commit()
+    original_batch_size = local_database.SEARCH_BATCH_SIZE
+    local_database.SEARCH_BATCH_SIZE = 1
     assert view_model.selectOfflineDatabase(
         QUrl.fromLocalFile(str(offline_map_path)).toString()
     )
@@ -155,6 +161,14 @@ def run(qtbot):
         district_map,
         "window.mapTestScripts.checkOfflineLayers()",
     )
+    wait_for_web_check(
+        qtbot,
+        district_webview,
+        district_map,
+        f"window.mapTestScripts.checkOfflineClassification({json.dumps(school_id)})",
+    )
+    local_database.SEARCH_BATCH_SIZE = original_batch_size
+    assert district_map.property("schoolPointCount") == 2
     assert QMetaObject.invokeMethod(
         district_webview,
         "runJavaScript",
@@ -225,8 +239,12 @@ def run(qtbot):
             )
         )
     )
-    view_model._offline_map_runner.detailsReceived.emit(
-        [{**offline_details, "alumnos": 30}]
+    view_model._offline_map_runner.viewportReceived.emit(
+        [
+            {**details, "alumnos": 30} if details["schoolId"] == school_id else details
+            for details in view_model._offline_map._details.values()
+        ],
+        False,
     )
     qtbot.waitUntil(
         lambda: qml_value(window, "selectedOfflineSchoolDetails").get("alumnos") == 30
@@ -439,6 +457,17 @@ def run(qtbot):
     road_area_checkbox = district_map.findChild(QObject, "travelRoadCheckBox")
     assert straight_area_checkbox.property("checked")
     assert road_area_checkbox.property("checked")
+    road_graph = view_model._travel_times._graph
+    road_graph._busy = True
+    road_graph._set_progress(2 * 1024 * 1024, 4 * 1024 * 1024)
+    road_graph._set_status("Reintentando")
+    road_graph.stateChanged.emit()
+    download_progress = district_map.findChild(QObject, "roadGraphDownloadProgress")
+    qtbot.waitUntil(lambda: download_progress.property("visible"))
+    assert "2.0 de 4.0 MiB (50%)" in download_progress.property("text")
+    assert "Reintentando" in download_progress.property("text")
+    road_graph._busy = False
+    road_graph._set_status("")
     road_area_checkbox.click()
     controller = view_model._travel_times.offline_controller
     qtbot.waitUntil(lambda: controller.hasArea and not controller.busy, timeout=5000)
@@ -665,6 +694,16 @@ def run(qtbot):
 
     set_origin_and_wait(qtbot, district_webview, district_map, controller, -73.2, -3.7)
     set_origin_and_wait(qtbot, district_webview, district_map, controller, -77.2, -12.1)
+    assert QMetaObject.invokeMethod(
+        district_webview,
+        "runJavaScript",
+        Q_ARG(
+            str, "window.restoreMapCamera({longitude: -77.2, latitude: -12.1, zoom: 9})"
+        ),
+    )
+    qtbot.waitUntil(
+        lambda: school_id in view_model._offline_map._details, timeout=10000
+    )
     assert_map_maximizes(
         qtbot,
         district_map,
@@ -774,7 +813,12 @@ def run(qtbot):
     suggestion_list = child("travelDistrictSuggestionList")
     assert suggestion_list.property("count") == suggestion_model.property("count")
     assert suggestion_list.property("height") > 0
-    assert "Descarga la red vial" in child("travelDistrictMetricsInfo").property("text")
+    expected_road_info = (
+        "Descarga la red vial"
+        if sys.version_info >= (3, 12)
+        else "requiere Python 3.12 o superior"
+    )
+    assert expected_road_info in child("travelDistrictMetricsInfo").property("text")
     role_ids = {
         bytes(role_name).decode(): role_id
         for role_id, role_name in suggestion_model.roleNames().items()

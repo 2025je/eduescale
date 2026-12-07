@@ -32,6 +32,7 @@
         focusPlace: boundaryController.focusPlace,
         clearPlaceHighlight: boundaryController.clearPlaceHighlight,
         appendSchoolLocations: schoolLayer.appendSchoolLocations,
+        removeSchoolLocations: schoolLayer.removeSchoolLocations,
         fitSchoolFeatures: schoolLayer.fitSchoolFeatures,
         focusSchool: schoolLayer.focusSchool,
         clearSchoolLocations: schoolLayer.clearSchoolLocations,
@@ -121,6 +122,15 @@
             applyMapStyle(currentMapStyle, true);
     };
 
+    function reportSchoolViewport() {
+        if (!map || !bridge)
+            return;
+        const bounds = map.getBounds();
+        bridge.reportSchoolViewport(
+            bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()
+        );
+    }
+
     function createMap() {
         map = new maplibregl.Map({
             container: "map",
@@ -151,11 +161,13 @@
         map.on("load", () => {
             addBoundaryLayers(map, boundaryController, schoolLayer, travelLayer);
             bridge.initializeMapView();
+            reportSchoolViewport();
         });
         map.on("moveend", () => {
             if (bridge) {
                 const center = map.getCenter();
                 bridge.reportCamera(center.lng, center.lat, map.getZoom());
+                reportSchoolViewport();
             }
         });
 
