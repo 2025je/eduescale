@@ -37,7 +37,7 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: true
           cache-dependency-glob: "eduescale-desktop/uv.lock"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Run tests with coverage and timeout
@@ -54,7 +54,7 @@ jobs:
           python-version: "3.14"
           enable-cache: true
           cache-dependency-glob: "eduescale-desktop/uv.lock"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Install Inno Setup
