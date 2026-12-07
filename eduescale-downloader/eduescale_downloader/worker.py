@@ -1,6 +1,7 @@
 import logging
 import sys
 
+import typer
 from eduescale_contracts.events import (
     EVENT_MARKER,
     CompletedEvent,
@@ -11,7 +12,14 @@ from eduescale_contracts.locations import LocationList
 from eduescale_contracts.snapshot import SNAPSHOT_EXTENSION
 
 from eduescale_downloader.api import download_snapshot
-from eduescale_downloader.cli import build_parser, filters_from_args
+from eduescale_downloader.cli import (
+    CommandOptions,
+    LocationKind,
+    build_app,
+    filters_from_args,
+    require_output,
+    run_app,
+)
 from eduescale_downloader.infrastructure.escale.client import (
     fetch_districts,
     fetch_provinces,
@@ -24,19 +32,13 @@ from eduescale_downloader.infrastructure.persistence.checkpoints import (
 LOGGER = logging.getLogger(__name__)
 
 
-def main() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        reconfigure = getattr(stream, "reconfigure", None)
-        if callable(reconfigure):
-            reconfigure(encoding="utf-8", errors="backslashreplace")
-    parser = build_parser()
-    args = parser.parse_args()
+def _run(args: CommandOptions) -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     if args.locations:
-        if args.locations == "regions":
+        if args.locations == LocationKind.REGIONS:
             locations = fetch_regions()
-        elif args.locations == "provinces":
+        elif args.locations == LocationKind.PROVINCES:
             locations = fetch_provinces(args.parent_code)
         else:
             locations = fetch_districts(args.parent_code)
@@ -45,15 +47,14 @@ def main() -> None:
     if args.complete_checkpoint is not None:
         DownloadCheckpoint.mark_directory_complete(args.complete_checkpoint)
         return
-    if args.output is None:
-        parser.error("Se requiere --output para descargar colegios.")
-    if args.output.suffix.lower() != SNAPSHOT_EXTENSION:
-        parser.error(
+    output = require_output(args)
+    if output.suffix.lower() != SNAPSHOT_EXTENSION:
+        raise typer.BadParameter(
             f"La salida del descargador debe tener extensión {SNAPSHOT_EXTENSION}."
         )
     try:
         download_snapshot(
-            args.output,
+            output,
             filters_from_args(args),
             checkpoint_dir=args.checkpoint_dir,
             checkpoint_fingerprint=args.checkpoint_fingerprint,
@@ -64,6 +65,17 @@ def main() -> None:
         )
         raise
     LOGGER.info("%s%s", EVENT_MARKER, encode_event(CompletedEvent()))
+
+
+app = build_app(_run)
+
+
+def main() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="backslashreplace")
+    run_app(app)
 
 
 if __name__ == "__main__":

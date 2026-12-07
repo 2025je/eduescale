@@ -1,5 +1,6 @@
 import sys
 
+import pytest
 from eduescale_contracts.schools import SchoolFilters
 
 from eduescale import download_export
@@ -37,3 +38,15 @@ def test_export_uses_snapshot_extension(tmp_path, monkeypatch, mocker):
         checkpoint_fingerprint="fingerprint",
     )
     assert importer.call_args.args[:2] == (snapshot, output)
+
+
+def test_export_rejects_non_output_operation(monkeypatch, capsys):
+    monkeypatch.setattr(
+        sys, "argv", ["eduescale-download-export", "--locations", "regions"]
+    )
+
+    with pytest.raises(SystemExit) as error:
+        download_export.main()
+
+    assert error.value.code == 2
+    assert "Se requiere --output" in capsys.readouterr().err

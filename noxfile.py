@@ -72,6 +72,7 @@ def tests(session: Session) -> None:
         "tests",
         "../eduescale-downloader/tests",
         "../eduescale-contracts/tests",
+        "../eduescale-mobile/tools/tests",
         "--cov=eduescale",
         "--cov=eduescale_downloader",
         "--cov=eduescale_contracts",

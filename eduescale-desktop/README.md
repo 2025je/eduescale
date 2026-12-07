@@ -538,7 +538,7 @@ datos geográficos, `scripts/fixtures/` para el contrato compartido y
 `scripts/maintenance/` para dependencias y recursos externos.
 
 ```powershell
-uv run python scripts/geo/build_district_map.py .\DISTRITO.gpkg
+uv run --group mapdata python scripts/geo/build_district_map.py .\DISTRITO.gpkg
 ```
 
 El generador también crea `eduescale/gui/assets/districts_map_hierarchy.json`
@@ -547,7 +547,7 @@ por etapas del mapa. Después, genera las teselas vectoriales de límites y el
 índice liviano que carga el mapa (no requiere servidor ni conexión):
 
 ```powershell
-uv run --with shapely --with mapbox-vector-tile --with pmtiles python scripts/geo/build_boundary_tiles.py
+uv run --group mapdata python scripts/geo/build_boundary_tiles.py
 ```
 
 Esto crea `eduescale/gui/assets/limites.pmtiles` (departamentos, provincias y

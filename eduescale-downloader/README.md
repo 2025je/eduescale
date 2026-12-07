@@ -13,7 +13,8 @@ redirecciones y los reintentos de transporte y validación.
 
 El código de acceso a ESCALE está en `eduescale_downloader/infrastructure/escale`,
 el HTTP compartido en `infrastructure` y los checkpoints y snapshots en
-`infrastructure/persistence`. `worker.py` es el punto de entrada de la CLI.
+`infrastructure/persistence`. `worker.py` es el punto de entrada de la CLI,
+implementada con Typer.
 Las pruebas se agrupan en `tests/unit` y `tests/integration`.
 
 Desde la raíz del repositorio:
@@ -40,7 +41,7 @@ Para lint y tipos independientes:
 
 La API Python pública `eduescale_downloader.api.download_snapshot` recibe un
 destino, una lista de `SchoolFilters` y, opcionalmente, el directorio y la
-huella del checkpoint. `eduescale_downloader.cli` expone el parser y la
-conversión de sus filtros para los comandos que comparten esa interfaz.
+huella del checkpoint. `eduescale_downloader.cli` expone la aplicación Typer
+compartida y la conversión de sus filtros.
 Las implementaciones en `infrastructure` son internas.
 La distribución local de wheels se describe en el [README raíz](../README.md).

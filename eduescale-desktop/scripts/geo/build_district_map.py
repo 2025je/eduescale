@@ -1,10 +1,11 @@
-import argparse
 import json
 import math
 import sqlite3
 from pathlib import Path
+from typing import Annotated
 
 import shapely
+import typer
 
 from eduescale.domain.location_names import canonical_department_name
 
@@ -499,28 +500,29 @@ def build_hierarchy_data(map_data: dict[str, object]) -> dict[str, object]:
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("geopackage", type=Path)
-    parser.add_argument(
-        "--output",
-        type=Path,
-        default=Path(__file__).parents[2]
+app = typer.Typer(add_completion=False, pretty_exceptions_enable=False)
+
+
+@app.command()
+def main(
+    geopackage: Annotated[Path, typer.Argument()],
+    output: Annotated[Path, typer.Option("--output")] = (
+        Path(__file__).parents[2]
         / "eduescale"
         / "gui"
         / "assets"
-        / "districts_map.json",
-    )
-    parser.add_argument("--hierarchy-output", type=Path)
-    arguments = parser.parse_args()
-    data = build_map_data(arguments.geopackage)
+        / "districts_map.json"
+    ),
+    hierarchy_output: Annotated[Path | None, typer.Option("--hierarchy-output")] = None,
+) -> None:
+    data = build_map_data(geopackage)
     hierarchy_data = build_hierarchy_data(data)
-    arguments.output.parent.mkdir(parents=True, exist_ok=True)
-    arguments.output.write_text(
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
         json.dumps(data, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    hierarchy_output = arguments.hierarchy_output or arguments.output.with_name(
+    hierarchy_output = hierarchy_output or output.with_name(
         "districts_map_hierarchy.json"
     )
     hierarchy_output.parent.mkdir(parents=True, exist_ok=True)
@@ -528,8 +530,8 @@ def main() -> None:
         json.dumps(hierarchy_data, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
-    print(
-        f"Escritos {data['metadata']['coverage_count']} UBIGEO en {arguments.output}; "
+    typer.echo(
+        f"Escritos {data['metadata']['coverage_count']} UBIGEO en {output}; "
         f"{hierarchy_data['metadata']['department_count']} departamentos y "
         f"{hierarchy_data['metadata']['province_count']} provincias en "
         f"{hierarchy_output}."
@@ -537,4 +539,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    app()

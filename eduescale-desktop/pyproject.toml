@@ -46,6 +46,8 @@ build = [
 test = [
     "hypothesis>=6.168.5",
     "jsonschema>=4.26.0",
+    "mapbox-vector-tile>=2.1",
+    "pmtiles>=3.5",
     "pytest",
     "pytest-benchmark>=5.0",
     "pytest-cov>=7.1.0",
@@ -63,6 +65,7 @@ mapdata = [
     "pyogrio>=0.9",
     "mapbox-vector-tile>=2.1",
     "pmtiles>=3.5",
+    "typer>=0.16,<1",
 ]
 
 [project.scripts]

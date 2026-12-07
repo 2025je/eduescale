@@ -196,6 +196,15 @@ Paquete base `pe.eduescale.mobile`:
 La inyección de dependencias usa Hilt (`MainActivity`, receivers y
 `EduEscaleApplication`).
 
+## Generar el catálogo vial
+
+Desde `eduescale-mobile`, genera el catálogo de un extracto TAR de Valhalla con
+`uv`, que instala automáticamente las dependencias declaradas por el script:
+
+```powershell
+uv run --script tools/build_road_catalog.py .\graph.tar .\catalog.json
+```
+
 ## Abrir y ejecutar
 
 Abre esta carpeta (`eduescale-mobile`) en Android Studio y sincroniza Gradle.

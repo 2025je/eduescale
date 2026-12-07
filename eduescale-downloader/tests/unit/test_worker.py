@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -100,3 +101,92 @@ def test_worker_emits_failed_terminal_event(tmp_path, monkeypatch, mocker, caplo
     assert decode_event(messages[0].split(EVENT_MARKER, 1)[1]) == FailedEvent(
         message="ESCALE no disponible"
     )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        [],
+        ["--output", "schools.eduescale-snapshot", "--locations", "regions"],
+        ["--locations", "invalid"],
+        ["--unknown"],
+    ],
+)
+def test_worker_rejects_invalid_operations(arguments, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["eduescale-downloader", *arguments])
+
+    with pytest.raises(SystemExit) as error:
+        download_worker.main()
+
+    captured = capsys.readouterr()
+    assert error.value.code == 2
+    assert captured.err
+    assert not captured.out
+
+
+@pytest.mark.parametrize(
+    ("kind", "fetcher"),
+    [
+        ("regions", "fetch_regions"),
+        ("provinces", "fetch_provinces"),
+        ("districts", "fetch_districts"),
+    ],
+)
+def test_worker_location_output_remains_json(
+    kind, fetcher, monkeypatch, mocker, capsys
+):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["eduescale-downloader", "--locations", kind, "--parent-code", "01"],
+    )
+    fetch = mocker.patch.object(
+        download_worker, fetcher, return_value=[("01", "Áncash")]
+    )
+
+    download_worker.main()
+
+    if kind == "regions":
+        fetch.assert_called_once_with()
+    else:
+        fetch.assert_called_once_with("01")
+    captured = capsys.readouterr()
+    assert json.loads(captured.out) == [["01", "Áncash"]]
+    assert not captured.err
+
+
+def test_worker_completes_checkpoint(tmp_path, monkeypatch, mocker):
+    checkpoint = tmp_path / "checkpoint"
+    monkeypatch.setattr(
+        sys, "argv", ["eduescale-downloader", "--complete-checkpoint", str(checkpoint)]
+    )
+    complete = mocker.patch.object(
+        download_worker.DownloadCheckpoint, "mark_directory_complete"
+    )
+
+    download_worker.main()
+
+    complete.assert_called_once_with(checkpoint)
+
+
+def test_worker_help_lists_existing_options(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["eduescale-downloader", "--help"])
+
+    download_worker.main()
+
+    help_text = capsys.readouterr().out
+    for option in (
+        "--output",
+        "--locations",
+        "--complete-checkpoint",
+        "--parent-code",
+        "--filters-json",
+        "--region-code",
+        "--province-code",
+        "--district-code",
+        "--management",
+        "--level",
+        "--checkpoint-dir",
+        "--checkpoint-fingerprint",
+    ):
+        assert option in help_text

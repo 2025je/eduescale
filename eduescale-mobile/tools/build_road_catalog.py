@@ -1,10 +1,17 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["typer>=0.16,<1"]
+# ///
+
 """Create a catalog of byte ranges for an indexed Valhalla tile extract."""
 
-import argparse
 import hashlib
 import json
 import tarfile
 from pathlib import Path
+from typing import Annotated
+
+import typer
 
 
 def build_catalog(graph: Path) -> dict:
@@ -20,7 +27,9 @@ def build_catalog(graph: Path) -> dict:
             if not member.isfile() or len(parts) < 2 or parts[0] not in {"0", "1", "2"}:
                 continue
             name = member.name
-            if not name.endswith(".gph") or any(not part.isdigit() for part in parts[:-1]):
+            if not name.endswith(".gph") or any(
+                not part.isdigit() for part in parts[:-1]
+            ):
                 raise ValueError(f"Unexpected tile path: {name}")
             suffix = parts[-1][:-4]
             if not suffix.isdigit() or member.size <= 0:
@@ -36,16 +45,18 @@ def build_catalog(graph: Path) -> dict:
             source = archive.extractfile(member)
             if source is None:
                 raise ValueError(f"Cannot read tile: {name}")
-            tiles.append({
-                "path": name,
-                "offset": member.offset_data,
-                "size": member.size,
-                "sha256": hashlib.sha256(source.read()).hexdigest(),
-                "south": latitude,
-                "west": longitude,
-                "north": latitude + tile_size,
-                "east": longitude + tile_size,
-            })
+            tiles.append(
+                {
+                    "path": name,
+                    "offset": member.offset_data,
+                    "size": member.size,
+                    "sha256": hashlib.sha256(source.read()).hexdigest(),
+                    "south": latitude,
+                    "west": longitude,
+                    "north": latitude + tile_size,
+                    "east": longitude + tile_size,
+                }
+            )
     if not tiles:
         raise ValueError("The archive contains no routing tiles")
     return {
@@ -56,15 +67,18 @@ def build_catalog(graph: Path) -> dict:
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("graph", type=Path)
-    parser.add_argument("output", type=Path)
-    args = parser.parse_args()
-    catalog = build_catalog(args.graph)
-    args.output.write_text(json.dumps(catalog, separators=(",", ":")), encoding="utf-8")
-    print(f"Cataloged {len(catalog['tiles'])} tiles from {args.graph}")
+app = typer.Typer(add_completion=False, pretty_exceptions_enable=False)
+
+
+@app.command(help=__doc__)
+def main(
+    graph: Annotated[Path, typer.Argument()],
+    output: Annotated[Path, typer.Argument()],
+) -> None:
+    catalog = build_catalog(graph)
+    output.write_text(json.dumps(catalog, separators=(",", ":")), encoding="utf-8")
+    typer.echo(f"Cataloged {len(catalog['tiles'])} tiles from {graph}")
 
 
 if __name__ == "__main__":
-    main()
+    app()

@@ -2,8 +2,8 @@
 
 Uso (las dependencias solo se necesitan para generar los archivos):
 
-    uv run --project eduescale-desktop --with shapely --with mapbox-vector-tile ^
-        --with pmtiles python eduescale-desktop/scripts/geo/build_boundary_tiles.py
+    uv run --project eduescale-desktop --group mapdata ^
+        python eduescale-desktop/scripts/geo/build_boundary_tiles.py
 
 Entradas: ``districts_map.json`` y ``districts_map_hierarchy.json``.
 Salidas en ``eduescale/gui/assets``:
@@ -16,16 +16,17 @@ Salidas en ``eduescale/gui/assets``:
 
 from __future__ import annotations
 
-import argparse
 import gzip
 import json
 import math
 from collections import defaultdict
 from pathlib import Path
+from typing import Annotated
 
 import mapbox_vector_tile
 import numpy as np
 import shapely
+import typer
 from pmtiles.tile import Compression, TileType, zxy_to_tileid
 from pmtiles.writer import write
 from shapely.geometry import box, mapping, shape
@@ -310,14 +311,16 @@ def build_index(levels: dict[str, list[dict]]) -> dict:
     }
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tiles", type=Path, default=ASSETS / "limites.pmtiles")
-    parser.add_argument("--index", type=Path, default=ASSETS / "boundaries_index.json")
-    arguments = parser.parse_args()
+app = typer.Typer(add_completion=False, pretty_exceptions_enable=False)
 
+
+@app.command(help=__doc__)
+def main(
+    tiles_path: Annotated[Path, typer.Option("--tiles")] = ASSETS / "limites.pmtiles",
+    index: Annotated[Path, typer.Option("--index")] = ASSETS / "boundaries_index.json",
+) -> None:
     levels = load_levels()
-    arguments.index.write_text(
+    index.write_text(
         json.dumps(build_index(levels), ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
@@ -326,15 +329,15 @@ def main() -> None:
         [shape(f["geometry"]) for f in levels["department"]]
     ).bounds
     tiles = build_tiles(prepared)
-    if arguments.tiles.exists():
-        arguments.tiles.unlink()
-    write_pmtiles(tiles, arguments.tiles, (west, south, east, north))
-    print(
-        f"{len(tiles)} teselas en {arguments.tiles} "
-        f"({arguments.tiles.stat().st_size / 1e6:.1f} MB); "
-        f"índice {arguments.index.stat().st_size / 1e6:.1f} MB."
+    if tiles_path.exists():
+        tiles_path.unlink()
+    write_pmtiles(tiles, tiles_path, (west, south, east, north))
+    typer.echo(
+        f"{len(tiles)} teselas en {tiles_path} "
+        f"({tiles_path.stat().st_size / 1e6:.1f} MB); "
+        f"índice {index.stat().st_size / 1e6:.1f} MB."
     )
 
 
 if __name__ == "__main__":
-    main()
+    app()

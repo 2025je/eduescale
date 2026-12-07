@@ -96,6 +96,8 @@ def test_python_notices_group_dependencies_by_project():
     assert groups["Desktop · Python"]["tenacity"] is False
     assert groups["Downloader · Python"]["tenacity"] is True
     assert groups["Downloader · Python"]["pydantic-xml"] is True
+    assert groups["Downloader · Python"]["typer"] is True
+    assert groups["Downloader · Python"]["rich"] is False
     assert groups["Contracts · Python"]["pydantic"] is True
     assert groups["Contracts · Python"]["cryptography"] is True
     assert "pyside6-essentials" not in groups["Contracts · Python"]
