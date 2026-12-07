@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import pe.eduescale.mobile.data.SchoolFile
 import pe.eduescale.mobile.data.SchoolFilters
@@ -17,51 +18,82 @@ import pe.eduescale.mobile.data.SchoolRecord
 @OptIn(ExperimentalCoroutinesApi::class)
 class EduEscaleViewModelTest {
     @Test
-    fun searchesImportedRecordsIgnoringAccents() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        try {
-            val viewModel = EduEscaleViewModel(StandardTestDispatcher(testScheduler))
-            val file = SchoolFile(
-                totalCount = 2,
-                withoutCoordinates = 0,
-                formatVersion = 1,
-                schools = listOf(
-                    school(1, "Institución Educativa San Martín"),
-                    school(2, "Colegio Central"),
-                ),
-            )
+    fun refusesNewFiltersWhenLegacyDataCannotSupportThem() {
+        val viewModel = EduEscaleViewModel()
+        val legacySchool = school(1, "Antiguo").copy(gestionDependenciaDesconocida = true)
+        viewModel.setSchoolFile(SchoolFile(1, 0, listOf(legacySchool), formatVersion = 1), "test")
 
-            viewModel.setSchoolFile(file, "colegios.eduescale")
-            viewModel.setQuery("san martin")
-            advanceUntilIdle()
+        viewModel.setFilters(SchoolFilters(niveles = setOf("inicial")))
+        assertEquals(SchoolFilters(), viewModel.state.value.filters)
+        assertTrue(
+            viewModel.state.value.filterError!!
+                .contains("niveles"),
+        )
 
-            assertEquals(listOf(1), viewModel.state.value.visibleSchools.map(SchoolRecord::id))
-        } finally {
-            Dispatchers.resetMain()
-        }
+        viewModel.setFilters(SchoolFilters(gestiones = setOf("publica_convenio")))
+        assertEquals(SchoolFilters(), viewModel.state.value.filters)
+        assertTrue(
+            viewModel.state.value.filterError!!
+                .contains("gestión"),
+        )
     }
+
+    @Test
+    fun searchesImportedRecordsIgnoringAccents() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val viewModel = EduEscaleViewModel(StandardTestDispatcher(testScheduler))
+                val file =
+                    SchoolFile(
+                        totalCount = 2,
+                        withoutCoordinates = 0,
+                        formatVersion = 1,
+                        schools =
+                            listOf(
+                                school(1, "Institución Educativa San Martín"),
+                                school(2, "Colegio Central"),
+                            ),
+                    )
+
+                viewModel.setSchoolFile(file, "colegios.eduescale")
+                viewModel.setQuery("san martin")
+                advanceUntilIdle()
+
+                assertEquals(
+                    listOf(1),
+                    viewModel.state.value.visibleSchools
+                        .map(SchoolRecord::id),
+                )
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
 
     @Test
     fun keepsSchoolsWithoutCoordinatesVisibleInTheSchoolsList() {
         val viewModel = EduEscaleViewModel()
         val locatedSchool = school(1, "Con coordenadas")
-        val schoolWithoutCoordinates = school(2, "Sin coordenadas").copy(
-            longitud = null,
-            latitud = null,
-        )
-        val file = SchoolFile(
-            totalCount = 2,
-            withoutCoordinates = 1,
-            formatVersion = 1,
-            schools = listOf(locatedSchool),
-            schoolsWithoutCoordinates = listOf(schoolWithoutCoordinates),
-        )
+        val schoolWithoutCoordinates =
+            school(2, "Sin coordenadas").copy(
+                longitud = null,
+                latitud = null,
+            )
+        val file =
+            SchoolFile(
+                totalCount = 2,
+                withoutCoordinates = 1,
+                formatVersion = 1,
+                schools = listOf(locatedSchool),
+                schoolsWithoutCoordinates = listOf(schoolWithoutCoordinates),
+            )
 
         viewModel.setSchoolFile(file, "colegios.eduescale")
 
         assertEquals(
             listOf(1, 2),
-            viewModel.state.value.visibleSchools.map(SchoolRecord::id),
+            viewModel.state.value.visibleSchools
+                .map(SchoolRecord::id),
         )
     }
 
@@ -90,27 +122,28 @@ class EduEscaleViewModelTest {
     }
 
     @Test
-    fun closingDetailsAndFilteringKeepRouteDestinationUntilAnotherSchoolIsSelected() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        try {
-            val viewModel = EduEscaleViewModel(StandardTestDispatcher(testScheduler))
-            val first = school(1, "Primero")
-            val second = school(2, "Segundo")
-            viewModel.setSchoolFile(SchoolFile(2, 0, listOf(first, second), formatVersion = 1), "test")
-            viewModel.selectSchool(first)
-            viewModel.selectSchool(null)
-            assertNull(viewModel.state.value.selectedSchool)
-            assertEquals(first, viewModel.state.value.routeSchool)
+    fun closingDetailsAndFilteringKeepRouteDestinationUntilAnotherSchoolIsSelected() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val viewModel = EduEscaleViewModel(StandardTestDispatcher(testScheduler))
+                val first = school(1, "Primero")
+                val second = school(2, "Segundo")
+                viewModel.setSchoolFile(SchoolFile(2, 0, listOf(first, second), formatVersion = 1), "test")
+                viewModel.selectSchool(first)
+                viewModel.selectSchool(null)
+                assertNull(viewModel.state.value.selectedSchool)
+                assertEquals(first, viewModel.state.value.routeSchool)
 
-            viewModel.setQuery("Segundo")
-            advanceUntilIdle()
-            assertEquals(first, viewModel.state.value.routeSchool)
-            viewModel.selectSchool(second)
-            assertEquals(second, viewModel.state.value.routeSchool)
-        } finally {
-            Dispatchers.resetMain()
+                viewModel.setQuery("Segundo")
+                advanceUntilIdle()
+                assertEquals(first, viewModel.state.value.routeSchool)
+                viewModel.selectSchool(second)
+                assertEquals(second, viewModel.state.value.routeSchool)
+            } finally {
+                Dispatchers.resetMain()
+            }
         }
-    }
 
     @Test
     fun filterDraftIsSeparateFromAppliedFiltersAndProvidesDependentOptions() {
@@ -131,7 +164,10 @@ class EduEscaleViewModelTest {
         assertEquals(SchoolFilters(), viewModel.state.value.filterDraft)
     }
 
-    private fun school(id: Int, name: String) = SchoolRecord(
+    private fun school(
+        id: Int,
+        name: String,
+    ) = SchoolRecord(
         id = id,
         departamento = "Lima",
         provincia = "Lima",

@@ -6,10 +6,15 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 
-class SchoolFileStorage(private val directory: File) {
+class SchoolFileStorage(
+    private val directory: File,
+) {
     private val savedFile = File(directory, SAVED_FILE_NAME)
 
-    fun save(input: InputStream, password: String? = null): SchoolFile {
+    fun save(
+        input: InputStream,
+        password: String? = null,
+    ): SchoolFile {
         if (!directory.exists() && !directory.mkdirs()) {
             throw IOException("No se pudo guardar el archivo seleccionado.")
         }

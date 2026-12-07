@@ -50,7 +50,10 @@ internal fun BrandHeader(modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun LegendRow(color: Color, label: String) {
+internal fun LegendRow(
+    color: Color,
+    label: String,
+) {
     Row(
         modifier = Modifier.padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -67,11 +70,15 @@ internal fun LegendRow(color: Color, label: String) {
 }
 
 @Composable
-internal fun EmptyState(title: String, message: String) {
+internal fun EmptyState(
+    title: String,
+    message: String,
+) {
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 44.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 44.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {

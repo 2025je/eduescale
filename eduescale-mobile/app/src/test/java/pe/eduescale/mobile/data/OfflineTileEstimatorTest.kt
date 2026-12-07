@@ -22,14 +22,15 @@ class OfflineTileEstimatorTest {
 
     @Test
     fun estimatesOnlyTheSelectedRegionAndZooms() {
-        val count = OfflineTileEstimator.estimate(
-            west = -77.1,
-            south = -12.1,
-            east = -77.0,
-            north = -12.0,
-            minZoom = 12,
-            maxZoom = 14,
-        )
+        val count =
+            OfflineTileEstimator.estimate(
+                west = -77.1,
+                south = -12.1,
+                east = -77.0,
+                north = -12.0,
+                minZoom = 12,
+                maxZoom = 14,
+            )
 
         assertTrue(count > 0)
         assertTrue(count < OfflineTileEstimator.MAX_TILE_COUNT)

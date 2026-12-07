@@ -1,6 +1,8 @@
 import os
 import shutil
+import tempfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 from nox import Session, options
 from nox_uv import session
@@ -34,14 +36,146 @@ def _find_inno_compiler() -> str | None:
 
 @session(uv_groups=["test"])
 def tests(session: Session) -> None:
-    session.run("pytest")
+    session.chdir(PROJECT_ROOT)
+    _prepare_maplibre(session)
+    _compile_resources(session)
+    session.run(
+        "pytest", "--cov=eduescale", "--cov-report=term-missing", *session.posargs
+    )
+
+
+@session(uv_groups=["test"], default=False)
+def tests_unit(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    session.run(
+        "pytest",
+        "tests/unit",
+        "--cov=eduescale",
+        "--cov-report=term-missing",
+        *session.posargs,
+    )
+
+
+@session(uv_groups=["test"], default=False)
+def tests_integration(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    _prepare_maplibre(session)
+    _compile_resources(session)
+    session.run(
+        "pytest",
+        "tests/integration",
+        "--cov=eduescale",
+        "--cov-report=term-missing",
+        *session.posargs,
+    )
+
+
+@session(uv_groups=["test"], default=False)
+def benchmarks(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    session.run(
+        "pytest",
+        "tests/benchmarks",
+        "--benchmark-enable",
+        "--benchmark-columns=min,mean,max,rounds",
+        *session.posargs,
+    )
+
+
+@session(venv_backend="none", default=False)
+def js_tests(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    npm = _prepare_maplibre(session)
+    session.run(
+        npm,
+        "exec",
+        "--",
+        "vitest",
+        "run",
+        "--coverage",
+        *session.posargs,
+        external=True,
+    )
 
 
 @session(uv_groups=["lint"])
 def lint(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
     session.run("ruff", "check", ".")
     session.run("ruff", "format", "--check", ".")
     session.run("mypy", "eduescale")
+    session.run("vulture")
+    _lint_qml(session)
+    _lint_javascript(session)
+
+
+def _lint_qml(session: Session) -> None:
+    qml_files = sorted((PROJECT_ROOT / "eduescale" / "gui" / "qml").rglob("*.qml"))
+    qml_files += sorted(
+        (PROJECT_ROOT / "tests" / "integration" / "gui" / "qml" / "quicktest").rglob(
+            "*.qml"
+        )
+    )
+    if not qml_files:
+        session.error("No QML files found to lint.")
+    resource_file = PROJECT_ROOT / "eduescale" / "gui" / "resources.qrc"
+    with tempfile.TemporaryDirectory(prefix="eduescale-qmllint-") as directory:
+        import_path = Path(directory)
+        for resource in ElementTree.parse(resource_file).iter("file"):
+            alias = resource.get("alias", "")
+            if not alias.startswith("qml/EduEscale/") or not alias.endswith(
+                (".qml", "/qmldir")
+            ):
+                continue
+            destination = import_path.joinpath(*alias.split("/")[1:])
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(resource_file.parent / resource.text, destination)
+        session.run(
+            "pyside6-qmllint",
+            "--resource",
+            str(resource_file),
+            "-I",
+            str(import_path),
+            "--max-warnings",
+            "0",
+            *(str(path) for path in qml_files),
+        )
+
+
+def _lint_javascript(session: Session) -> None:
+    npm = shutil.which("npm")
+    if npm is None:
+        if os.environ.get("CI"):
+            session.error("npm is required to lint JavaScript with ESLint.")
+        session.warn("npm no está instalado; se omite el chequeo TypeScript y ESLint.")
+        return
+    _prepare_maplibre(session)
+    session.run(npm, "run", "lint:js", external=True)
+
+
+def _prepare_maplibre(session: Session) -> str:
+    npm = shutil.which("npm")
+    if npm is None:
+        session.error("Node.js/npm is required to build the desktop map scripts.")
+    node_modules = PROJECT_ROOT / "node_modules"
+    if any(
+        not (node_modules / package).is_dir()
+        for package in ("esbuild", "eslint", "typescript", "vitest")
+    ):
+        session.run(npm, "ci", external=True)
+    session.run(npm, "run", "typecheck:maplibre", external=True)
+    session.run(npm, "run", "build:maplibre", external=True)
+    return npm
+
+
+def _compile_resources(session: Session) -> None:
+    session.run(
+        "pyside6-rcc",
+        "--binary",
+        "eduescale/gui/resources.qrc",
+        "-o",
+        "eduescale/gui/resources.rcc",
+    )
 
 
 @session(uv_groups=["lint"])
@@ -59,13 +193,8 @@ def build(session: Session) -> None:
             "Install it and make ISCC.exe available on PATH."
         )
 
-    session.run(
-        "pyside6-rcc",
-        "--binary",
-        "eduescale/gui/resources.qrc",
-        "-o",
-        "eduescale/gui/resources.rcc",
-    )
+    _prepare_maplibre(session)
+    _compile_resources(session)
     session.run(
         "pyinstaller",
         "--noconfirm",
@@ -93,3 +222,11 @@ def build(session: Session) -> None:
         str(PROJECT_ROOT / "installer" / "eduescale.iss"),
         external=True,
     )
+
+
+@session(uv_groups=["build"], default=False)
+def update_maplibre(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    session.run("python", "scripts/maintenance/update_maplibre.py")
+    _prepare_maplibre(session)
+    _compile_resources(session)

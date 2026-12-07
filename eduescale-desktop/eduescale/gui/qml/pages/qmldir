@@ -1,2 +1,4 @@
 module EduEscale.Gui.Pages
+SearchConfigurationPage 1.0 SearchConfigurationPage.qml
 SchoolSearchReviewPage 1.0 SchoolSearchReviewPage.qml
+SchoolSearchResultsPage 1.0 SchoolSearchResultsPage.qml

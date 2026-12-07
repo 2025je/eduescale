@@ -7,7 +7,7 @@ from eduescale.infrastructure.exports.eduescale import export_eduescale
 from eduescale.infrastructure.exports.excel import export_excel
 from eduescale.infrastructure.exports.pdf import export_pdf
 
-ExportHandler = Callable[[Path, Path, str | None, bool], None]
+ExportHandler = Callable[[Path, Path, str | None, bool, bool], None]
 
 
 def _export_excel(
@@ -15,9 +15,10 @@ def _export_excel(
     output_path: Path,
     password: str | None,
     compressed: bool,
+    include_google_maps: bool,
 ) -> None:
     _ = password, compressed
-    export_excel(database_path, output_path)
+    export_excel(database_path, output_path, include_google_maps)
 
 
 def _export_eduescale(
@@ -25,7 +26,9 @@ def _export_eduescale(
     output_path: Path,
     password: str | None,
     compressed: bool,
+    include_google_maps: bool,
 ) -> None:
+    _ = include_google_maps
     export_eduescale(
         database_path,
         output_path,
@@ -39,9 +42,10 @@ def _export_pdf(
     output_path: Path,
     password: str | None,
     compressed: bool,
+    include_google_maps: bool,
 ) -> None:
     _ = password, compressed
-    export_pdf(database_path, output_path)
+    export_pdf(database_path, output_path, include_google_maps)
 
 
 EXPORT_HANDLERS: Mapping[ExportType, ExportHandler] = MappingProxyType(
@@ -61,8 +65,9 @@ class FilesystemExportGateway:
         output_path: Path,
         password: str | None = None,
         compressed: bool = False,
+        include_google_maps: bool = False,
     ) -> None:
         handler = EXPORT_HANDLERS.get(export_type)
         if handler is None:
             raise ValueError(f"Formato de exportación desconocido: {export_type}")
-        handler(database_path, output_path, password, compressed)
+        handler(database_path, output_path, password, compressed, include_google_maps)

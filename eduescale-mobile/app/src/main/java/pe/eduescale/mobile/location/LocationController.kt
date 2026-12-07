@@ -1,6 +1,7 @@
 package pe.eduescale.mobile.location
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -33,30 +34,37 @@ internal class LocationController(
 
     private var currentLocationRequest: CancellationSignal? = null
 
-    private val providerReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            refreshLocationServices()
+    private val providerReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(
+                context: Context,
+                intent: Intent,
+            ) {
+                refreshLocationServices()
+            }
         }
-    }
 
-    private val requestLocationPermission = activity.registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { permissions ->
-        if (permissions.values.any { it }) {
-            showMyLocation()
-        } else {
-            Toast.makeText(
-                activity,
-                "Permite el acceso a la ubicación para mostrarla en el mapa.",
-                Toast.LENGTH_LONG,
-            ).show()
+    private val requestLocationPermission =
+        activity.registerForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions(),
+        ) { permissions ->
+            if (permissions.values.any { it }) {
+                showMyLocation()
+            } else {
+                Toast
+                    .makeText(
+                        activity,
+                        "Permite el acceso a la ubicación para mostrarla en el mapa.",
+                        Toast.LENGTH_LONG,
+                    ).show()
+            }
         }
-    }
 
     fun onStart() {
-        val filter = IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION).apply {
-            addAction(LocationManager.MODE_CHANGED_ACTION)
-        }
+        val filter =
+            IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION).apply {
+                addAction(LocationManager.MODE_CHANGED_ACTION)
+            }
         ContextCompat.registerReceiver(
             activity,
             providerReceiver,
@@ -119,11 +127,12 @@ internal class LocationController(
         try {
             activity.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
         } catch (error: ActivityNotFoundException) {
-            Toast.makeText(
-                activity,
-                "No se pudo abrir la configuración de ubicación.",
-                Toast.LENGTH_LONG,
-            ).show()
+            Toast
+                .makeText(
+                    activity,
+                    "No se pudo abrir la configuración de ubicación.",
+                    Toast.LENGTH_LONG,
+                ).show()
         }
     }
 
@@ -138,23 +147,27 @@ internal class LocationController(
                 display.trackCamera()
             }
         } catch (error: SecurityException) {
-            Toast.makeText(
-                activity,
-                "Android no permitió acceder a la ubicación.",
-                Toast.LENGTH_LONG,
-            ).show()
+            Toast
+                .makeText(
+                    activity,
+                    "Android no permitió acceder a la ubicación.",
+                    Toast.LENGTH_LONG,
+                ).show()
         }
     }
 
+    @SuppressLint("MissingPermission")
     private fun updateCurrentLocation() {
         if (!hasLocationPermission()) {
             return
         }
-        val providers = listOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
-        ).filter(locationManager::isProviderEnabled)
-        providers.mapNotNull(locationManager::getLastKnownLocation)
+        val providers =
+            listOf(
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+            ).filter(locationManager::isProviderEnabled)
+        providers
+            .mapNotNull(locationManager::getLastKnownLocation)
             .maxByOrNull(Location::getTime)
             ?.let { location ->
                 onLocationChanged(location.latitude, location.longitude)

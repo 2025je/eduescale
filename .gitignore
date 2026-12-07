@@ -1,4 +1,6 @@
 .venv/
+.coverage
+.coverage.*
 __pycache__/
 *.py[cod]
 build/

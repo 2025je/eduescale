@@ -37,6 +37,15 @@ MAX_PROCESS_LOG_CHARS = 64 * 1024
 MAX_PROGRESS_LINE_CHARS = 128 * 1024
 
 
+def scrapy_process_environment() -> QProcessEnvironment:
+    environment = QProcessEnvironment.systemEnvironment()
+    environment.insert("SCRAPY_SETTINGS_MODULE", "eduescale.scrapy_settings")
+    # La salida se decodifica como UTF-8; sin esto Windows usa cp1252 y rompe las tildes.
+    environment.insert("PYTHONIOENCODING", "utf-8")
+    environment.insert("PYTHONUTF8", "1")
+    return environment
+
+
 def _process_output_bytes(value: object) -> bytes:
     if isinstance(value, bytes):
         return value
@@ -82,8 +91,6 @@ class ScrapeRunner(QObject):
         self._scrape_total: int | None = None
         self._records_received = 0
         self._pages_received = 0
-        self._resumed_pages = 0
-        self._retried_pages = 0
         self._scrape_timed_out = False
         self._is_database_update = False
         self._checkpoint_directory: Path | None = None
@@ -136,8 +143,6 @@ class ScrapeRunner(QObject):
         self._scrape_total = None
         self._records_received = 0
         self._pages_received = 0
-        self._resumed_pages = 0
-        self._retried_pages = 0
         self._scrape_timed_out = False
         self._scrape_timeout_ms = (
             DATABASE_SCRAPE_TIMEOUT_MS
@@ -166,7 +171,7 @@ class ScrapeRunner(QObject):
             if self._checkpoint_gateway is None:
                 self._fail(
                     "No se pudo preparar la descarga de la base",
-                    "No está configurado el servicio de reanudación.",
+                    "No está configurado el servicio de seguimiento de la descarga.",
                 )
                 return
             try:
@@ -185,9 +190,7 @@ class ScrapeRunner(QObject):
                     f"checkpoint_fingerprint={fingerprint}",
                 ]
             )
-        environment = QProcessEnvironment.systemEnvironment()
-        environment.insert("SCRAPY_SETTINGS_MODULE", "eduescale.scrapy_settings")
-        self._process.setProcessEnvironment(environment)
+        self._process.setProcessEnvironment(scrapy_process_environment())
 
         if self._frozen:
             worker_name = (
@@ -295,8 +298,6 @@ class ScrapeRunner(QObject):
     def _emit_progress(self, progress: ProgressMetrics):
         self._records_received = progress.unique
         self._pages_received = progress.pages
-        self._resumed_pages = progress.resumed
-        self._retried_pages = progress.retried
         self.progressChanged.emit(progress)
 
     @Slot(QProcess.ProcessError)
@@ -425,7 +426,7 @@ class ScrapeRunner(QObject):
         if checkpoint_directory is None:
             return None
         if self._checkpoint_gateway is None:
-            return "No está configurado el servicio de reanudación."
+            return "No está configurado el servicio de seguimiento de la descarga."
         error = self._checkpoint_gateway.complete(checkpoint_directory)
         if error:
             LOGGER.warning(

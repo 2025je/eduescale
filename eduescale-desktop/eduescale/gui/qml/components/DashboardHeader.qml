@@ -10,24 +10,24 @@ Frame {
     property var viewModel: null
     signal logsRequested()
     signal historyRequested()
+    signal aboutRequested()
 
-    padding: 10
+    padding: 12
 
     background: Rectangle {
         radius: EduStyle.Style.cardRadius
         color: EduStyle.Style.surfaceColor
-        border.width: 1
         border.color: EduStyle.Style.borderColor
     }
 
     RowLayout {
         anchors.fill: parent
-        spacing: 10
+        spacing: 12
 
         Image {
             objectName: "brandLogo"
-            Layout.preferredWidth: 42
-            Layout.preferredHeight: 42
+            Layout.preferredWidth: 40
+            Layout.preferredHeight: 40
             source: "qrc:/eduescale/gui/assets/edutrack-logo.png"
             fillMode: Image.PreserveAspectFit
         }
@@ -54,6 +54,7 @@ Frame {
                 elide: Text.ElideRight
                 color: EduStyle.Style.mutedTextColor
                 font.pixelSize: EduStyle.Style.bodyFontSize
+                visible: root.width >= 820
             }
         }
 
@@ -72,11 +73,20 @@ Frame {
             onClicked: root.historyRequested()
         }
 
+        StyledButton {
+            objectName: "aboutButton"
+            iconName: "info"
+            text: "Acerca de"
+            Accessible.name: "Ver información, licencia y componentes de terceros"
+            Layout.alignment: Qt.AlignVCenter
+            onClicked: root.aboutRequested()
+        }
+
         StyledComboBox {
             id: themeModeSelector
             objectName: "themeModeSelector"
             Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: 140
+            Layout.preferredWidth: root.width < 700 ? 112 : 140
             Accessible.name: "Apariencia de la aplicación"
             model: ["Sistema", "Claro", "Oscuro"]
             iconNames: ["brightness_auto", "light_mode", "dark_mode"]

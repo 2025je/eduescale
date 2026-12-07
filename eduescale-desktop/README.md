@@ -22,13 +22,14 @@ uv sync
 uv run eduescale-gui
 ```
 
-Se abrirá una ventana con diseño Fluent para crear combinaciones de ubicación,
+Se abrirá una ventana con paneles redondeados y superficies adaptadas a los temas
+claro y oscuro para crear combinaciones de ubicación,
 gestión y nivel educativo. La ubicación se puede seleccionar desde la pestaña
 «Mapa» o desde «Por ubicación», que contiene combobox encadenados de departamento,
-provincia y distrito. En el mapa, selecciona uno o varios departamentos y pulsa
-«Ver provincias»; después elige provincias y pulsa «Ver distritos». Puedes
-volver a un nivel anterior sin perder las selecciones. Arrastra el mapa para
-moverlo y usa la rueda del ratón para acercar o alejar. La búsqueda usa la
+provincia y distrito. El mapa muestra todos los distritos y añade sus geometrías
+progresivamente en lotes para quedar interactivo antes de completar la carga.
+Haz clic en los que quieras incluir. Arrastra el mapa para moverlo y usa la rueda
+del ratón para acercar o alejar. La búsqueda usa la
 pestaña activa; si no seleccionas una ubicación, cubre todo el país. Cada distrito
 seleccionado se consulta por separado y los colegios repetidos se guardan una
 sola vez. La extracción se ejecuta en
@@ -40,8 +41,34 @@ La ventana se organiza como un panel de control: el encabezado y la franja de
 estado y acciones permanecen visibles mientras el área central se desplaza.
 En pantallas amplias, los criterios de ubicación y «Mis búsquedas» aparecen
 como paneles contiguos; en ventanas estrechas se apilan para conservar espacio.
+Si el sistema dispone de bandeja, cerrar la ventana la oculta y mantiene las
+búsquedas en curso. El icono permite volver a mostrarla o salir completamente;
+también informa del progreso y avisa al terminar o fallar una búsqueda mientras
+la ventana está oculta o minimizada, si el sistema admite notificaciones. Sin
+bandeja disponible, cerrar la ventana termina la aplicación normalmente.
 
 También se puede iniciar con `uv run python app.py` por compatibilidad.
+En Windows, la ejecución desde el código usa una identidad propia en la barra
+de tareas, separada de la aplicación instalada.
+La aplicación guarda automáticamente la posición y maximización de la ventana,
+las búsquedas y filtros en curso, la pestaña de ubicación y las opciones de
+mapa, viaje y exportación. Al reiniciar los restaura sin reanudar búsquedas ni
+abrir diálogos; las contraseñas nunca se guardan. Si un monitor ya no está
+disponible, la ventana se abre en una posición visible.
+
+### Ubicación de datos
+
+La aplicación utiliza las ubicaciones estándar de Qt para datos y caché. En
+Windows, los datos se guardan en `%LOCALAPPDATA%\2025je\EduEscale` y la caché en
+su subcarpeta `cache`. Las exportaciones nuevas proponen la carpeta Documentos;
+se conserva cualquier carpeta elegida anteriormente.
+
+Al iniciar por primera vez, se copian los datos de la ubicación anterior
+`%LOCALAPPDATA%\EduEscale` a las ubicaciones nuevas, incluidos los mapas y las
+bases locales; los originales se conservan. Se actualiza la ruta de la base
+seleccionada si estaba en la carpeta anterior. Los archivos externos no se
+mueven. Si hay un conflicto con un archivo diferente, la migración se detiene
+sin sobrescribirlo y muestra el error.
 
 ## Uso como librería
 
@@ -67,6 +94,35 @@ coordina casos de uso; `infrastructure/` implementa ESCALE, SQLite/SQLAlchemy,
 Scrapy, exportaciones y acceso al sistema operativo; `gui/` contiene la
 presentación Qt/QML, organizada en contratos, adaptadores, servicios, modelos y
 ViewModels. Pydantic valida los modelos de dominio y los manifiestos persistidos.
+
+Los casos de uso se agrupan en `application/schools`, `offline`, `geography` y
+`exports`. Los de exportación también incluyen el formato EduEscale; las
+fachadas existentes coordinan estos casos para mantener los flujos de la interfaz.
+`ListSchools` y `GetSchoolDetails` aceptan un catálogo de resultados de búsqueda
+o un índice offline, y agrupan ofertas por la misma identidad utilizada en el
+mapa, incluso cuando un colegio no tiene coordenadas. La lista se pagina con
+`offset` y `limit`; un identificador inexistente devuelve `None`.
+
+Para consultar una base offline fuera de Qt se puede construir un índice temporal:
+
+```python
+from eduescale.application.schools.list_schools import ListSchools
+from eduescale.infrastructure.persistence.local_database import (
+    SqliteOfflineDatabaseRepository,
+)
+from eduescale.infrastructure.persistence.offline_school_catalog import (
+    offline_school_catalog,
+)
+
+with offline_school_catalog(
+    database_path, SqliteOfflineDatabaseRepository(), lambda: False
+) as catalog:
+    first_page = ListSchools(catalog).execute(offset=0, limit=100)
+```
+
+La construcción recorre la base una vez y elimina el índice temporal al salir del
+contexto. El tercer argumento permite cancelar el recorrido; las consultas y la
+construcción deben ejecutarse fuera del hilo de la interfaz si la base es grande.
 `gui.application.ApplicationContainer` usa `dependency-injector` para construir
 y conectar adaptadores, casos de uso y servicios Qt. Se crea un contenedor por
 ViewModel; `gui.application.create_view_model` conserva los overrides para
@@ -75,11 +131,65 @@ conservan como fachadas de compatibilidad para las importaciones públicas
 existentes. Las vistas QML se agrupan en `pages/`, `components/`, `dialogs/`,
 `panels/`, `maps/` y `styles/`; cada grupo se publica como módulo
 `EduEscale.Gui.*` y el motor carga estos módulos desde los recursos Qt.
+`SearchConfigurationPage.qml` reúne la configuración de filtros,
+`DataSourcePanel.qml` presenta la fuente de datos y
+`EduEscaleOptionsDialog.qml` valida las opciones de exportación;
+`MapSelectionState.qml` administra la navegación y selección jerárquica;
+`DistrictMap.qml` compone los controles, las capas de colegios y viaje, el
+selector de estilo y el gestor de preferencias del mapa. El adaptador
+`travel_time.py` conserva la interfaz pública y delega la red vial y los
+trabajos de cálculo en `road_graph.py` y `travel_jobs.py`;
+`SchoolSearchResultsPage.qml` presenta la descarga y sus resultados, y
+`OfflineMapViewModel` coordina los puntos y detalles de la base offline.
+`LocationSelectionViewModel` gestiona los desplegables de ubicación y
+`AppearanceViewModel` la preferencia de tema. `ExportViewModel` coordina las
+exportaciones, sus rutas y el historial; `SchoolFinderViewModel` conserva la
+interfaz pública para QML. `SearchOperationsViewModel` coordina las búsquedas,
+la actualización offline y el progreso común de las operaciones.
+`Main.qml` mantiene las propiedades que utiliza la interfaz.
 El comando `eduescale-gui` es el entry point instalado para iniciar esa
 interfaz. Los tokens visuales compartidos por las vistas se definen en el
 singleton QML `eduescale/gui/qml/styles/Style.qml`; todos los desplegables usan
 el componente `eduescale/gui/qml/components/StyledComboBox.qml` para mantener
-el mismo estilo en su lista emergente. La interfaz, el mapa, sus datos, las
+el mismo estilo en su lista emergente. El mapa separa su estructura en
+`eduescale/gui/assets/maplibre/map.html`, su lógica fuente TypeScript en
+`eduescale/gui/assets/maplibre/src/` y los JavaScript compilados en
+`eduescale/gui/assets/maplibre/generated/` para Qt WebEngine. La fuente incluye
+`map-styles.ts`, `map-boundaries.ts`,
+`map-layers.ts`, `map-schools.ts`, `map-travel.ts` y `map.ts`;
+`map.ts` inicializa y mantiene privada la instancia del mapa. Los scripts se cargan en orden desde
+el HTML: los controladores de navegación, colegios y alcance mantienen su
+estado por instancia y reciben explícitamente sus dependencias. El puente
+público conserva las operaciones que utiliza QML.
+El mapa incluye un buscador de departamentos, provincias y distritos (sin
+distinguir tildes ni mayúsculas) que acerca la vista y resalta el límite elegido
+sin modificar la selección.
+Los controles del mapa (estilo, mapa offline, colegios y tiempo de viaje) están
+agrupados por secciones en un panel que se muestra u oculta con el botón «Controles».
+Los archivos de MapLibre GL JS, CSS y su licencia se encuentran en
+`eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/`.
+El botón «Acerca de» muestra la licencia de EduEscale (MIT, ver `LICENSE` en la raíz
+del repositorio) y las librerías, fuentes y datos de terceros con su versión y
+licencia. Esa lista está en `eduescale/gui/assets/legal/third_party.json` y se
+genera con `uv run python scripts/maintenance/generate_third_party.py` tras cambiar
+dependencias; una prueba falla si el archivo queda desactualizado. La copia de
+`LICENSE` en `eduescale/gui/assets/legal/LICENSE.txt` debe ser idéntica a la de la raíz.
+
+Desde **Acerca de > Buscar actualizaciones** se puede consultar manualmente
+GitHub. Si hay una versión más reciente, se muestran sus notas y un botón abre
+la página oficial de la versión; la descarga y ejecución del instalador quedan
+en manos del usuario. No se ejecutan instaladores automáticamente. Como los
+instaladores no están firmados, Windows puede mostrar una advertencia y no se
+puede verificar criptográficamente su editor.
+
+Para publicar una actualización, crea una GitHub Release pública y estable con
+la etiqueta `desktop-vX.Y.Z`, que coincida con la versión de `pyproject.toml`,
+y adjunta el instalador `EduEscale-Setup-X.Y.Z.exe` generado para esa versión.
+Las releases de otros datos o plataformas no se consideran actualizaciones de
+Desktop. Sin una release que cumpla ese formato, la aplicación indicará que no
+hay versiones de Desktop publicadas.
+
+La interfaz, el mapa, sus datos, las
 imágenes y la fuente se compilan en `eduescale/gui/resources.rcc` a partir del manifiesto
 `eduescale/gui/resources.qrc`. Para regenerarlo desde `eduescale-desktop`,
 ejecuta:
@@ -91,9 +201,8 @@ uv run pyside6-rcc --binary eduescale/gui/resources.qrc -o eduescale/gui/resourc
 ### Registros de diagnóstico
 
 La aplicación guarda eventos de Python y mensajes de Qt/QML en formato JSON,
-usando `structlog` y `logging`. El archivo es `EduEscale/logs/eduescale.log`
-dentro de `%LOCALAPPDATA%` en Windows; en otros sistemas se usa
-`$XDG_STATE_HOME` o `~/.local/state`. Se conservan hasta tres archivos rotados
+usando `structlog` y `logging`. El archivo es `logs/eduescale.log` dentro de
+la ubicación estándar de datos descrita arriba. Se conservan hasta tres archivos rotados
 de 5 MiB, además del archivo activo. Los registros pueden incluir rutas,
 detalles de errores y mensajes de Qt; revísalos antes de compartirlos.
 No se registran las contraseñas de exportación en los eventos de inicio.
@@ -114,25 +223,107 @@ En la barra de búsqueda puedes elegir entre **ESCALE en línea** y **Base
 offline**. Para usar una base local, selecciona un archivo `.sqlite3` creado
 por EduEscale; la aplicación recuerda su ruta. Las bases nuevas usan SQLAlchemy
 y claves normalizadas e indexadas para aplicar en SQLite los mismos filtros de
-ubicación, gestión y nivel. Las bases antiguas siguen siendo compatibles y se
-buscan con el lector heredado. Antes de aceptarla, la aplicación comprueba
+ubicación, gestión y nivel. Las bases antiguas siguen siendo compatibles para
+los filtros anteriores; para los niveles nuevos, CETPRO completo y los subtipos
+de gestión pública se debe descargar una base actualizada. Antes de aceptarla, la aplicación comprueba
 `quick_check` y contrasta el número de colegios con sus estadísticas guardadas.
 
 Usa **Actualizar base** para descargar los datos de ESCALE sin filtros y crear
-o reemplazar la base local. La aplicación muestra el progreso y, al terminar,
+o reemplazar la base local. La aplicación muestra el progreso y permite
+cancelar la actualización sin reemplazar la base anterior. Al terminar, muestra
 el total de registros recibidos, los colegios únicos, las páginas consultadas
-y la fecha de actualización, además del tiempo de descarga, las páginas
-reanudadas y los reintentos. El archivo anterior se conserva si la descarga
-falla o se cancela. Las páginas completas se guardan en un checkpoint y se
-reutilizan al reintentar durante las siguientes 24 horas, siempre que ESCALE
-mantenga el mismo total de resultados. La descarga completa puede tardar hasta
+y la fecha de actualización, además del tiempo de descarga y los reintentos.
+El archivo anterior se conserva si la descarga falla o se cancela. Al volver a
+intentarlo se descargan todas las páginas desde cero, porque las respuestas
+consultadas de ESCALE no incluyen una versión verificable del conjunto de datos.
+Esto evita mezclar páginas de
+intentos anteriores, pero no garantiza una instantánea coherente si ESCALE
+cambia durante una misma descarga. La descarga completa puede tardar hasta
 60 minutos. Al crear la base por primera vez, se propone
-`%LOCALAPPDATA%\EduEscale\escale.sqlite3` en Windows; puedes elegir otra ruta
+`%LOCALAPPDATA%\2025je\EduEscale\escale.sqlite3` en Windows; puedes elegir otra ruta
 en el diálogo.
 
 Selecciona la ubicación desde la pestaña «Mapa» o con los tres combobox de
-departamento, provincia y distrito. Luego elige una o ambas opciones de gestión
-pública/privada y uno o varios niveles entre primaria, secundaria y CETPRO.
+departamento, provincia y distrito. Luego elige gestión pública directa, pública
+de gestión privada o privada, y uno o varios niveles: Inicial, Primaria,
+Secundaria, Básica Alternativa, Educación Especial, Superior Pedagógica,
+Superior Artística, Superior Tecnológica o CETPRO.
+Al usar una base offline, la casilla **Mostrar colegios de la base offline**
+del mapa de selección permite mostrar u ocultar sus colegios con coordenadas
+válidas. Está marcada por defecto. Se construye un índice espacial temporal sin
+modificar la base original y se cargan por lotes los colegios de la extensión
+visible. Si hay más de 10 000 colegios en la vista, el mapa pide acercarse antes
+de mostrarlos.
+Haz clic en un colegio para ver su ficha; al hacer clic fuera de los colegios
+puedes seguir seleccionando los límites geográficos. Los
+puntos visibles corresponden a la base completa, antes de aplicar los filtros de
+búsqueda.
+En ambos mapas, **Agrupar colegios** permite activar o desactivar los grupos;
+está desmarcada por defecto y muestra los puntos individuales.
+La ficha de cada colegio con coordenadas válidas incluye dos códigos QR,
+para abrir su ubicación en Google Maps y Waze desde otro dispositivo. La sección
+está cerrada inicialmente y se despliega al pulsar **Mostrar códigos QR de ubicación**. Los
+códigos se generan localmente; las aplicaciones de destino pueden requerir
+conexión. Si faltan coordenadas válidas, la ficha lo indica.
+La ficha también permite copiar la dirección y, al desplegar los QR, las
+coordenadas y los enlaces de Google Maps y Waze.
+En el mapa de resultados, **Mostrar colegios** permite ocultar y volver a
+mostrar los puntos sin eliminar los datos ni las áreas de alcance. En el mapa
+de selección, la casilla de la base offline también puede ocultarlos sin quitar
+el área de alcance.
+
+Con **Tiempo de viaje** puedes mostrar un área de alcance para un tiempo máximo
+en el mapa de selección y en el mapa de resultados. Elige un distrito o un punto
+en el mapa y arrastra el marcador para ajustar el origen. En el mapa de selección,
+al seleccionar un distrito se usa inicialmente un punto interior representativo.
+Al elegir un punto con un clic o mover el marcador, también se identifica el
+distrito y se muestra junto con la provincia y el departamento.
+Las casillas **Línea recta** y **Por carretera** están activadas por defecto y
+permiten mostrar ambas áreas a la vez: línea recta en rojo y carretera en azul.
+Si aún no se ha descargado la red vial, se informa que el área por carretera no
+está disponible y se muestra la línea recta si está habilitada. Las áreas no
+ocultan ni filtran los colegios del mapa.
+En el cálculo por carretera, se rellenan los huecos interiores del contorno.
+Un círculo morado discontinuo, centrado en el origen, llega hasta el vértice más
+lejano del área por carretera y se muestra junto a ella.
+Al seleccionar un colegio con un origen elegido, su ficha muestra la distancia y
+el tiempo estimado de cada método habilitado en las casillas de área, sin
+calcularlos para los demás colegios. Si la red vial no está disponible, se informa
+en la ficha sin impedir el resultado en línea recta.
+Las áreas se calculan automáticamente al elegir o mover el origen y al cambiar
+el tiempo, las casillas, el transporte o la velocidad. Usa **Maximizar mapa**
+para ocupar la ventana y **Restaurar mapa** o Escape para volver a la vista
+anterior.
+Al terminar el cálculo, el mapa propone los distritos que intersectan las áreas
+activadas. La tabla muestra distancia y tiempo estimados hasta un punto interior
+representativo de cada distrito, en línea recta y por carretera. Puedes
+desmarcar los que no quieras; al aplicar la selección, vuelve a la configuración
+para agregarla como una búsqueda.
+
+La opción **Línea recta** es una estimación con velocidad configurable (40 km/h
+en automóvil o 5 km/h a pie por defecto); el área es un círculo aproximado y
+no sigue calles ni obstáculos.
+**Por carretera** usa una red vial offline de Perú para automóvil o a pie:
+descárgala explícitamente desde el panel (aproximadamente 425 MiB, más espacio
+temporal durante la descarga). La descarga comprueba el espacio disponible y
+reintenta los errores temporales; si el servidor admite rangos, continúa desde
+los bytes recibidos. En caso contrario reinicia la descarga. El panel muestra los
+bytes descargados y los reintentos. Requiere Python 3.12 o superior. Los tiempos
+son estimaciones sin tráfico en tiempo real; los accesos desde el origen y los
+colegios a la red vial son aproximados y no se incluyen en el tiempo. El área
+por carretera es una isócrona aproximada de hasta 120 minutos; cerca de sus
+bordes puede diferir de los tiempos individuales. Si falla el cálculo por
+carretera, el panel informa del error y conserva el área en línea recta si ya se
+calculó. La barra permanece animada mientras se calculan las áreas. Al mover
+repetidamente el marcador se espera una breve pausa antes de recalcular.
+El panel muestra un diagnóstico con el tiempo en cola, la preparación del motor,
+el cálculo de la isócrona, la serialización JSON y el procesamiento y primer
+fotograma del mapa tras cargar el área. La red se puede leer de forma diferida durante el cálculo;
+por tanto, la preparación del motor no representa toda la carga de la red.
+El dibujo se mide desde que el mapa recibe el área, sin incluir su transferencia
+desde la aplicación.
+La visualización del mapa base puede necesitar conexión a internet.
+
 Pulsa **Agregar a mis búsquedas** para guardar los filtros y repite el
 proceso para agregar otros criterios. Cada combinación debe tener al menos una
 opción de Gestión y una de Nivel educativo. Puedes quitar combinaciones antes
@@ -151,13 +342,15 @@ se abre con la aplicación predeterminada del sistema. El nombre sugerido incluy
 finalizó la descarga de datos, por ejemplo
 `colegios_escale_2026-11-04_16-09-53.xlsx`; ambos formatos usan el mismo nombre
 base. Los colegios repetidos se guardan una sola vez. El Excel crea una hoja por
-distrito y, dentro de cada hoja, una tabla por cada nivel presente (Primaria,
-Secundaria o CETPRO). Cada tabla indica el nivel y el distrito en su cabecera;
+distrito y, dentro de cada hoja, una tabla por cada nivel presente.
+Cada tabla indica el nivel y el distrito en su cabecera;
 sus columnas incluyen nombre del colegio, dirección, localidad, centro poblado
 (CP), turno, alumnos y secciones. La primera columna indica el orden de los
 colegios dentro de cada tabla, empezando en 1. Departamento, provincia y distrito solo
-aparecen en la cabecera de la tabla. No incluye coordenadas ni enlaces de Google
-Maps. El Excel se prepara en orientación horizontal y ajustado al ancho de página.
+aparecen en la cabecera de la tabla. En la confirmación de Excel o PDF se puede
+marcar **Añadir ubicación en Google Maps** para agregar un enlace por colegio a
+cada tabla; la celda queda vacía si faltan coordenadas válidas. La opción está
+desmarcada por defecto. El Excel se prepara en orientación horizontal y ajustado al ancho de página.
 El PDF conserva esta organización; cuando una tabla continúa en otra página,
 repite sus encabezados y mantiene cada fila de colegio completa.
 
@@ -227,7 +420,8 @@ EduEscale si la app está instalada.
 Las opciones de exportación muestran la versión del formato y la versión de
 Desktop que se incluirán en el archivo.
 
-`gestion` identifica colegios públicos o privados y `nivel` clasifica el servicio como primaria, secundaria o CETPRO.
+`gestion` identifica colegios públicos o privados, `gestion_dependencia` conserva
+el código de gestión de ESCALE y `nivel` identifica la categoría educativa.
 `codigo_local` identifica el local educativo.
 La app móvil combina los registros con el mismo código de local, nombre,
 gestión y ubicación para mostrar un solo marcador con todos sus niveles; los
@@ -244,8 +438,29 @@ Este comando también genera `colegios_escale.eduescale` en la misma carpeta.
 
 ### Límites del mapa
 
-El mapa usa MapLibre GL JS 5.24.0 y las capas GeoJSON incluidas localmente. Como
-fondo, ambos mapas muestran por defecto el mapa estándar de OpenStreetMap, con
+La versión de MapLibre GL JS está fijada en `package.json` para que Dependabot
+pueda avisar de nuevos releases. Como el bundle está vendorizado, actualiza
+juntos JavaScript, CSS y licencia al atender una actualización. Desde
+`eduescale-desktop`, ejecuta
+`uv run --group nox --group build nox -f noxfile.py -s update_maplibre` para
+descargar y verificar el release fijado, sincronizar esos archivos y regenerar
+`resources.rcc`. La prueba `tests/integration/gui/test_vendor_assets.py` comprueba que la
+versión fijada coincida con el bundle.
+Los scripts TypeScript del mapa se verifican y compilan con Node.js 24 o superior.
+Desde `eduescale-desktop`, ejecuta `npm ci`, `npm run typecheck:maplibre` y
+`npm run build:maplibre`; este último actualiza los JavaScript versionados que
+carga Qt WebEngine. Nox vuelve a compilarlos y reconstruye `resources.rcc` al
+ejecutar pruebas, lint o build. Node se necesita para desarrollo y para crear
+paquetes; no es requisito para ejecutar la aplicación instalada.
+La geometría (punto en polígono, intersecciones y cajas envolventes) usa Turf.js,
+empaquetado con esbuild en `assets/maplibre/vendor/turf/eduescale-geo.js`. Para
+regenerarlo, ejecuta `npm ci` y `npm run build:geo` desde `eduescale-desktop`.
+`nox -s lint` verifica los tipos TypeScript y ejecuta ESLint sobre el JavaScript
+generado (`npm run lint:js`); si `npm` no está instalado, omite ambos con una
+advertencia, salvo en CI, donde es obligatorio.
+
+Las capas GeoJSON están incluidas localmente. Como fondo, ambos mapas muestran
+por defecto el mapa estándar de OpenStreetMap, con
 calles y etiquetas, y requieren conexión a Internet. El relleno de los límites
 GeoJSON es transparente; los contornos y etiquetas se mantienen para facilitar
 la selección.
@@ -253,17 +468,26 @@ El selector sobre cada mapa permite cambiar entre OpenStreetMap, Liberty,
 Bright, Positron, Dark y Fiord, además del mapa topográfico de OpenTopoMap y el
 satelital de Esri World Imagery. Estas capas externas requieren conexión a
 Internet y conservan la atribución de cada proveedor en el mapa.
+El botón **Mapa offline** junto al selector extrae de Protomaps un único archivo
+PMTiles de Perú (zoom máximo 4–14, 10 por defecto; aprox. 5 MB en z8, 25 MB en
+z10, 110 MB en z12 y 450 MB en z14), más tipografías y sprites, en la carpeta de
+datos de la aplicación. Durante la extracción se rechazan directorios PMTiles
+corruptos o con más de un millón de entradas. Al terminar aparecen los estilos «Offline · Claro /
+Oscuro / Grises», que se leen mediante el esquema propio `eduescale-map://` de
+Qt WebEngine, sin servidor ni puertos. Por encima del zoom descargado el mapa se
+amplía sin más detalle. Los demás estilos siguen requiriendo Internet.
+Librerías vendorizadas: `pmtiles` y `@protomaps/basemaps` (BSD-3-Clause).
 OpenStreetMap usa una caché persistente y un identificador de aplicación para
 respetar la política de uso de sus teselas. En los estilos de OpenFreeMap se
 ocultan las etiquetas del mapa base; los fondos raster conservan las etiquetas
 integradas por su proveedor. Los nombres de los elementos GeoJSON se muestran
 centrados sobre sus límites. La atribución de los datos del mapa permanece
 visible. MapLibre se distribuye bajo BSD-3-Clause; su licencia está en
-`eduescale/gui/assets/maplibre/LICENSE.txt`.
+`eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt`.
 
 El mapa permite acercarse hasta el nivel 19. En la vista de colegios, los
-puntos cercanos se agrupan con un contador para mantener legible el mapa con
-miles de resultados; al pulsar un grupo, el mapa se acerca, y al seleccionar
+puedes agrupar los puntos cercanos con un contador para mantener legible el mapa
+con miles de resultados; al pulsar un grupo, el mapa se acerca, y al seleccionar
 un punto individual se abre la ficha del colegio. Durante la descarga, los
 puntos se envían al mapa en lotes de hasta 500 ubicaciones, espaciados para
 mantener ágil la interfaz sin reemplazar la capa incremental ni el clustering.
@@ -282,19 +506,36 @@ legales o catastrales.
 El mapa se genera desde el GeoPackage distrital oficial extraído de
 <https://ide.inei.gob.pe/files/Distrito.rar>:
 
+Los scripts de Desktop están agrupados por propósito: `scripts/geo/` para
+datos geográficos, `scripts/fixtures/` para el contrato compartido y
+`scripts/maintenance/` para dependencias y recursos externos.
+
 ```powershell
-uv run python scripts/build_district_map.py .\DISTRITO.gpkg
+uv run python scripts/geo/build_district_map.py .\DISTRITO.gpkg
 ```
 
 El generador también crea `eduescale/gui/assets/districts_map_hierarchy.json`
 con los límites disueltos por departamento y provincia que usa la navegación
-por etapas del mapa.
+por etapas del mapa. Después, genera las teselas vectoriales de límites y el
+índice liviano que carga el mapa (no requiere servidor ni conexión):
+
+```powershell
+uv run --with shapely --with mapbox-vector-tile --with pmtiles python scripts/geo/build_boundary_tiles.py
+```
+
+Esto crea `eduescale/gui/assets/limites.pmtiles` (departamentos, provincias y
+distritos hasta el zoom 10, unos 5 MB) y `eduescale/gui/assets/boundaries_index.json`
+(geometría simplificada, usada para ajustar la cámara, los puntos de origen y las
+sugerencias por tiempo de viaje). Los GeoJSON completos se siguen usando solo para
+los catálogos en Python.
 
 Los filtros `region_code`, `province_code`, `district_code`, `management` y
-`level` son opcionales. Los valores para gestión son `publica` y `privada`; los
-valores para nivel son `primaria`, `secundaria` y `cetpro`. Para combinar
-valores en la terminal, sepáralos con comas. Los registros de otros niveles
-se omiten.
+`level` son opcionales. Los valores para gestión son `publica` (ambas gestiones
+públicas), `publica_directa`, `publica_convenio` y `privada`; los valores para
+nivel son `inicial`, `primaria`, `secundaria`, `basica_alternativa`,
+`educacion_especial`, `superior_pedagogica`, `superior_artistica`,
+`superior_tecnologica` y `cetpro`. Para combinar valores en la terminal,
+sepáralos con comas.
 
 La app consulta los servicios activos, como en la configuración predeterminada
 del buscador de ESCALE. La ubicación corresponde al local donde se brinda el
@@ -333,19 +574,93 @@ ViewModel convierte en mensajes localizados para la interfaz.
 ## Pruebas
 
 ```powershell
-uv run --group nox nox
+uv run --group nox nox -s tests
 ```
 
 Nox crea el entorno de pruebas con `uv`, instala el grupo `test` desde el
-`uv.lock` y ejecuta `pytest`. La suite incluye una prueba QML que verifica la
-navegación jerárquica del mapa y el diseño en 1280 × 720, 1366 × 768, 1600 × 900
-y 1920 × 1080. Ejecuta [qml_smoke.py](tests/gui/qml/qml_smoke.py) en un
-subproceso para aislar Qt WebEngine. Los dobles y parches de prueba usan la
-fixture `mocker` de `pytest-mock`. El grupo `test` también incluye Hypothesis
-para pruebas basadas en propiedades y `pytest-cov` para medir la cobertura:
+`uv.lock` y ejecuta `pytest` con `pytest-cov`. Al finalizar muestra la cobertura
+de `eduescale` y las líneas sin cubrir, incluyendo los subprocesos Python.
+Las pruebas aisladas están en `tests/unit` y las que usan componentes reales,
+archivos, SQLite o QML están en `tests/integration`. Los módulos que combinan
+ambos tipos se agrupan en integración. Los benchmarks mantienen su carpeta y
+comando propios. Para ejecutar las pruebas Python por separado:
 
 ```powershell
-uv run --locked --group test pytest --cov=eduescale --cov-report=term-missing
+uv run --group nox nox -s tests_unit
+uv run --group nox nox -s tests_integration
+```
+
+La sesión `tests` sigue ejecutando ambos grupos y es la que usa CI.
+La suite QML incluye un recorrido completo breve y
+escenarios independientes de registros, diseño y filtros, búsqueda y exportación,
+controles offline y mapa offline. Cada escenario se ejecuta en su propio
+subproceso pytest con `pytest-qt` y un directorio temporal para aislar Qt
+WebEngine y el estado. Los scripts de instrumentación y comprobación del mapa
+están en `tests/integration/gui/qml/js` y se
+verifican con ESLint. El diseño
+se verifica en 560 × 600, 1280 × 720, 1366 × 768, 1600 × 900 y 1920 × 1080.
+Para ejecutarlos por separado usa, por ejemplo:
+
+```powershell
+uv run --project eduescale-desktop --no-sync pytest eduescale-desktop\tests\integration\gui\qml\test_qml_layout.py -k offline_map
+```
+
+Los dobles y parches de prueba usan la fixture `mocker` de `pytest-mock`; el
+grupo `test` también incluye Hypothesis para pruebas basadas en propiedades.
+Las pruebas Qt usan `pytest-qt` para esperar señales e interacciones; cada
+proceso de pruebas comparte una instancia de `QApplication` y prepara Qt
+WebEngine antes de crearla. Las pruebas QML nativas con `PySide6.QtQuickTest` en
+`tests/integration/gui/qml/quicktest` cubren la ficha de colegio, búsquedas,
+resultados, fuente offline, resumen de ubicaciones, sugerencias de distritos,
+selección del mapa, acciones de búsqueda, importación de búsquedas,
+exportaciones e historial, errores, registros y Acerca de.
+Estas pruebas generan casos de normalización de búsquedas, distancias y geometría
+de las áreas de alcance, además de los ejemplos concretos de la suite.
+Para medir un subconjunto de pruebas con Nox se pueden pasar argumentos a pytest:
+
+```powershell
+uv run --group nox nox -s tests -- tests\integration\application
+```
+
+`pytest-timeout` y `pytest-xdist` permiten establecer un límite por prueba y
+ejecutar pruebas en paralelo de forma opcional:
+
+```powershell
+uv run --group nox nox -s tests -- -n 2 --timeout=120
+```
+
+El límite está expresado en segundos. Ajusta el número de procesos y el límite
+según los recursos del equipo; las pruebas QML usan Qt WebEngine.
+El CI de Desktop ejecuta la suite Python en Windows con Python 3.10, 3.11,
+3.12 y 3.14, con dos procesos y un límite de 150 segundos por prueba. En 3.10
+y 3.11 verifica que las rutas por carretera se rechacen; en 3.12 y 3.14 comprueba
+también la importación y configuración de Valhalla, sin descargar el grafo vial.
+El lint y la compilación de Windows se ejecutan por separado con Python 3.14.
+
+Las pruebas JavaScript requieren Node.js 24 o superior y usan
+[Vitest](https://vitest.dev/) con cobertura V8. Desde `eduescale-desktop` ejecútalas con:
+
+```powershell
+uv run --group nox nox -s js_tests
+```
+
+Las pruebas de `tests/unit/js` comprueban un controlador del mapa con dobles;
+las de
+`tests/integration/js` prueban la interacción entre scripts reales con un mapa
+simulado. Ambas complementan los escenarios QML con Qt WebEngine. Se pueden
+ejecutar por separado con `npm run test:js:unit` y `npm run test:js:integration`.
+En PowerShell, usa `npm.cmd` si la política de ejecución bloquea `npm.ps1`.
+El helper compartido permanece en `tests/js`. Nox y CI muestran la cobertura
+de los scripts JavaScript cargados por Vitest; no incluye la ejecución de Qt
+WebEngine ni archivos que no se carguen en las pruebas. La cobertura de
+`pytest-cov` solo corresponde a Python.
+
+Los benchmarks (`pytest-benchmark`) miden el procesamiento de lotes de colegios
+y la tabla de resultados con 20 000 colegios. Se desactivan en las pruebas
+normales; para ejecutarlos:
+
+```powershell
+uv run --group nox nox -s benchmarks
 ```
 
 ## Ejecutable para Windows
@@ -375,11 +690,18 @@ También se puede ejecutar manualmente desde GitHub Actions; ese flujo permite
 descargar la carpeta portable de la interfaz (con el worker dentro) y el
 instalador como artefacto durante siete días.
 
-Para comprobar lint, formato y tipos con Ruff y mypy:
+Para comprobar lint, formato, tipos y código muerto con Ruff, mypy, vulture,
+qmllint y ESLint:
 
 ```powershell
 uv run --group nox nox -s lint
 ```
+
+La sesión ejecuta `pyside6-qmllint` sobre los archivos QML de la aplicación y
+de Qt Quick Test. Reconstruye temporalmente los módulos del archivo de recursos
+para resolver sus imports. Las advertencias y errores hacen fallar la sesión.
+Las propiedades de contexto `schoolWindow` y `testSetup`, inyectadas por el
+entorno de Qt Quick Test, se declaran en su configuración de análisis.
 
 Para aplicar el formato Ruff:
 

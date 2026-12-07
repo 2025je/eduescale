@@ -10,23 +10,12 @@ from eduescale.application.export_policy import (
     EDUESCALE_FORMAT_VERSION,
     eduescale_application_version,
 )
+from eduescale.infrastructure.exports.eduescale_schema import (
+    EduescaleMetadata,
+    school_record,
+)
 from eduescale.infrastructure.exports.encryption import encrypt_file
 from eduescale.infrastructure.exports.files import create_temporary_export_path
-
-ANDROID_FIELDS = (
-    "nombre",
-    "direccion",
-    "localidad",
-    "cp",
-    "turno",
-    "alumnos",
-    "secciones",
-    "gestion",
-    "nivel",
-    "codigo_local",
-    "longitud",
-    "latitud",
-)
 
 
 def export_eduescale(
@@ -43,6 +32,18 @@ def export_eduescale(
             record_count = database.execute("SELECT COUNT(*) FROM records").fetchone()[
                 0
             ]
+            has_new_levels = database.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM records
+                    WHERE json_extract(payload, '$.nivel') IN (
+                        'inicial', 'basica_alternativa', 'educacion_especial',
+                        'superior_pedagogica', 'superior_artistica',
+                        'superior_tecnologica'
+                    )
+                )
+                """
+            ).fetchone()[0]
             cursor = database.execute(
                 """
                 SELECT region, province, district, payload
@@ -62,17 +63,16 @@ def export_eduescale(
                 "w", encoding="utf-8", newline="\n"
             ) as output_file:
                 output_file.write(
-                    f'{{"formato":"eduescale","version":{EDUESCALE_FORMAT_VERSION},'
+                    f'{{"formato":"eduescale","version":'
+                    f"{2 if has_new_levels else EDUESCALE_FORMAT_VERSION},"
                     '"metadatos":'
                 )
                 json.dump(
-                    {
-                        "generado_en": generated_at,
-                        "cantidad_colegios": record_count,
-                        "crs": "EPSG:4326",
-                        "aplicacion": "EduEscale Desktop",
-                        "version_aplicacion": eduescale_application_version(),
-                    },
+                    EduescaleMetadata(
+                        generado_en=generated_at,
+                        cantidad_colegios=record_count,
+                        version_aplicacion=eduescale_application_version(),
+                    ).model_dump(),
                     output_file,
                     ensure_ascii=False,
                     separators=(",", ":"),
@@ -80,13 +80,9 @@ def export_eduescale(
                 output_file.write(',"colegios":[')
                 first_record = True
                 for region, province, district, payload in cursor:
-                    item = json.loads(payload)
-                    record = {
-                        "departamento": region,
-                        "provincia": province,
-                        "distrito": district,
-                        **{field: item.get(field) for field in ANDROID_FIELDS},
-                    }
+                    record = school_record(
+                        region, province, district, json.loads(payload)
+                    )
                     if not first_record:
                         output_file.write(",")
                     json.dump(

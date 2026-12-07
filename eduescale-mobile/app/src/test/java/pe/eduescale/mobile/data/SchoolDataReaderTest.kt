@@ -1,5 +1,10 @@
 package pe.eduescale.mobile.data
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.StringReader
@@ -9,13 +14,54 @@ import java.nio.file.Paths
 import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
-import org.junit.Test
 
 class SchoolDataReaderTest {
+    @Test
+    fun readsVersionTwoAndPreservesManagementLevelPairsWhenGrouping() {
+        val json =
+            """
+            {"formato":"eduescale","version":2,"colegios":[
+              {"nombre":"Colegio","codigo_local":"1","gestion":"publica","gestion_dependencia":"A1",
+               "nivel":"primaria","longitud":-77,"latitud":-12},
+              {"nombre":"Colegio","codigo_local":"1","gestion":"publica","gestion_dependencia":"A4",
+               "nivel":"inicial","longitud":-77,"latitud":-12}
+            ]}
+            """.trimIndent()
+        val file = SchoolDataReader.read(StringReader(json))
+        assertEquals(2, file.formatVersion)
+        assertEquals(1, file.schools.size)
+        assertEquals(setOf("A1", "A4"), file.schools.single().gestionDependencias)
+        assertEquals(
+            1,
+            filterSchools(
+                file.schools,
+                "",
+                SchoolFilters(
+                    gestiones = setOf("publica_convenio"),
+                    niveles = setOf("inicial"),
+                ),
+            ).size,
+        )
+        assertEquals(
+            0,
+            filterSchools(
+                file.schools,
+                "",
+                SchoolFilters(
+                    gestiones = setOf("publica_directa"),
+                    niveles = setOf("inicial"),
+                ),
+            ).size,
+        )
+    }
+
+    @Test
+    fun marksLegacyPublicManagementAsUnknown() {
+        val json = """{"formato":"eduescale","version":1,"colegios":[{"gestion":"publica","nivel":"primaria"}]}"""
+        val file = SchoolDataReader.read(StringReader(json))
+        assertEquals(true, file.schoolsWithoutCoordinates.single().gestionDependenciaDesconocida)
+    }
+
     @Test
     fun readsCompressedEduEscaleZip() {
         val json = """{"formato":"eduescale","version":1,"colegios":[{"nombre":"Colegio ZIP","longitud":-77.0,"latitud":-12.0}]}"""
@@ -36,9 +82,10 @@ class SchoolDataReaderTest {
     fun readsPlainJsonFromInputStream() {
         val json = """{"formato":"eduescale","version":1,"colegios":[]}"""
 
-        val parsed = SchoolDataReader.read(
-            ByteArrayInputStream(json.toByteArray(StandardCharsets.UTF_8)),
-        )
+        val parsed =
+            SchoolDataReader.read(
+                ByteArrayInputStream(json.toByteArray(StandardCharsets.UTF_8)),
+            )
 
         assertEquals(0, parsed.totalCount)
         assertEquals(1, parsed.formatVersion)
@@ -48,7 +95,8 @@ class SchoolDataReaderTest {
 
     @Test
     fun readsJsonWithMetadataAndRejectsMismatchedCount() {
-        val validJson = """
+        val validJson =
+            """
             {
               "formato": "eduescale",
               "version": 1,
@@ -61,11 +109,12 @@ class SchoolDataReaderTest {
               },
               "colegios": [{"nombre": "Con metadatos"}]
             }
-        """.trimIndent()
+            """.trimIndent()
 
-        val parsed = SchoolDataReader.read(
-            ByteArrayInputStream(validJson.toByteArray(StandardCharsets.UTF_8)),
-        )
+        val parsed =
+            SchoolDataReader.read(
+                ByteArrayInputStream(validJson.toByteArray(StandardCharsets.UTF_8)),
+            )
         assertEquals(1, parsed.totalCount)
         assertEquals(1, parsed.formatVersion)
         assertEquals("0.1.0", parsed.applicationVersion)
@@ -84,17 +133,22 @@ class SchoolDataReaderTest {
         val directory = Files.createTempDirectory("eduescale-protected").toFile()
         try {
             val storage = SchoolFileStorage(directory)
-            val parsed = storage.save(
-                ByteArrayInputStream(encryptedBytes),
-                "fixture password",
-            )
+            val parsed =
+                storage.save(
+                    ByteArrayInputStream(encryptedBytes),
+                    "fixture password",
+                )
             assertEquals("Fixture cruzado", parsed.schools.single().nombre)
             assertEquals(1, parsed.formatVersion)
             assertEquals(parsed.applicationVersion, storage.restore()?.applicationVersion)
             assertEquals(parsed.formatVersion, storage.restore()?.formatVersion)
             assertEquals(
                 "Fixture cruzado",
-                storage.restore()?.schools?.single()?.nombre,
+                storage
+                    .restore()
+                    ?.schools
+                    ?.single()
+                    ?.nombre,
             )
         } finally {
             directory.deleteRecursively()
@@ -115,7 +169,8 @@ class SchoolDataReaderTest {
 
     @Test
     fun readsVersionOneAndSkipsSchoolsWithoutUsableCoordinates() {
-        val json = """
+        val json =
+            """
             {
               "formato": "eduescale",
               "version": 1,
@@ -143,7 +198,7 @@ class SchoolDataReaderTest {
                 }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val parsed = SchoolDataReader.read(StringReader(json))
 
@@ -174,7 +229,8 @@ class SchoolDataReaderTest {
 
     @Test
     fun readsCetproAsAnEducationLevel() {
-        val json = """
+        val json =
+            """
             {
               "formato": "eduescale",
               "version": 1,
@@ -190,7 +246,7 @@ class SchoolDataReaderTest {
                 }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val school = SchoolDataReader.read(StringReader(json)).schools.single()
 
@@ -210,7 +266,8 @@ class SchoolDataReaderTest {
 
     @Test
     fun rejectsFilesContainingInitialLevelRecords() {
-        val json = """
+        val json =
+            """
             {
               "formato": "eduescale",
               "version": 1,
@@ -223,7 +280,7 @@ class SchoolDataReaderTest {
                 }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
 
         assertThrows(IllegalArgumentException::class.java) {
             SchoolDataReader.read(StringReader(json))
@@ -232,7 +289,8 @@ class SchoolDataReaderTest {
 
     @Test
     fun combinesLevelsAndTotalsForRecordsFromTheSameLocal() {
-        val json = """
+        val json =
+            """
             {
               "formato": "eduescale",
               "version": 1,
@@ -273,7 +331,7 @@ class SchoolDataReaderTest {
                 }
               ]
             }
-        """.trimIndent()
+            """.trimIndent()
 
         val parsed = SchoolDataReader.read(StringReader(json))
 
@@ -312,7 +370,7 @@ class SchoolDataReaderTest {
 
     @Test
     fun rejectsUnsupportedFormatVersion() {
-        val json = """{"formato":"eduescale","version":2,"colegios":[]}"""
+        val json = """{"formato":"eduescale","version":3,"colegios":[]}"""
 
         assertThrows(IllegalArgumentException::class.java) {
             SchoolDataReader.read(StringReader(json))
@@ -366,7 +424,14 @@ class SchoolDataReaderTest {
                 )
             }
 
-            assertEquals("Colegio guardado", storage.restore()?.schools?.single()?.nombre)
+            assertEquals(
+                "Colegio guardado",
+                storage
+                    .restore()
+                    ?.schools
+                    ?.single()
+                    ?.nombre,
+            )
         } finally {
             directory.deleteRecursively()
         }
@@ -377,12 +442,14 @@ class SchoolDataReaderTest {
     }
 
     private fun desktopEncryptedFixtureBytes(): ByteArray {
-        val fixturePaths = listOf(
-            Paths.get("..", "..", "test-fixtures", DESKTOP_ENCRYPTED_FIXTURE),
-            Paths.get("..", "test-fixtures", DESKTOP_ENCRYPTED_FIXTURE),
-        )
-        val fixturePath = fixturePaths.firstOrNull { Files.isRegularFile(it) }
-            ?: error("No se encontró el fixture cifrado de Desktop.")
+        val fixturePaths =
+            listOf(
+                Paths.get("..", "..", "test-fixtures", DESKTOP_ENCRYPTED_FIXTURE),
+                Paths.get("..", "test-fixtures", DESKTOP_ENCRYPTED_FIXTURE),
+            )
+        val fixturePath =
+            fixturePaths.firstOrNull { Files.isRegularFile(it) }
+                ?: error("No se encontró el fixture cifrado de Desktop.")
         return Base64.getDecoder().decode(
             String(Files.readAllBytes(fixturePath), StandardCharsets.US_ASCII).trim(),
         )

@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -43,12 +44,12 @@ ComboBox {
     }
 
     background: Rectangle {
-        radius: EduStyle.Style.controlRadius
+        radius: height / 2
         color: !control.enabled
             ? EduStyle.Style.disabledSurfaceColor
             : control.popup.visible
             ? EduStyle.Style.primarySubtleColor
-            : EduStyle.Style.surfaceColor
+            : EduStyle.Style.subtleSurfaceColor
         border.width: 1
         border.color: !control.enabled
             ? EduStyle.Style.disabledBorderColor
@@ -59,6 +60,7 @@ ComboBox {
 
     delegate: ItemDelegate {
         id: popupDelegate
+        required property int index
         objectName: "comboPopupDelegate"
         width: control.width - EduStyle.Style.comboPopupPadding * 2
         implicitHeight: EduStyle.Style.comboItemHeight
@@ -71,8 +73,8 @@ ComboBox {
             spacing: 7
 
             MaterialSymbol {
-                symbolName: index >= 0 && index < control.iconNames.length
-                    ? control.iconNames[index] : ""
+                symbolName: popupDelegate.index >= 0 && popupDelegate.index < control.iconNames.length
+                    ? control.iconNames[popupDelegate.index] : ""
                 symbolSize: popupDelegate.font.pixelSize + 2
                 symbolColor: EduStyle.Style.textColor
                 visible: symbolName.length > 0

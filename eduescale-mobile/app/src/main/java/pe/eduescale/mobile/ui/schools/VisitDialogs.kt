@@ -36,7 +36,7 @@ import java.util.Locale
 fun ScheduleVisitDialog(
     schoolName: String,
     onConfirm: (scheduledDateMillis: Long, observations: String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     var selectedDateMillis by remember { mutableStateOf<Long?>(null) }
     var observations by remember { mutableStateOf("") }
@@ -46,7 +46,7 @@ fun ScheduleVisitDialog(
         DatePickerDialog(
             initialDateMillis = selectedDateMillis ?: System.currentTimeMillis() + (24 * 60 * 60 * 1000),
             onDateSelected = { selectedDateMillis = it },
-            onDismiss = { showDatePicker = false }
+            onDismiss = { showDatePicker = false },
         )
     }
 
@@ -55,40 +55,42 @@ fun ScheduleVisitDialog(
         title = {
             Text(
                 text = "Programar visita a $schoolName",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
             )
         },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 // Selector de fecha
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Default.DateRange,
                         contentDescription = "Fecha",
                         tint = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.padding(top = 16.dp)
+                        modifier = Modifier.padding(top = 16.dp),
                     )
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "Fecha programada",
-                            style = MaterialTheme.typography.labelMedium
+                            style = MaterialTheme.typography.labelMedium,
                         )
                         TextButton(
                             onClick = { showDatePicker = true },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = selectedDateMillis?.let { formatDate(it) }
-                                    ?: "Seleccionar fecha",
-                                style = MaterialTheme.typography.bodyMedium
+                                text =
+                                    selectedDateMillis?.let { formatDate(it) }
+                                        ?: "Seleccionar fecha",
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                         }
                     }
@@ -97,7 +99,7 @@ fun ScheduleVisitDialog(
                 Text(
                     "⚠️ Debe seleccionar una fecha futura",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -110,7 +112,7 @@ fun ScheduleVisitDialog(
                     placeholder = { Text("Notas sobre la visita programada...") },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 3,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 )
             }
         },
@@ -121,7 +123,7 @@ fun ScheduleVisitDialog(
                         onConfirm(it, observations)
                     }
                 },
-                enabled = selectedDateMillis != null
+                enabled = selectedDateMillis != null,
             ) {
                 Text("Programar")
             }
@@ -130,7 +132,7 @@ fun ScheduleVisitDialog(
             TextButton(onClick = onDismiss) {
                 Text("Cancelar")
             }
-        }
+        },
     )
 }
 
@@ -142,7 +144,7 @@ fun ScheduleVisitDialog(
 fun MarkVisitedDialog(
     schoolName: String,
     onConfirm: (observations: String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     var observations by remember { mutableStateOf("") }
 
@@ -151,17 +153,17 @@ fun MarkVisitedDialog(
         title = {
             Text(
                 text = "✅ Registrar visita a $schoolName",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
             )
         },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     text = "Observaciones sobre la visita (opcional)",
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelMedium,
                 )
                 OutlinedTextField(
                     value = observations,
@@ -169,12 +171,12 @@ fun MarkVisitedDialog(
                     placeholder = { Text("Detalles de la visita: estado del colegio, infraestructura, etc.") },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 4,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text)
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                 )
                 Text(
                     text = "Se registrará la fecha y hora actual: ${formatDateTime(System.currentTimeMillis())}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
@@ -187,7 +189,7 @@ fun MarkVisitedDialog(
             TextButton(onClick = onDismiss) {
                 Text("Cancelar")
             }
-        }
+        },
     )
 }
 
@@ -199,51 +201,52 @@ fun MarkVisitedDialog(
 fun PermissionDeniedDialog(
     schoolName: String,
     onConfirm: (reason: String, details: String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     var selectedReason by remember { mutableStateOf("") }
     var details by remember { mutableStateOf("") }
 
-    val predefinedReasons = listOf(
-        "Acceso negado por personal del colegio",
-        "No hay persona disponible para atender",
-        "Datos personales del colegio confidenciales",
-        "Requerimiento de autorización escrita",
-        "Otra razón"
-    )
+    val predefinedReasons =
+        listOf(
+            "Acceso negado por personal del colegio",
+            "No hay persona disponible para atender",
+            "Datos personales del colegio confidenciales",
+            "Requerimiento de autorización escrita",
+            "Otra razón",
+        )
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
                 text = "❌ Registrar permiso denegado",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
             )
         },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     text = "¿Por qué no se otorgó permiso en $schoolName?",
-                    style = MaterialTheme.typography.labelMedium
+                    style = MaterialTheme.typography.labelMedium,
                 )
 
                 // Razones predefinidas
                 predefinedReasons.forEach { reason ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         androidx.compose.material3.RadioButton(
                             selected = selectedReason == reason,
-                            onClick = { selectedReason = reason }
+                            onClick = { selectedReason = reason },
                         )
                         Text(
                             text = reason,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 10.dp)
+                            modifier = Modifier.padding(top = 10.dp),
                         )
                     }
                 }
@@ -255,7 +258,7 @@ fun PermissionDeniedDialog(
                         label = { Text("Especificar razón") },
                         placeholder = { Text("Describa brevemente...") },
                         modifier = Modifier.fillMaxWidth(),
-                        maxLines = 2
+                        maxLines = 2,
                     )
                 }
             }
@@ -268,7 +271,7 @@ fun PermissionDeniedDialog(
                         onConfirm(selectedReason, finalReason)
                     }
                 },
-                enabled = selectedReason.isNotEmpty()
+                enabled = selectedReason.isNotEmpty(),
             ) {
                 Text("Registrar")
             }
@@ -277,7 +280,7 @@ fun PermissionDeniedDialog(
             TextButton(onClick = onDismiss) {
                 Text("Cancelar")
             }
-        }
+        },
     )
 }
 
@@ -289,7 +292,7 @@ fun PermissionDeniedDialog(
 private fun DatePickerDialog(
     initialDateMillis: Long,
     onDateSelected: (Long) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     var dayInput by remember { mutableStateOf("") }
     var monthInput by remember { mutableStateOf("") }
@@ -303,39 +306,39 @@ private fun DatePickerDialog(
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("Ingrese la fecha (DD/MM/YYYY)", style = MaterialTheme.typography.labelMedium)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     OutlinedTextField(
                         value = dayInput.ifEmpty { calendar.get(Calendar.DAY_OF_MONTH).toString() },
                         onValueChange = { dayInput = it.take(2) },
                         label = { Text("Día") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = monthInput.ifEmpty { (calendar.get(Calendar.MONTH) + 1).toString() },
                         onValueChange = { monthInput = it.take(2) },
                         label = { Text("Mes") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                     OutlinedTextField(
                         value = yearInput.ifEmpty { calendar.get(Calendar.YEAR).toString() },
                         onValueChange = { yearInput = it.take(4) },
                         label = { Text("Año") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1.2f)
+                        modifier = Modifier.weight(1.2f),
                     )
                 }
                 Text(
                     text = "Mínimo: ${formatDate(System.currentTimeMillis() + 24 * 60 * 60 * 1000)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
@@ -347,10 +350,11 @@ private fun DatePickerDialog(
                         val month = monthInput.ifEmpty { (calendar.get(Calendar.MONTH) + 1).toString() }.toInt() - 1
                         val year = yearInput.ifEmpty { calendar.get(Calendar.YEAR).toString() }.toInt()
 
-                        val selectedCal = Calendar.getInstance().apply {
-                            set(year, month, day, 0, 0, 0)
-                            set(Calendar.MILLISECOND, 0)
-                        }
+                        val selectedCal =
+                            Calendar.getInstance().apply {
+                                set(year, month, day, 0, 0, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }
 
                         if (selectedCal.timeInMillis > System.currentTimeMillis()) {
                             onDateSelected(selectedCal.timeInMillis)
@@ -359,7 +363,7 @@ private fun DatePickerDialog(
                     } catch (e: Exception) {
                         // Error en validación
                     }
-                }
+                },
             ) {
                 Text("Aceptar")
             }
@@ -368,7 +372,7 @@ private fun DatePickerDialog(
             TextButton(onClick = onDismiss) {
                 Text("Cancelar")
             }
-        }
+        },
     )
 }
 

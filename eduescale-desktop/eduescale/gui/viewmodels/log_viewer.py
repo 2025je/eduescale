@@ -1,7 +1,9 @@
+import io
 import json
 import logging
 import os
 import re
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import BinaryIO
 
@@ -21,6 +23,39 @@ _LEGACY_LOG_LINE = re.compile(
     r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) "
     r"(DEBUG|INFO|WARNING|ERROR|CRITICAL) ([^:\s]+): (.*)$"
 )
+_LOG_LEVELS = {"all", "debug", "info", "warning", "error", "critical"}
+
+
+def _level_for_line(line: bytes) -> str | None:
+    text = line.decode("utf-8", errors="replace").rstrip("\r\n")
+    if text.lstrip().startswith("{"):
+        try:
+            record = json.loads(text)
+        except json.JSONDecodeError:
+            return None
+        if isinstance(record, dict) and "level" in record:
+            return str(record["level"]).casefold()
+        return None
+    legacy = _LEGACY_LOG_LINE.match(text)
+    return legacy.group(2).casefold() if legacy else None
+
+
+def _filtered_log_bytes(stream: BinaryIO, size: int, level: str) -> bytes:
+    stream.seek(0)
+    filtered = bytearray()
+    remaining = size
+    include_record = False
+    while remaining > 0:
+        line = stream.readline(remaining)
+        if not line:
+            break
+        remaining -= len(line)
+        line_level = _level_for_line(line)
+        if line_level is not None:
+            include_record = line_level == level
+        if include_record:
+            filtered.extend(line)
+    return bytes(filtered)
 
 
 def _character_boundary(stream: BinaryIO, offset: int) -> int:
@@ -118,6 +153,9 @@ class LogViewerViewModel(QObject):
         self._page_index = 0
         self._page_count = 1
         self._follow_latest = True
+        self._level_filter = "all"
+        self._filtered_content: bytes | None = None
+        self._filtered_signature: tuple[int, int, int, int, int] | None = None
         self._highlighter = LogHighlighter(self)
 
     @Slot(QObject, "QVariantMap", bool)
@@ -173,7 +211,23 @@ class LogViewerViewModel(QObject):
         if index != self._selected_index:
             self._selected_index = index
             self._signature = None
+            self._filtered_content = None
+            self._filtered_signature = None
             self._follow_latest = True
+        self.refresh()
+
+    @Slot(str)
+    def setLogLevelFilter(self, level: str) -> None:
+        if level not in _LOG_LEVELS:
+            LOGGER.warning("Invalid log level filter: %s", level)
+            return
+        if level == self._level_filter:
+            return
+        self._level_filter = level
+        self._filtered_content = None
+        self._filtered_signature = None
+        self._signature = None
+        self._follow_latest = True
         self.refresh()
 
     @Slot()
@@ -198,6 +252,58 @@ class LogViewerViewModel(QObject):
     def refresh(self) -> None:
         self._load_page(self._page_index)
 
+    @Slot(result=bool)
+    def clearLogs(self) -> bool:
+        paths = [self._directory / name for name in self._files]
+        active_path = paths[0]
+        active_handlers = [
+            handler
+            for handler in logging.getLogger("eduescale").handlers
+            if isinstance(handler, RotatingFileHandler)
+            and Path(handler.baseFilename).resolve() == active_path.resolve()
+        ]
+        acquired_handlers = []
+        try:
+            for handler in active_handlers:
+                handler.acquire()
+                acquired_handlers.append(handler)
+            if active_handlers:
+                for handler in active_handlers:
+                    handler.flush()
+                    if handler.stream is not None:
+                        handler.stream.seek(0)
+                        handler.stream.truncate()
+                        handler.flush()
+                if (
+                    all(handler.stream is None for handler in active_handlers)
+                    and active_path.exists()
+                ):
+                    active_path.write_bytes(b"")
+            elif active_path.exists():
+                active_path.write_bytes(b"")
+            for path in paths[1:]:
+                path.unlink(missing_ok=True)
+        except OSError as error:
+            self._signature = None
+            self._set_content(
+                self._raw_content,
+                f"No se pudieron borrar todos los registros: {error}",
+                self._page_index,
+                self._page_count,
+            )
+            return False
+        finally:
+            for handler in reversed(acquired_handlers):
+                handler.release()
+
+        self._selected_index = 0
+        self._signature = None
+        self._filtered_content = None
+        self._filtered_signature = None
+        self._follow_latest = True
+        self.refresh()
+        return not self._error
+
     def _load_page(self, requested_index: int) -> None:
         path = self._directory / self._files[self._selected_index]
         try:
@@ -221,34 +327,46 @@ class LogViewerViewModel(QObject):
                     or signature[2] < self._signature[2]
                 ):
                     self._follow_latest = True
-                page_count = max(
-                    1, (stat.st_size + LOG_PAGE_BYTES - 1) // LOG_PAGE_BYTES
-                )
+                page_stream: BinaryIO = stream
+                page_size = stat.st_size
+                if self._level_filter != "all":
+                    if self._filtered_signature != signature:
+                        self._filtered_content = _filtered_log_bytes(
+                            stream, stat.st_size, self._level_filter
+                        )
+                        self._filtered_signature = signature
+                    page_stream = io.BytesIO(self._filtered_content or b"")
+                    page_size = len(self._filtered_content or b"")
+                page_count = max(1, (page_size + LOG_PAGE_BYTES - 1) // LOG_PAGE_BYTES)
                 page_index = (
                     page_count - 1
                     if self._follow_latest
                     else min(requested_index, page_count - 1)
                 )
                 start = _page_boundary(
-                    stream, page_index * LOG_PAGE_BYTES, stat.st_size
+                    page_stream, page_index * LOG_PAGE_BYTES, page_size
                 )
                 end = _page_boundary(
-                    stream, (page_index + 1) * LOG_PAGE_BYTES, stat.st_size
+                    page_stream, (page_index + 1) * LOG_PAGE_BYTES, page_size
                 )
-                stream.seek(start)
+                page_stream.seek(start)
                 content = (
-                    stream.read(end - start)
+                    page_stream.read(end - start)
                     .decode("utf-8", errors="replace")
                     .replace("\r\n", "\n")
                     .replace("\r", "\n")
                 )
         except FileNotFoundError:
             self._signature = None
+            self._filtered_content = None
+            self._filtered_signature = None
             self._follow_latest = True
             self._set_content("", "", 0, 1)
             return
         except OSError as error:
             self._signature = None
+            self._filtered_content = None
+            self._filtered_signature = None
             message = f"No se pudo leer el registro: {error}"
             if message != self._error:
                 LOGGER.warning("Could not read log file %s: %s", path, error)

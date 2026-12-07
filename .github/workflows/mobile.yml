@@ -6,7 +6,7 @@ on:
       - "eduescale-mobile/**"
       - "eduescale-desktop/eduescale/application/export_policy.py"
       - "eduescale-desktop/eduescale/infrastructure/exports/**"
-      - "eduescale-desktop/scripts/generate_format_contract_fixtures.py"
+      - "eduescale-desktop/scripts/fixtures/generate_format_contract_fixtures.py"
       - "format/**"
       - "test-fixtures/**"
       - ".dockerignore"
@@ -16,7 +16,7 @@ on:
       - "eduescale-mobile/**"
       - "eduescale-desktop/eduescale/application/export_policy.py"
       - "eduescale-desktop/eduescale/infrastructure/exports/**"
-      - "eduescale-desktop/scripts/generate_format_contract_fixtures.py"
+      - "eduescale-desktop/scripts/fixtures/generate_format_contract_fixtures.py"
       - "format/**"
       - "test-fixtures/**"
       - ".dockerignore"
@@ -28,9 +28,8 @@ permissions:
 
 jobs:
   android:
-    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -39,18 +38,24 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "eduescale-desktop/uv.lock"
       - name: Generate current Desktop contract fixtures
-        run: uv run --locked python scripts/generate_format_contract_fixtures.py
+        run: uv run --locked python scripts/fixtures/generate_format_contract_fixtures.py
         working-directory: eduescale-desktop
       - uses: docker/setup-buildx-action@v3
-      - name: Prepare empty Android signing files
-        run: |
-          mkdir -p ../android-secrets
-          : > ../android-secrets/release.jks
-          : > ../android-secrets/keystore.properties
-        working-directory: eduescale-mobile
       - name: Run Android tests and build with Docker Compose
         run: docker compose run --build --rm android
         working-directory: eduescale-mobile
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run instrumented tests on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: sh eduescale-mobile/scripts/run_instrumented_tests.sh
       - name: Upload Android debug APKs
         uses: actions/upload-artifact@v4
         with:
@@ -59,13 +64,9 @@ jobs:
             eduescale-mobile/dist/EduEscale-completa-debug.apk
             eduescale-mobile/dist/EduEscale-lite-debug.apk
           retention-days: 7
-      - name: Remove temporary Android signing files
-        if: always()
-        run: rm -f ../android-secrets/release.jks ../android-secrets/keystore.properties
-        working-directory: eduescale-mobile
-
   android-release:
     if: github.event_name == 'workflow_dispatch'
+    needs: android
     runs-on: ubuntu-latest
     environment: android-release
     timeout-minutes: 60
@@ -77,7 +78,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "eduescale-desktop/uv.lock"
       - name: Generate current Desktop contract fixtures
-        run: uv run --locked python scripts/generate_format_contract_fixtures.py
+        run: uv run --locked python scripts/fixtures/generate_format_contract_fixtures.py
         working-directory: eduescale-desktop
       - uses: docker/setup-buildx-action@v3
       - name: Recreate Android signing files from GitHub secrets
@@ -90,18 +91,19 @@ jobs:
             echo "::error::Configure ANDROID_RELEASE_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PROPERTIES in the android-release environment."
             exit 1
           fi
-          mkdir -p ../android-secrets
-          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > ../android-secrets/release.jks
-          printf '%s' "$ANDROID_KEYSTORE_PROPERTIES" > ../android-secrets/keystore.properties
-          chmod 600 ../android-secrets/release.jks ../android-secrets/keystore.properties
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/eduescale-signing.XXXXXX")"
+          echo "ANDROID_SECRETS_DIR=$signing_dir" >> "$GITHUB_ENV"
+          printf '%s' "$ANDROID_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_PROPERTIES" > "$signing_dir/keystore.properties"
         working-directory: eduescale-mobile
       - name: Run Android tests and signed builds with Docker Compose
-        run: docker compose run --build --rm android
+        run: docker compose run --build --rm android-release
         working-directory: eduescale-mobile
       - name: Upload signed Android artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: eduescale-android-${{ github.sha }}
+          name: eduescale-android-release-${{ github.sha }}
           path: |
             eduescale-mobile/dist/EduEscale-completa-debug.apk
             eduescale-mobile/dist/EduEscale-completa-release.apk
@@ -112,5 +114,9 @@ jobs:
           retention-days: 7
       - name: Remove temporary Android signing files
         if: always()
-        run: rm -f ../android-secrets/release.jks ../android-secrets/keystore.properties
+        run: |
+          if [[ -n "${ANDROID_SECRETS_DIR:-}" ]]; then
+            rm -f -- "$ANDROID_SECRETS_DIR/release.jks" "$ANDROID_SECRETS_DIR/keystore.properties"
+            rmdir -- "$ANDROID_SECRETS_DIR"
+          fi
         working-directory: eduescale-mobile

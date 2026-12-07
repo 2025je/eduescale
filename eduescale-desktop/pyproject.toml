@@ -11,8 +11,10 @@ dependencies = [
     "openpyxl>=3.1.5",
     "pyside6-essentials>=6.12.0",
     "pydantic>=2.7.0",
+    "orjson>=3.10",
     "cryptography>=44.0",
     "requests>=2.32.0",
+    "httpx>=0.27",
     "scrapy>=2.19.0",
     "urllib3>=2.0,<3",
     "pyside6-addons>=6.12.0",
@@ -20,6 +22,9 @@ dependencies = [
     "sqlalchemy>=2.0.0",
     "dependency-injector>=4.49.1",
     "structlog>=24.1.0",
+    "pyvalhalla>=3.9.3; python_version >= '3.12'",
+    "packaging>=24.2",
+    "segno>=1.6.6",
 ]
 
 [dependency-groups]
@@ -31,6 +36,7 @@ lint = [
     "mypy",
     "ruff",
     "types-openpyxl",
+    "vulture",
 ]
 build = [
     "pyinstaller",
@@ -39,12 +45,22 @@ test = [
     "hypothesis>=6.168.5",
     "jsonschema>=4.26.0",
     "pytest",
+    "pytest-benchmark>=5.0",
     "pytest-cov>=7.1.0",
     "pytest-mock>=3.17.0",
+    "pytest-qt>=4.5.0",
+    "pytest-timeout>=2.4.0",
+    "pytest-xdist>=3.8.0",
     "rfc3339-validator>=0.1.4",
+    "shapely>=2.0",
+    "zxing-cpp>=3.1,<3.2; python_version < '3.11'",
+    "zxing-cpp>=3.2.1; python_version >= '3.11'",
 ]
 mapdata = [
     "shapely>=2.0",
+    "pyogrio>=0.9",
+    "mapbox-vector-tile>=2.1",
+    "pmtiles>=3.5",
 ]
 
 [project.scripts]
@@ -73,6 +89,7 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 "eduescale/gui/qml/Main.qml" = "eduescale/gui/qml/Main.qml"
 "eduescale/gui/qml/pages/qmldir" = "eduescale/gui/qml/pages/qmldir"
 "eduescale/gui/qml/pages/SchoolSearchReviewPage.qml" = "eduescale/gui/qml/pages/SchoolSearchReviewPage.qml"
+"eduescale/gui/qml/pages/SchoolSearchResultsPage.qml" = "eduescale/gui/qml/pages/SchoolSearchResultsPage.qml"
 "eduescale/gui/qml/components/qmldir" = "eduescale/gui/qml/components/qmldir"
 "eduescale/gui/qml/components/DashboardHeader.qml" = "eduescale/gui/qml/components/DashboardHeader.qml"
 "eduescale/gui/qml/components/LogsButton.qml" = "eduescale/gui/qml/components/LogsButton.qml"
@@ -88,31 +105,64 @@ only-include = ["README.md", "pyproject.toml", "eduescale", "scripts"]
 "eduescale/gui/qml/components/StyledTextArea.qml" = "eduescale/gui/qml/components/StyledTextArea.qml"
 "eduescale/gui/qml/components/StyledTextField.qml" = "eduescale/gui/qml/components/StyledTextField.qml"
 "eduescale/gui/qml/dialogs/qmldir" = "eduescale/gui/qml/dialogs/qmldir"
+"eduescale/gui/qml/dialogs/EduEscaleOptionsDialog.qml" = "eduescale/gui/qml/dialogs/EduEscaleOptionsDialog.qml"
 "eduescale/gui/qml/dialogs/ExportConfirmationDialog.qml" = "eduescale/gui/qml/dialogs/ExportConfirmationDialog.qml"
 "eduescale/gui/qml/dialogs/ExportHistoryDialog.qml" = "eduescale/gui/qml/dialogs/ExportHistoryDialog.qml"
 "eduescale/gui/qml/dialogs/LogViewerDialog.qml" = "eduescale/gui/qml/dialogs/LogViewerDialog.qml"
+"eduescale/gui/qml/dialogs/OfflineDatabaseSummaryDialog.qml" = "eduescale/gui/qml/dialogs/OfflineDatabaseSummaryDialog.qml"
+"eduescale/gui/qml/dialogs/AboutDialog.qml" = "eduescale/gui/qml/dialogs/AboutDialog.qml"
+"eduescale/gui/qml/dialogs/ErrorDialog.qml" = "eduescale/gui/qml/dialogs/ErrorDialog.qml"
+"eduescale/gui/assets/legal/LICENSE.txt" = "eduescale/gui/assets/legal/LICENSE.txt"
+"eduescale/gui/assets/legal/third_party.json" = "eduescale/gui/assets/legal/third_party.json"
+"eduescale/gui/qml/pages/SearchConfigurationPage.qml" = "eduescale/gui/qml/pages/SearchConfigurationPage.qml"
 "eduescale/gui/qml/panels/qmldir" = "eduescale/gui/qml/panels/qmldir"
+"eduescale/gui/qml/panels/DataSourcePanel.qml" = "eduescale/gui/qml/panels/DataSourcePanel.qml"
 "eduescale/gui/qml/panels/SavedSearchesPanel.qml" = "eduescale/gui/qml/panels/SavedSearchesPanel.qml"
 "eduescale/gui/qml/maps/qmldir" = "eduescale/gui/qml/maps/qmldir"
 "eduescale/gui/qml/maps/DistrictMap.qml" = "eduescale/gui/qml/maps/DistrictMap.qml"
+"eduescale/gui/qml/maps/MapSelectionState.qml" = "eduescale/gui/qml/maps/MapSelectionState.qml"
 "eduescale/gui/qml/styles/Style.qml" = "eduescale/gui/qml/styles/Style.qml"
 "eduescale/gui/qml/styles/qmldir" = "eduescale/gui/qml/styles/qmldir"
 "eduescale/gui/assets/edutrack-logo.png" = "eduescale/gui/assets/edutrack-logo.png"
 "eduescale/gui/assets/districts_map.json" = "eduescale/gui/assets/districts_map.json"
 "eduescale/gui/assets/districts_map_hierarchy.json" = "eduescale/gui/assets/districts_map_hierarchy.json"
+"eduescale/gui/assets/boundaries_index.json" = "eduescale/gui/assets/boundaries_index.json"
+"eduescale/gui/assets/limites.pmtiles" = "eduescale/gui/assets/limites.pmtiles"
 "eduescale/gui/assets/maplibre/map.html" = "eduescale/gui/assets/maplibre/map.html"
-"eduescale/gui/assets/maplibre/maplibre-gl.js" = "eduescale/gui/assets/maplibre/maplibre-gl.js"
-"eduescale/gui/assets/maplibre/maplibre-gl.css" = "eduescale/gui/assets/maplibre/maplibre-gl.css"
-"eduescale/gui/assets/maplibre/LICENSE.txt" = "eduescale/gui/assets/maplibre/LICENSE.txt"
+"eduescale/gui/assets/maplibre/map-styles.js" = "eduescale/gui/assets/maplibre/map-styles.js"
+"eduescale/gui/assets/maplibre/map-boundaries.js" = "eduescale/gui/assets/maplibre/map-boundaries.js"
+"eduescale/gui/assets/maplibre/map-layers.js" = "eduescale/gui/assets/maplibre/map-layers.js"
+"eduescale/gui/assets/maplibre/map-schools.js" = "eduescale/gui/assets/maplibre/map-schools.js"
+"eduescale/gui/assets/maplibre/map-travel.js" = "eduescale/gui/assets/maplibre/map-travel.js"
+"eduescale/gui/assets/maplibre/map.js" = "eduescale/gui/assets/maplibre/map.js"
+"eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js"
+"eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.css" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.css"
+"eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt"
+"eduescale/gui/assets/maplibre/vendor/pmtiles/pmtiles.js" = "eduescale/gui/assets/maplibre/vendor/pmtiles/pmtiles.js"
+"eduescale/gui/assets/maplibre/vendor/pmtiles/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/pmtiles/LICENSE.txt"
+"eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/basemaps.js" = "eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/basemaps.js"
+"eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/LICENSE.txt" = "eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/LICENSE.txt"
+"eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js" = "eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js"
 "eduescale/gui/fonts/Roboto-Variable.ttf" = "eduescale/gui/fonts/Roboto-Variable.ttf"
 "eduescale/gui/fonts/OFL.txt" = "eduescale/gui/fonts/OFL.txt"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--benchmark-disable"
+
+[tool.coverage.run]
+patch = ["subprocess"]
 
 [tool.ruff]
 target-version = "py310"
 line-length = 88
+
+# Con 60 % salen falsos positivos (campos Pydantic, atributos de openpyxl,
+# validadores y overrides de Qt); con 80 % solo se reporta código seguro de borrar.
+[tool.vulture]
+paths = ["eduescale", "tests"]
+min_confidence = 80
+ignore_decorators = ["@Slot", "@Property", "@*.setter"]
 
 [tool.mypy]
 python_version = "3.10"

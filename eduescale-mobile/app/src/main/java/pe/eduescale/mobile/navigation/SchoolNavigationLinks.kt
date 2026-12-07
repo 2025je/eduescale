@@ -1,6 +1,7 @@
 package pe.eduescale.mobile.navigation
 
 import android.net.Uri
+import androidx.core.net.toUri
 import pe.eduescale.mobile.data.SchoolCoordinates
 
 internal object SchoolNavigationLinks {
@@ -9,13 +10,14 @@ internal object SchoolNavigationLinks {
             Uri.encode("${coordinates.latitude},${coordinates.longitude}")
 
     fun googleMapsDirections(coordinates: SchoolCoordinates): String =
-        Uri.parse("https://www.google.com/maps/dir/").buildUpon()
+        "https://www.google.com/maps/dir/"
+            .toUri()
+            .buildUpon()
             .appendQueryParameter("api", "1")
             .appendQueryParameter(
                 "destination",
                 "${coordinates.latitude},${coordinates.longitude}",
-            )
-            .appendQueryParameter("travelmode", "driving")
+            ).appendQueryParameter("travelmode", "driving")
             .build()
             .toString()
 

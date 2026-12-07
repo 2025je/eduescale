@@ -1,13 +1,10 @@
 package pe.eduescale.mobile
 
-import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.ViewGroup
-import android.text.InputType
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -16,6 +13,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -24,38 +23,43 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.maplibre.android.maps.MapView
-import pe.eduescale.mobile.activity.SchoolActivityViewModel
 import pe.eduescale.mobile.activity.ActivityBackupViewModel
+import pe.eduescale.mobile.activity.SchoolActivityViewModel
+import pe.eduescale.mobile.activity.SchoolVisitViewModel
 import pe.eduescale.mobile.data.SchoolRecord
-import pe.eduescale.mobile.ui.schools.SavedSearchViewModel
 import pe.eduescale.mobile.location.LocationController
 import pe.eduescale.mobile.location.MapLibreLocationDisplay
 import pe.eduescale.mobile.map.MapCameraStore
 import pe.eduescale.mobile.map.SchoolMapController
-import pe.eduescale.mobile.ui.map.TouchRoutingFrameLayout
-import pe.eduescale.mobile.ui.map.SchoolMapCoordinator
-import pe.eduescale.mobile.ui.map.OfflineMapsViewModel
 import pe.eduescale.mobile.navigation.SchoolNavigator
 import pe.eduescale.mobile.reminders.ReminderController
 import pe.eduescale.mobile.reminders.ReminderViewModel
 import pe.eduescale.mobile.routing.RoadRoutingViewModel
-import pe.eduescale.mobile.ui.EduEscaleApp
 import pe.eduescale.mobile.ui.AppEventCoordinator
+import pe.eduescale.mobile.ui.EduEscaleApp
 import pe.eduescale.mobile.ui.EduEscaleViewModel
+import pe.eduescale.mobile.ui.LocalBottomSystemInsetPx
+import pe.eduescale.mobile.ui.LocalNavigationRailBoundsChanged
 import pe.eduescale.mobile.ui.files.SchoolFileImportViewModel
+import pe.eduescale.mobile.ui.files.SchoolFilePasswordDialog
 import pe.eduescale.mobile.ui.files.StorageSpaceViewModel
+import pe.eduescale.mobile.ui.map.OfflineMapsViewModel
+import pe.eduescale.mobile.ui.map.SchoolMapCoordinator
+import pe.eduescale.mobile.ui.map.TouchRoutingFrameLayout
+import pe.eduescale.mobile.ui.schools.SavedSearchViewModel
+import pe.eduescale.mobile.ui.schools.SchoolListPagingViewModel
 import pe.eduescale.mobile.ui.theme.ThemeViewModel
-import pe.eduescale.mobile.activity.SchoolVisitViewModel
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: EduEscaleViewModel by viewModels()
     private val activityViewModel: SchoolActivityViewModel by viewModels()
+    private val schoolListPagingViewModel: SchoolListPagingViewModel by viewModels()
     private val reminderViewModel: ReminderViewModel by viewModels()
     private val roadRoutingViewModel: RoadRoutingViewModel by viewModels()
     private val activityBackupViewModel: ActivityBackupViewModel by viewModels()
@@ -70,7 +74,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var mapController: SchoolMapController
     private lateinit var mapCoordinator: SchoolMapCoordinator
     private lateinit var appEventCoordinator: AppEventCoordinator
-    private var passwordDialog: AlertDialog? = null
+    private val passwordDialog by lazy { SchoolFilePasswordDialog(this, schoolFileImportViewModel) }
+    private val bottomSystemInsetPx = mutableIntStateOf(0)
 
     private val mapCameraStore by lazy { MapCameraStore(this) }
     private val reminderController by lazy {
@@ -91,51 +96,57 @@ class MainActivity : ComponentActivity() {
     }
     private lateinit var externalFileBackCallback: OnBackPressedCallback
 
-    private val openDocument = registerForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            schoolFileImportViewModel.importFile(uri.toString())
+    private val openDocument =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                schoolFileImportViewModel.importFile(uri.toString())
+            }
         }
-    }
 
-    private val createActivityBackup = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        uri?.let { activityBackupViewModel.export(it.toString()) }
-    }
+    private val createActivityBackup =
+        registerForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri ->
+            uri?.let { activityBackupViewModel.export(it.toString()) }
+        }
 
-    private val openActivityBackup = registerForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        uri?.let { activityBackupViewModel.import(it.toString()) }
-    }
+    private val openActivityBackup =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            uri?.let { activityBackupViewModel.import(it.toString()) }
+        }
 
-    private val openSavedSearches = registerForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        uri?.let { savedSearchViewModel.importFile(it.toString()) }
-    }
+    private val openSavedSearches =
+        registerForActivityResult(
+            ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            uri?.let { savedSearchViewModel.importFile(it.toString()) }
+        }
 
-    private val createSavedSearches = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        uri?.let { savedSearchViewModel.exportFile(it.toString()) }
-    }
+    private val createSavedSearches =
+        registerForActivityResult(
+            ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri ->
+            uri?.let { savedSearchViewModel.exportFile(it.toString()) }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Activity result launchers must be registered before STARTED, and need the ViewModel store.
         reminderController
         locationController
-        externalFileBackCallback = object : OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() {
-                if (!moveTaskToBack(true)) {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
+        externalFileBackCallback =
+            object : OnBackPressedCallback(false) {
+                override fun handleOnBackPressed() {
+                    if (!moveTaskToBack(true)) {
+                        isEnabled = false
+                        onBackPressedDispatcher.onBackPressed()
+                    }
                 }
             }
-        }
         onBackPressedDispatcher.addCallback(this, externalFileBackCallback)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
@@ -143,28 +154,30 @@ class MainActivity : ComponentActivity() {
         )
 
         mapView = MapView(this)
-        mapController = SchoolMapController(
-            context = this,
-            mapView = mapView,
-            mapCameraStore = mapCameraStore,
-            onStyleReady = {
-                offlineMapsViewModel.setStyleReady(true)
-                offlineMapsViewModel.refreshOfflineMapAreas()
-                locationController.refreshLocationServices()
-            },
-            selectedSchool = { viewModel.state.value.selectedSchool },
-            onVisibleMapBoundsChanged = offlineMapsViewModel::setVisibleMapBounds,
-            onSchoolTapped = ::showSchoolDetails,
-        )
+        mapController =
+            SchoolMapController(
+                context = this,
+                mapView = mapView,
+                mapCameraStore = mapCameraStore,
+                onStyleReady = {
+                    offlineMapsViewModel.setStyleReady(true)
+                    offlineMapsViewModel.refreshOfflineMapAreas()
+                    locationController.refreshLocationServices()
+                },
+                selectedSchool = { viewModel.state.value.selectedSchool },
+                onVisibleMapBoundsChanged = offlineMapsViewModel::setVisibleMapBounds,
+                onSchoolTapped = ::showSchoolDetails,
+            )
         mapCoordinator = SchoolMapCoordinator(viewModel, activityViewModel, mapController)
-        appEventCoordinator = AppEventCoordinator(
-            restoreReminders = { showMessage ->
-                reminderViewModel.restorePendingReminders(showMessage)
-            },
-            refreshActivity = { mapCoordinator.refreshActivity() },
-            fileLoaded = mapCoordinator::fileLoaded,
-            showMessage = ::showReminderMessage,
-        )
+        appEventCoordinator =
+            AppEventCoordinator(
+                restoreReminders = { showMessage ->
+                    reminderViewModel.restorePendingReminders(showMessage)
+                },
+                refreshActivity = { mapCoordinator.refreshActivity() },
+                fileLoaded = mapCoordinator::fileLoaded,
+                showMessage = ::showReminderMessage,
+            )
         mapView.onCreate(savedInstanceState)
 
         val root = TouchRoutingFrameLayout(this, mapView) { mapController.bottomSystemInsetPx }
@@ -178,72 +191,92 @@ class MainActivity : ComponentActivity() {
         root.addView(
             ComposeView(this).apply {
                 setContent {
-                    EduEscaleApp(
-                        viewModel = viewModel,
-                        activityViewModel = activityViewModel,
-                        savedSearchViewModel = savedSearchViewModel,
-                        offlineMapsViewModel = offlineMapsViewModel,
-                        schoolFileImportViewModel = schoolFileImportViewModel,
-                        storageSpaceViewModel = storageSpaceViewModel,
-                        themeViewModel = themeViewModel,
-                        reminderViewModel = reminderViewModel,
-                        roadRoutingViewModel = roadRoutingViewModel,
-                        onReminderMessage = ::showReminderMessage,
-                        onMapTouchEnabled = { enabled -> root.mapTouchEnabled = enabled },
-                        onThemeChanged = { darkTheme ->
-                            WindowCompat.getInsetsController(window, window.decorView).apply {
-                                isAppearanceLightStatusBars = !darkTheme
-                                isAppearanceLightNavigationBars = !darkTheme
-                            }
+                    CompositionLocalProvider(
+                        LocalBottomSystemInsetPx provides bottomSystemInsetPx.intValue,
+                        LocalNavigationRailBoundsChanged provides { left, top, right, bottom ->
+                            root.navigationRailBounds.set(left, top, right, bottom)
                         },
-                        onMapTopOverlayBottomChanged = {
-                            root.mapTopOverlayBottomPx = it
-                        },
-                        onSchoolDetailsSheetShown = { school, sheetTopOnScreen ->
-                            mapController.alignSelectedSchoolWithSheet(
-                                school,
-                                sheetTopOnScreen,
-                                root.mapTopOverlayBottomPx,
-                            )
-                        },
-                        onMapDownloadControlBoundsChanged = { left, top, right, bottom ->
-                            root.mapDownloadControlBounds.set(left, top, right, bottom)
-                        },
-                        onPickFile = { openDocument.launch(arrayOf("*/*")) },
-                        onImportSavedSearches = {
-                            openSavedSearches.launch(arrayOf("application/json", "text/json"))
-                        },
-                        onExportSavedSearches = {
-                            createSavedSearches.launch("EduEscale-busquedas.json")
-                        },
-                        onLocate = locationController::showMyLocation,
-                        onApplyFilters = viewModel::setFilters,
-                        onSchoolSelected = { school -> mapCoordinator.selectSchool(school, focusMap = true) },
-                        onDirections = schoolNavigator::showNavigationOptions,
-                        onShare = schoolNavigator::shareSchoolLocation,
-                        onAddComment = activityViewModel::addComment,
-                        onDeleteComment = activityViewModel::deleteComment,
-                        onEditComment = activityViewModel::editComment,
-                        onSearchComments = activityViewModel::searchComments,
-                        onAddReminder = reminderViewModel::createSchoolReminder,
-                        onDeleteReminder = reminderViewModel::deleteSchoolReminder,
-                        onMarkAsVisited = { schoolId, schoolName -> visitViewModel.markAsVisited(schoolId, schoolName, "") },
-                        onScheduleVisit = { schoolId, schoolName, dateMillis -> visitViewModel.scheduleVisit(schoolId, schoolName, dateMillis) },
-                        onReportPermissionDenied = { schoolId, schoolName, reason -> visitViewModel.reportPermissionDenied(schoolId, schoolName, reason) },
-                        onExportActivityBackup = {
-                            createActivityBackup.launch("EduEscale-copia.json")
-                        },
-                        onImportActivityBackup = {
-                            openActivityBackup.launch(arrayOf("application/json"))
-                        },
-                        onDownloadVisibleArea = offlineMapsViewModel::downloadVisibleMapArea,
-                        onToggleOfflineMapArea = offlineMapsViewModel::setOfflineMapAreaDownloadState,
-                        onDeleteOfflineMapArea = offlineMapsViewModel::deleteOfflineMapArea,
-                        onRefreshActivityHistory = activityViewModel::refreshActivityHistory,
-                        onEditHistoryComment = activityViewModel::editHistoryComment,
-                        onEditHistoryReminder = reminderViewModel::editHistoryReminder,
-                        onClearSelection = mapCoordinator::clearSelection,
-                    )
+                    ) {
+                        EduEscaleApp(
+                            viewModel = viewModel,
+                            activityViewModel = activityViewModel,
+                            schoolListPagingViewModel = schoolListPagingViewModel,
+                            savedSearchViewModel = savedSearchViewModel,
+                            offlineMapsViewModel = offlineMapsViewModel,
+                            schoolFileImportViewModel = schoolFileImportViewModel,
+                            storageSpaceViewModel = storageSpaceViewModel,
+                            themeViewModel = themeViewModel,
+                            reminderViewModel = reminderViewModel,
+                            roadRoutingViewModel = roadRoutingViewModel,
+                            onReminderMessage = ::showReminderMessage,
+                            onMapTouchEnabled = { enabled -> root.mapTouchEnabled = enabled },
+                            onThemeChanged = { darkTheme ->
+                                WindowCompat.getInsetsController(window, window.decorView).apply {
+                                    isAppearanceLightStatusBars = !darkTheme
+                                    isAppearanceLightNavigationBars = !darkTheme
+                                }
+                            },
+                            onMapTopOverlayBottomChanged = {
+                                root.mapTopOverlayBottomPx = it
+                            },
+                            onSchoolDetailsSheetShown = { school, sheetTopOnScreen ->
+                                mapController.alignSelectedSchoolWithSheet(
+                                    school,
+                                    sheetTopOnScreen,
+                                    root.mapTopOverlayBottomPx,
+                                )
+                            },
+                            onMapDownloadControlBoundsChanged = { left, top, right, bottom ->
+                                root.mapDownloadControlBounds.set(left, top, right, bottom)
+                            },
+                            onPickFile = { openDocument.launch(arrayOf("*/*")) },
+                            onImportSavedSearches = {
+                                openSavedSearches.launch(arrayOf("application/json", "text/json"))
+                            },
+                            onExportSavedSearches = {
+                                createSavedSearches.launch("EduEscale-busquedas.json")
+                            },
+                            onLocate = locationController::showMyLocation,
+                            onApplyFilters = viewModel::setFilters,
+                            onSchoolSelected = { school -> mapCoordinator.selectSchool(school, focusMap = true) },
+                            onDirections = schoolNavigator::showNavigationOptions,
+                            onShare = schoolNavigator::shareSchoolLocation,
+                            onAddComment = activityViewModel::addComment,
+                            onDeleteComment = activityViewModel::deleteComment,
+                            onEditComment = activityViewModel::editComment,
+                            onSearchComments = activityViewModel::searchComments,
+                            onAddReminder = reminderViewModel::createSchoolReminder,
+                            onDeleteReminder = reminderViewModel::deleteSchoolReminder,
+                            onMarkAsVisited = { schoolId, schoolName -> visitViewModel.markAsVisited(schoolId, schoolName, "") },
+                            onScheduleVisit = {
+                                schoolId,
+                                schoolName,
+                                dateMillis,
+                                ->
+                                visitViewModel.scheduleVisit(schoolId, schoolName, dateMillis)
+                            },
+                            onReportPermissionDenied = {
+                                schoolId,
+                                schoolName,
+                                reason,
+                                ->
+                                visitViewModel.reportPermissionDenied(schoolId, schoolName, reason)
+                            },
+                            onExportActivityBackup = {
+                                createActivityBackup.launch("EduEscale-copia.json")
+                            },
+                            onImportActivityBackup = {
+                                openActivityBackup.launch(arrayOf("application/json"))
+                            },
+                            onDownloadVisibleArea = offlineMapsViewModel::downloadVisibleMapArea,
+                            onToggleOfflineMapArea = offlineMapsViewModel::setOfflineMapAreaDownloadState,
+                            onDeleteOfflineMapArea = offlineMapsViewModel::deleteOfflineMapArea,
+                            onRefreshActivityHistory = activityViewModel::refreshActivityHistory,
+                            onEditHistoryComment = activityViewModel::editHistoryComment,
+                            onEditHistoryReminder = reminderViewModel::editHistoryReminder,
+                            onClearSelection = mapCoordinator::clearSelection,
+                        )
+                    }
                 }
             },
             FrameLayout.LayoutParams(
@@ -253,7 +286,9 @@ class MainActivity : ComponentActivity() {
         )
 
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
-            mapController.bottomSystemInsetPx = insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+            bottomSystemInsetPx.intValue =
+                insets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom
+            mapController.bottomSystemInsetPx = bottomSystemInsetPx.intValue
             mapController.updateCompassPosition()
             insets
         }
@@ -273,6 +308,14 @@ class MainActivity : ComponentActivity() {
                             roads.routeDestination == schools.routeSchool?.coordinates
                     }
                 }.distinctUntilChanged().collect(mapController::setRoute)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                roadRoutingViewModel.state
+                    .map { it.reachabilityArea }
+                    .distinctUntilChanged()
+                    .collect(mapController::setReachabilityArea)
             }
         }
         lifecycleScope.launch {
@@ -307,9 +350,10 @@ class MainActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                schoolFileImportViewModel.state.map { it.passwordRequiredUri }
+                schoolFileImportViewModel.state
+                    .map { it.passwordRequiredUri }
                     .distinctUntilChanged()
-                    .collect { uri -> if (uri != null) requestEduEscalePassword(uri) }
+                    .collect { uri -> if (uri != null) passwordDialog.show(uri) }
             }
         }
         schoolFileImportViewModel.restore()
@@ -327,9 +371,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingIntent(incomingIntent: Intent): Boolean {
-        val uri = incomingIntent.data.takeIf {
-            incomingIntent.action == Intent.ACTION_VIEW
-        }
+        val uri =
+            incomingIntent.data.takeIf {
+                incomingIntent.action == Intent.ACTION_VIEW
+            }
         externalFileBackCallback.isEnabled = uri != null
         uri?.let { schoolFileImportViewModel.importFile(it.toString()) }
         return uri != null
@@ -337,34 +382,6 @@ class MainActivity : ComponentActivity() {
 
     private fun showSchoolDetails(school: SchoolRecord) {
         mapCoordinator.selectSchool(school)
-    }
-
-    private fun requestEduEscalePassword(uri: String) {
-        if (passwordDialog?.isShowing == true) return
-        val passwordInput = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setSingleLine(true)
-            hint = "Contraseña"
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Archivo protegido")
-            .setMessage("Escribe la contraseña para importar este archivo.")
-            .setView(passwordInput)
-            .setNegativeButton("Cancelar") { _, _ -> schoolFileImportViewModel.clearPasswordRequest() }
-            .setPositiveButton("Importar") { _, _ ->
-                schoolFileImportViewModel.clearPasswordRequest()
-                val password = passwordInput.text.toString()
-                if (password.isEmpty()) {
-                    Toast.makeText(this, "Ingresa la contraseña.", Toast.LENGTH_LONG).show()
-                } else {
-                    schoolFileImportViewModel.importFile(uri, password)
-                }
-            }
-            .setOnCancelListener { schoolFileImportViewModel.clearPasswordRequest() }
-            .create()
-        passwordDialog = dialog
-        dialog.setOnDismissListener { passwordDialog = null }
-        dialog.show()
     }
 
     private fun showReminderMessage(message: String) {

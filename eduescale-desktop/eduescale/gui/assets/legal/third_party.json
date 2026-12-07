@@ -1,0 +1,602 @@
+{
+  "application": {
+    "name": "EduEscale",
+    "version": "0.1.0",
+    "license": "MIT",
+    "copyright": "Copyright (c) 2026 2025je"
+  },
+  "components": [
+    {
+      "name": "aiohappyeyeballs",
+      "version": "2.7.1",
+      "license": "PSF-2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/aio-libs/aiohappyeyeballs"
+    },
+    {
+      "name": "aiohttp",
+      "version": "3.14.5",
+      "license": "Apache-2.0 AND MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/aio-libs/aiohttp"
+    },
+    {
+      "name": "aiosignal",
+      "version": "1.4.0",
+      "license": "Apache 2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/aio-libs/aiosignal"
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.8.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/annotated-types/annotated-types"
+    },
+    {
+      "name": "anyio",
+      "version": "4.16.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": ""
+    },
+    {
+      "name": "attrs",
+      "version": "26.1.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": ""
+    },
+    {
+      "name": "Automat",
+      "version": "25.4.16",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/glyph/automat/"
+    },
+    {
+      "name": "brotli",
+      "version": "1.2.1",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/google/brotli"
+    },
+    {
+      "name": "certifi",
+      "version": "2026.10.23",
+      "license": "MPL-2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/certifi/python-certifi"
+    },
+    {
+      "name": "cffi",
+      "version": "2.1.1",
+      "license": "MIT-0",
+      "category": "Python",
+      "direct": false,
+      "url": ""
+    },
+    {
+      "name": "charset-normalizer",
+      "version": "3.5.2",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": ""
+    },
+    {
+      "name": "constantly",
+      "version": "23.10.4",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/twisted/constantly"
+    },
+    {
+      "name": "cryptography",
+      "version": "50.0.2",
+      "license": "Apache-2.0 OR BSD-3-Clause",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/pyca/cryptography"
+    },
+    {
+      "name": "cssselect",
+      "version": "1.6.0",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/scrapy/cssselect"
+    },
+    {
+      "name": "defusedxml",
+      "version": "0.7.1",
+      "license": "PSFL",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/tiran/defusedxml"
+    },
+    {
+      "name": "dependency-injector",
+      "version": "4.49.1",
+      "license": "BSD",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/ets-labs/python-dependency-injector"
+    },
+    {
+      "name": "et_xmlfile",
+      "version": "2.0.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://foss.heptapod.net/openpyxl/et_xmlfile"
+    },
+    {
+      "name": "filelock",
+      "version": "4.2.7",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/tox-dev/filelock"
+    },
+    {
+      "name": "frozenlist",
+      "version": "1.8.0",
+      "license": "Apache-2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/aio-libs/frozenlist"
+    },
+    {
+      "name": "greenlet",
+      "version": "3.5.6",
+      "license": "MIT AND PSF-2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://greenlet.readthedocs.io"
+    },
+    {
+      "name": "h11",
+      "version": "0.16.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/python-hyper/h11"
+    },
+    {
+      "name": "httpcore",
+      "version": "1.0.9",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://www.encode.io/httpcore/"
+    },
+    {
+      "name": "httpx",
+      "version": "0.29.0",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/encode/httpx"
+    },
+    {
+      "name": "hyperlink",
+      "version": "21.0.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/python-hyper/hyperlink"
+    },
+    {
+      "name": "idna",
+      "version": "3.20",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/kjd/idna"
+    },
+    {
+      "name": "Incremental",
+      "version": "24.11.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/twisted/incremental"
+    },
+    {
+      "name": "itemadapter",
+      "version": "0.14.0",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/scrapy/itemadapter"
+    },
+    {
+      "name": "itemloaders",
+      "version": "1.5.0",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/scrapy/itemloaders"
+    },
+    {
+      "name": "jmespath",
+      "version": "1.1.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/jmespath/jmespath.py"
+    },
+    {
+      "name": "lxml",
+      "version": "6.1.3",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://lxml.de/"
+    },
+    {
+      "name": "multidict",
+      "version": "7.2.1",
+      "license": "Apache-2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/aio-libs/multidict"
+    },
+    {
+      "name": "openpyxl",
+      "version": "3.1.5",
+      "license": "MIT",
+      "category": "Python",
+      "direct": true,
+      "url": "https://openpyxl.readthedocs.io"
+    },
+    {
+      "name": "orjson",
+      "version": "3.13.0",
+      "license": "MPL-2.0 AND (Apache-2.0 OR MIT)",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/ijl/orjson"
+    },
+    {
+      "name": "packaging",
+      "version": "26.3",
+      "license": "Apache-2.0 OR BSD-2-Clause",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/pypa/packaging"
+    },
+    {
+      "name": "parsel",
+      "version": "1.12.1",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/scrapy/parsel"
+    },
+    {
+      "name": "platformdirs",
+      "version": "4.14.3",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/tox-dev/platformdirs"
+    },
+    {
+      "name": "propcache",
+      "version": "0.5.4",
+      "license": "Apache-2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/aio-libs/propcache"
+    },
+    {
+      "name": "Protego",
+      "version": "0.7.0",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/scrapy/protego"
+    },
+    {
+      "name": "pycparser",
+      "version": "3.12",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/eliben/pycparser"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.14.4",
+      "license": "MIT",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/pydantic/pydantic"
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.50.5",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/pydantic/pydantic"
+    },
+    {
+      "name": "PyDispatcher",
+      "version": "2.0.7",
+      "license": "BSD",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/mcfletch/pydispatcher"
+    },
+    {
+      "name": "pyOpenSSL",
+      "version": "26.4.0",
+      "license": "Apache License, Version 2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://pyopenssl.org/"
+    },
+    {
+      "name": "PySide6_Addons",
+      "version": "6.12.0",
+      "license": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
+      "category": "Python",
+      "direct": true,
+      "url": "https://pyside.org"
+    },
+    {
+      "name": "PySide6_Essentials",
+      "version": "6.12.0",
+      "license": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
+      "category": "Python",
+      "direct": true,
+      "url": "https://pyside.org"
+    },
+    {
+      "name": "PySide6_WebEngine",
+      "version": "6.12.0.140",
+      "license": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
+      "category": "Python",
+      "direct": true,
+      "url": "https://pyside.org"
+    },
+    {
+      "name": "pyvalhalla",
+      "version": "3.9.3",
+      "license": "MIT",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/valhalla/valhalla"
+    },
+    {
+      "name": "queuelib",
+      "version": "1.10.0",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/scrapy/queuelib"
+    },
+    {
+      "name": "requests",
+      "version": "2.34.2",
+      "license": "Apache-2.0",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/psf/requests"
+    },
+    {
+      "name": "requests-file",
+      "version": "3.0.1",
+      "license": "Apache 2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://codeberg.org/dashea/requests-file"
+    },
+    {
+      "name": "Scrapy",
+      "version": "2.19.0",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": true,
+      "url": "https://scrapy.org/"
+    },
+    {
+      "name": "segno",
+      "version": "1.6.6",
+      "license": "BSD",
+      "category": "Python",
+      "direct": true,
+      "url": "https://github.com/heuer/segno/"
+    },
+    {
+      "name": "service-identity",
+      "version": "26.1.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": ""
+    },
+    {
+      "name": "shiboken6",
+      "version": "6.12.0",
+      "license": "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only",
+      "category": "Python",
+      "direct": false,
+      "url": "https://pyside.org"
+    },
+    {
+      "name": "SQLAlchemy",
+      "version": "2.0.58",
+      "license": "MIT",
+      "category": "Python",
+      "direct": true,
+      "url": "https://www.sqlalchemy.org"
+    },
+    {
+      "name": "structlog",
+      "version": "26.1.0",
+      "license": "MIT OR Apache-2.0",
+      "category": "Python",
+      "direct": true,
+      "url": ""
+    },
+    {
+      "name": "tldextract",
+      "version": "5.4.0",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/john-kurkowski/tldextract"
+    },
+    {
+      "name": "Twisted",
+      "version": "26.10.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://twisted.org/"
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.16.0",
+      "license": "PSF-2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/python/typing_extensions"
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.4",
+      "license": "MIT",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/pydantic/typing-inspection"
+    },
+    {
+      "name": "urllib3",
+      "version": "2.8.0",
+      "license": "MIT",
+      "category": "Python",
+      "direct": true,
+      "url": ""
+    },
+    {
+      "name": "w3lib",
+      "version": "2.5.0",
+      "license": "BSD-3-Clause",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/scrapy/w3lib"
+    },
+    {
+      "name": "yarl",
+      "version": "1.25.1",
+      "license": "Apache-2.0",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/aio-libs/yarl"
+    },
+    {
+      "name": "zope.interface",
+      "version": "8.7",
+      "license": "ZPL-2.1",
+      "category": "Python",
+      "direct": false,
+      "url": "https://github.com/zopefoundation/zope.interface"
+    },
+    {
+      "name": "maplibre-gl",
+      "version": "5.24.1",
+      "license": "BSD-3-Clause",
+      "category": "JavaScript",
+      "direct": true,
+      "url": "https://www.npmjs.com/package/maplibre-gl"
+    },
+    {
+      "name": "pmtiles",
+      "version": "4.5.0",
+      "license": "BSD-3-Clause",
+      "category": "JavaScript",
+      "direct": true,
+      "url": "https://www.npmjs.com/package/pmtiles"
+    },
+    {
+      "name": "@protomaps/basemaps",
+      "version": "5.7.2",
+      "license": "BSD-3-Clause",
+      "category": "JavaScript",
+      "direct": true,
+      "url": "https://www.npmjs.com/package/@protomaps/basemaps"
+    },
+    {
+      "name": "@turf/bbox",
+      "version": "7.5.1",
+      "license": "MIT",
+      "category": "JavaScript",
+      "direct": true,
+      "url": "https://www.npmjs.com/package/@turf/bbox"
+    },
+    {
+      "name": "@turf/boolean-intersects",
+      "version": "7.5.1",
+      "license": "MIT",
+      "category": "JavaScript",
+      "direct": true,
+      "url": "https://www.npmjs.com/package/@turf/boolean-intersects"
+    },
+    {
+      "name": "@turf/boolean-point-in-polygon",
+      "version": "7.5.1",
+      "license": "MIT",
+      "category": "JavaScript",
+      "direct": true,
+      "url": "https://www.npmjs.com/package/@turf/boolean-point-in-polygon"
+    },
+    {
+      "name": "Roboto",
+      "version": "",
+      "license": "OFL-1.1",
+      "category": "Fuentes",
+      "direct": true,
+      "url": "https://github.com/googlefonts/roboto-classic"
+    },
+    {
+      "name": "Material Symbols",
+      "version": "",
+      "license": "Apache-2.0",
+      "category": "Fuentes",
+      "direct": true,
+      "url": "https://fonts.google.com/icons"
+    },
+    {
+      "name": "Colaboradores de OpenStreetMap",
+      "version": "",
+      "license": "ODbL-1.0",
+      "category": "Datos",
+      "direct": true,
+      "url": "https://www.openstreetmap.org/copyright"
+    },
+    {
+      "name": "ESCALE (Ministerio de Educación del Perú)",
+      "version": "",
+      "license": "Datos públicos",
+      "category": "Datos",
+      "direct": true,
+      "url": "https://escale.minedu.gob.pe"
+    }
+  ]
+}

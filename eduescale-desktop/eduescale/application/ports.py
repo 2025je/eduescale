@@ -16,6 +16,13 @@ class LocationGateway(Protocol):
 
 
 class OfflineDatabaseRepository(Protocol):
+    def stream_schools(
+        self,
+        database_path: Path,
+        cancelled: Callable[[], bool],
+        school_batch: SearchSchoolBatch,
+    ) -> None: ...
+
     def inspect(
         self,
         database_path: Path,
@@ -56,6 +63,7 @@ class ExportGateway(Protocol):
         output_path: Path,
         password: str | None = None,
         compressed: bool = False,
+        include_google_maps: bool = False,
     ) -> None: ...
 
 

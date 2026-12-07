@@ -1,0 +1,31 @@
+{
+  "name": "eduescale-vendored-maplibre",
+  "private": true,
+  "scripts": {
+    "build:geo": "node scripts/geo/build.mjs",
+    "build:maplibre": "node scripts/maplibre/build.mjs",
+    "lint:js": "eslint eduescale/gui/assets/maplibre/generated/*.js scripts tests/js tests/unit/js tests/integration/js tests/integration/gui/qml/js/*.js vitest.config.mjs",
+    "typecheck:maplibre": "tsc --project tsconfig.json",
+    "pretest:js": "npm run build:maplibre",
+    "test:js": "vitest run",
+    "pretest:js:unit": "npm run build:maplibre",
+    "test:js:unit": "vitest run tests/unit/js",
+    "pretest:js:integration": "npm run build:maplibre",
+    "test:js:integration": "vitest run tests/integration/js"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@protomaps/basemaps": "5.7.2",
+    "@turf/bbox": "7.5.1",
+    "@turf/boolean-intersects": "7.5.1",
+    "@turf/boolean-point-in-polygon": "7.5.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "esbuild": "0.28.2",
+    "eslint": "9.39.5",
+    "globals": "17.15.0",
+    "maplibre-gl": "5.24.1",
+    "pmtiles": "4.5.0",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

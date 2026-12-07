@@ -1,23 +1,31 @@
 package pe.eduescale.mobile.map
 
 import android.content.Context
+import androidx.core.content.edit
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 
-internal class MapCameraStore(context: Context) {
+internal class MapCameraStore(
+    context: Context,
+) {
     private val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     fun read(): CameraPosition? {
-        val latitude = preferences.getString(LATITUDE, null)?.toDoubleOrNull()
-            ?: return null
-        val longitude = preferences.getString(LONGITUDE, null)?.toDoubleOrNull()
-            ?: return null
-        val zoom = preferences.getString(ZOOM, null)?.toDoubleOrNull()
-            ?: return null
-        val bearing = preferences.getString(BEARING, null)?.toDoubleOrNull()
-            ?: return null
-        val tilt = preferences.getString(TILT, null)?.toDoubleOrNull()
-            ?: return null
+        val latitude =
+            preferences.getString(LATITUDE, null)?.toDoubleOrNull()
+                ?: return null
+        val longitude =
+            preferences.getString(LONGITUDE, null)?.toDoubleOrNull()
+                ?: return null
+        val zoom =
+            preferences.getString(ZOOM, null)?.toDoubleOrNull()
+                ?: return null
+        val bearing =
+            preferences.getString(BEARING, null)?.toDoubleOrNull()
+                ?: return null
+        val tilt =
+            preferences.getString(TILT, null)?.toDoubleOrNull()
+                ?: return null
         if (
             !latitude.isFinite() ||
             latitude !in -90.0..90.0 ||
@@ -29,7 +37,8 @@ internal class MapCameraStore(context: Context) {
         ) {
             return null
         }
-        return CameraPosition.Builder()
+        return CameraPosition
+            .Builder()
             .target(LatLng(latitude, longitude))
             .zoom(zoom)
             .bearing(bearing)
@@ -39,14 +48,13 @@ internal class MapCameraStore(context: Context) {
 
     fun save(position: CameraPosition) {
         val target = position.target ?: return
-        preferences
-            .edit()
-            .putString(LATITUDE, target.latitude.toString())
-            .putString(LONGITUDE, target.longitude.toString())
-            .putString(ZOOM, position.zoom.toString())
-            .putString(BEARING, position.bearing.toString())
-            .putString(TILT, position.tilt.toString())
-            .apply()
+        preferences.edit {
+            putString(LATITUDE, target.latitude.toString())
+            putString(LONGITUDE, target.longitude.toString())
+            putString(ZOOM, position.zoom.toString())
+            putString(BEARING, position.bearing.toString())
+            putString(TILT, position.tilt.toString())
+        }
     }
 
     private companion object {

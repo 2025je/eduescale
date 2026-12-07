@@ -14,12 +14,11 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -37,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -45,9 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
+import androidx.paging.compose.LazyPagingItems
+import androidx.paging.compose.itemKey
+import pe.eduescale.mobile.activity.SchoolActivityUiState
 import pe.eduescale.mobile.activity.SchoolComment
 import pe.eduescale.mobile.activity.SchoolReminder
-import pe.eduescale.mobile.activity.SchoolActivityUiState
 import pe.eduescale.mobile.reminders.ReminderDateTimePicker
 import pe.eduescale.mobile.ui.components.BrandHeader
 import pe.eduescale.mobile.ui.components.EmptyState
@@ -55,6 +58,7 @@ import pe.eduescale.mobile.ui.components.EmptyState
 @Composable
 internal fun ActivityHistoryScreen(
     activityState: SchoolActivityUiState,
+    entries: LazyPagingItems<ActivityHistoryEntry>,
     onQueryChanged: (String) -> Unit,
     onFilterChanged: (ActivityHistoryFilter) -> Unit,
     onRefresh: () -> Unit,
@@ -68,39 +72,47 @@ internal fun ActivityHistoryScreen(
     var commentEditText by rememberSaveable { mutableStateOf("") }
     var reminderBeingEditedId by rememberSaveable { mutableStateOf<String?>(null) }
     var reminderEditText by rememberSaveable { mutableStateOf("") }
-    var reminderEditScheduledAt by rememberSaveable { mutableStateOf(0L) }
+    var reminderEditScheduledAt by rememberSaveable { mutableLongStateOf(0L) }
     var pickingReminderDate by rememberSaveable { mutableStateOf(false) }
-    val reminderBeingEdited = activityState.activityHistoryReminders
-        .firstOrNull { it.id == reminderBeingEditedId }
-    val commentBeingEdited = activityState.activityHistoryComments
-        .firstOrNull { it.id == commentBeingEditedId }
-    val entries = activityState.historyEntries
+    val reminderBeingEdited =
+        entries.itemSnapshotList.items
+            .firstNotNullOfOrNull { it.reminder?.takeIf { reminder -> reminder.id == reminderBeingEditedId } }
+    val commentBeingEdited =
+        entries.itemSnapshotList.items
+            .firstNotNullOfOrNull { it.comment?.takeIf { comment -> comment.id == commentBeingEditedId } }
+    val refreshError = (entries.loadState.refresh as? LoadState.Error)?.error
+    val errorMessage =
+        activityState.activityHistoryError ?: refreshError?.let { it.message ?: "No se pudo cargar el historial." }
+    val loading = activityState.isLoadingActivityHistory || entries.loadState.refresh is LoadState.Loading
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 16.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 16.dp),
     ) {
         BrandHeader(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
         Text("Historial", style = MaterialTheme.typography.headlineSmall)
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChanged,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
             singleLine = true,
             placeholder = { Text("Buscar colegio, comentario o alarma") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             shape = RoundedCornerShape(16.dp),
         )
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ActivityHistoryFilter.entries.forEach { filter ->
@@ -120,34 +132,42 @@ internal fun ActivityHistoryScreen(
                 )
             }
         }
-        if (activityState.isLoadingActivityHistory) {
+        if (loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
-        activityState.activityHistoryError?.let { error ->
+        errorMessage?.let { error ->
             Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                    ),
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                    TextButton(onClick = onRefresh) { Text("Reintentar") }
+                    TextButton(onClick = {
+                        onRefresh()
+                        entries.retry()
+                    }) { Text("Reintentar") }
                 }
             }
         }
-        if (entries.isNotEmpty()) {
+        if (entries.itemCount > 0) {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 16.dp),
+                contentPadding =
+                    androidx.compose.foundation.layout
+                        .PaddingValues(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(entries, key = ActivityHistoryEntry::id) { entry ->
+                items(entries.itemCount, key = entries.itemKey { it.id }) { index ->
+                    val entry = entries[index] ?: return@items
                     ActivityHistoryCard(entry) {
                         entry.comment?.let { comment ->
                             commentBeingEditedId = comment.id
@@ -160,17 +180,29 @@ internal fun ActivityHistoryScreen(
                         }
                     }
                 }
+                if (entries.loadState.append is LoadState.Loading) {
+                    item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                }
+                val appendError = entries.loadState.append as? LoadState.Error
+                if (appendError != null) {
+                    item {
+                        TextButton(onClick = entries::retry) {
+                            Text(appendError.error.message ?: "No se pudo cargar más historial. Reintentar")
+                        }
+                    }
+                }
             }
-        } else if (activityState.isLoadingActivityHistory) {
+        } else if (loading) {
             EmptyState("Cargando historial", "Consultando comentarios y alarmas guardados.")
-        } else if (activityState.activityHistoryError == null) {
+        } else if (activityState.activityHistoryError == null && refreshError == null) {
             EmptyState(
                 title = if (query.isBlank()) "Aún no hay actividad" else "Sin resultados",
-                message = if (query.isBlank()) {
-                    "Los comentarios y las alarmas de tus colegios aparecerán aquí."
-                } else {
-                    "Prueba con otro texto o cambia el filtro."
-                },
+                message =
+                    if (query.isBlank()) {
+                        "Los comentarios y las alarmas de tus colegios aparecerán aquí."
+                    } else {
+                        "Prueba con otro texto o cambia el filtro."
+                    },
             )
         }
     }
@@ -245,8 +277,9 @@ internal fun ActivityHistoryScreen(
             },
             confirmButton = {
                 TextButton(
-                    enabled = reminderEditText.isNotBlank() &&
-                        reminderEditScheduledAt > System.currentTimeMillis(),
+                    enabled =
+                        reminderEditText.isNotBlank() &&
+                            reminderEditScheduledAt > System.currentTimeMillis(),
                     onClick = {
                         onEditReminder(reminder, reminderEditText, reminderEditScheduledAt)
                         reminderBeingEditedId = null
@@ -259,13 +292,18 @@ internal fun ActivityHistoryScreen(
         )
     }
 }
+
 @Composable
-internal fun ActivityHistoryCard(entry: ActivityHistoryEntry, onEdit: () -> Unit) {
+internal fun ActivityHistoryCard(
+    entry: ActivityHistoryEntry,
+    onEdit: () -> Unit,
+) {
     Card(shape = RoundedCornerShape(18.dp)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.Top,
         ) {
@@ -294,11 +332,12 @@ internal fun ActivityHistoryCard(entry: ActivityHistoryEntry, onEdit: () -> Unit
                     Spacer(Modifier.width(8.dp))
                     Surface(
                         shape = RoundedCornerShape(50),
-                        color = if (entry.isPending) {
-                            MaterialTheme.colorScheme.primaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
+                        color =
+                            if (entry.isPending) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
                     ) {
                         Text(
                             entry.status,

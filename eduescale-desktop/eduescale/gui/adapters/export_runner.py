@@ -23,6 +23,7 @@ class _ExportJob(QRunnable):
         use_case: ExportData,
         password: str | None = None,
         compressed: bool = False,
+        include_google_maps: bool = False,
     ):
         super().__init__()
         self.export_type: ExportType = export_type
@@ -31,6 +32,7 @@ class _ExportJob(QRunnable):
         self.use_case = use_case
         self.password = password
         self.compressed = compressed
+        self.include_google_maps = include_google_maps
         self.signals = _ExportSignals()
 
     def run(self):
@@ -41,6 +43,7 @@ class _ExportJob(QRunnable):
                 self.output_path,
                 self.password,
                 self.compressed,
+                self.include_google_maps,
             )
         except Exception as error:
             LOGGER.exception(
@@ -75,6 +78,7 @@ class ExportRunner(QObject):
         output_path: Path,
         password: str | None = None,
         compressed: bool = False,
+        include_google_maps: bool = False,
     ):
         if self._active_job is not None:
             self.failed.emit(export_type, "Ya hay una exportación en curso.", "")
@@ -86,6 +90,7 @@ class ExportRunner(QObject):
             self._use_case,
             password,
             compressed=compressed,
+            include_google_maps=include_google_maps,
         )
         job.signals.completed.connect(self._export_completed)
         job.signals.failed.connect(self._export_failed)

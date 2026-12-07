@@ -19,6 +19,31 @@ permissions:
   contents: read
 
 jobs:
+  python-tests:
+    name: Python ${{ matrix.python }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      PYTHONPATH: ${{ github.workspace }}\eduescale-desktop
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: true
+          cache-dependency-glob: "eduescale-desktop/uv.lock"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Run tests with coverage and timeout
+        run: uv run --locked --python ${{ matrix.python }} --group nox nox -s tests --force-python ${{ matrix.python }} --error-on-missing-interpreters -- -n 2 --timeout=150
+        working-directory: eduescale-desktop
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 45
@@ -29,10 +54,25 @@ jobs:
           python-version: "3.14"
           enable-cache: true
           cache-dependency-glob: "eduescale-desktop/uv.lock"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
-      - name: Run tests, lint, and Windows builds
-        run: uv run --locked --group nox nox -s tests lint build
+      - name: Run JavaScript tests with coverage
+        run: uv run --locked --group nox nox -s js_tests
+        working-directory: eduescale-desktop
+      - name: Verify generated map and Turf bundles are up to date
+        shell: pwsh
+        working-directory: eduescale-desktop
+        run: |
+          npm ci
+          npm run typecheck:maplibre
+          npm run build:maplibre
+          npm run build:geo
+          git diff --exit-code -- eduescale/gui/assets/maplibre/generated/map-*.js eduescale/gui/assets/maplibre/vendor/turf/eduescale-geo.js
+      - name: Run lint and Windows builds
+        run: uv run --locked --group nox nox -s lint build
         working-directory: eduescale-desktop
       - name: Verify Windows installer
         shell: pwsh
@@ -70,12 +110,23 @@ jobs:
           if not QResource.registerResource(str(resource_path.resolve())):
               raise SystemExit(f"Could not load {resource_path}")
           resources = (
-              ":/eduescale/gui/assets/maplibre/maplibre-gl.js",
-              ":/eduescale/gui/assets/maplibre/maplibre-gl.css",
+              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js",
+              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.css",
+              ":/eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/LICENSE.txt",
+              ":/eduescale/gui/assets/maplibre/vendor/pmtiles/pmtiles.js",
+              ":/eduescale/gui/assets/maplibre/vendor/protomaps-basemaps/basemaps.js",
               ":/eduescale/gui/assets/maplibre/map.html",
+              ":/eduescale/gui/assets/maplibre/generated/map-styles.js",
+              ":/eduescale/gui/assets/maplibre/generated/map-boundaries.js",
+              ":/eduescale/gui/assets/maplibre/generated/map-layers.js",
+              ":/eduescale/gui/assets/maplibre/generated/map-schools.js",
+              ":/eduescale/gui/assets/maplibre/generated/map-travel.js",
+              ":/eduescale/gui/assets/maplibre/generated/map.js",
               ":/eduescale/gui/assets/districts_map.json",
               ":/eduescale/gui/assets/districts_map_hierarchy.json",
               ":/eduescale/gui/qml/EduEscale/Gui/Maps/DistrictMap.qml",
+              ":/eduescale/gui/qml/EduEscale/Gui/Maps/MapSelectionState.qml",
+              ":/eduescale/gui/qml/EduEscale/Gui/Pages/SchoolSearchResultsPage.qml",
               ":/eduescale/gui/qml/Main.qml",
           )
           missing = [resource for resource in resources if not QFile(resource).exists()]

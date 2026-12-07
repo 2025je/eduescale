@@ -39,12 +39,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pe.eduescale.mobile.data.SchoolFile
-import pe.eduescale.mobile.ui.OfflineMapAreaUi
 import pe.eduescale.mobile.routing.RoadRoutingState
+import pe.eduescale.mobile.ui.OfflineMapAreaUi
 import pe.eduescale.mobile.ui.components.BrandHeader
 import pe.eduescale.mobile.ui.schools.StatisticLine
 
@@ -72,12 +72,13 @@ internal fun FilesScreen(
     var pendingRoadDeletion by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         BrandHeader(modifier = Modifier.padding(top = 4.dp))
@@ -85,9 +86,10 @@ internal fun FilesScreen(
         if (file == null) {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -107,9 +109,10 @@ internal fun FilesScreen(
         } else {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text("Archivo actual", style = MaterialTheme.typography.labelLarge)
@@ -147,9 +150,10 @@ internal fun FilesScreen(
         if (error != null) {
             Card(
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                ),
+                colors =
+                    CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                    ),
             ) {
                 Text(
                     error,
@@ -179,7 +183,10 @@ internal fun FilesScreen(
         )
         StatisticLine(
             "Espacio disponible en el almacenamiento interno",
-            deviceAvailableBytes?.let { android.text.format.Formatter.formatFileSize(context, it) }
+            deviceAvailableBytes?.let {
+                android.text.format.Formatter
+                    .formatFileSize(context, it)
+            }
                 ?: (storageError ?: "Consultando…"),
         )
         Text(
@@ -189,11 +196,12 @@ internal fun FilesScreen(
         offlineMapMessage?.let { message ->
             Text(
                 message,
-                color = if (offlineMapMessageIsError) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color =
+                    if (offlineMapMessageIsError) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
             )
         }
         if (offlineMapAreas.isEmpty()) {
@@ -324,10 +332,16 @@ internal fun FilesScreen(
 }
 
 @Composable
-internal fun RoadDownloadProgress(downloadedBytes: Long, totalBytes: Long) {
-    val progress = if (totalBytes > 0) {
-        (downloadedBytes.toDouble() / totalBytes).coerceIn(0.0, 1.0).toFloat()
-    } else null
+internal fun RoadDownloadProgress(
+    downloadedBytes: Long,
+    totalBytes: Long,
+) {
+    val progress =
+        if (totalBytes > 0) {
+            (downloadedBytes.toDouble() / totalBytes).coerceIn(0.0, 1.0).toFloat()
+        } else {
+            null
+        }
     Text(
         if (progress != null) {
             "Descargando: ${formatMapBytes(downloadedBytes)} / ${formatMapBytes(totalBytes)} · ${(progress * 100).toInt()} %"
@@ -353,9 +367,10 @@ internal fun OfflineMapAreaCard(
 ) {
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(area.name, fontWeight = FontWeight.SemiBold)
@@ -386,9 +401,10 @@ internal fun OfflineMapAreaCard(
                 } else {
                     Text(
                         "Disponible sin conexión",
-                        modifier = Modifier
-                            .weight(1f)
-                            .align(Alignment.CenterVertically),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .align(Alignment.CenterVertically),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -403,8 +419,9 @@ internal fun OfflineMapAreaCard(
     }
 }
 
-internal fun formatMapBytes(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
-    else -> "${bytes / (1024 * 1024)} MB"
-}
+internal fun formatMapBytes(bytes: Long): String =
+    when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+        else -> "${bytes / (1024 * 1024)} MB"
+    }

@@ -7,10 +7,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -113,15 +113,18 @@ class SchoolDetailsRestorationTest {
                 SchoolDetailsSheet(
                     school = school(),
                     userLocation = null,
-                    roadState = pe.eduescale.mobile.routing.RoadRoutingState(),
+                    roadState =
+                        pe.eduescale.mobile.routing
+                            .RoadRoutingState(),
                     onSheetShown = { _, _ -> },
                     onDismiss = {},
                     onDirections = {},
                     onShare = {},
                     comments = listOf(SchoolComment("comment", "school", "Anterior", 1)),
-                    reminders = listOf(
-                        SchoolReminder("reminder", "school", "Colegio", "Llamar", Long.MAX_VALUE),
-                    ),
+                    reminders =
+                        listOf(
+                            SchoolReminder("reminder", "school", "Colegio", "Llamar", Long.MAX_VALUE),
+                        ),
                     commentSearchQuery = "",
                     onAddComment = {},
                     onDeleteComment = {},
@@ -137,7 +140,8 @@ class SchoolDetailsRestorationTest {
             }
         }
         compose.onNodeWithContentDescription("Editar comentario").performScrollTo().performClick()
-        compose.onNode(hasSetTextAction() and hasText("Anterior"), useUnmergedTree = true)
+        compose
+            .onNode(hasSetTextAction() and hasText("Anterior"), useUnmergedTree = true)
             .performTextReplacement("Texto editado")
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Editar comentario").assertIsDisplayed()
@@ -150,26 +154,28 @@ class SchoolDetailsRestorationTest {
         compose.onNodeWithContentDescription("Cancelar recordatorio").performScrollTo().performClick()
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Cancelar recordatorio").assertIsDisplayed()
-        compose.onNodeWithText("¿Quieres cancelar la alarma de “Llamar”? Se conservará en el historial.")
+        compose
+            .onNodeWithText("¿Quieres cancelar la alarma de “Llamar”? Se conservará en el historial.")
             .assertIsDisplayed()
     }
 
-    private fun school() = SchoolRecord(
-        id = 1,
-        departamento = "Lima",
-        provincia = "Lima",
-        distrito = "Lima",
-        nombre = "Colegio",
-        direccion = null,
-        localidad = null,
-        cp = null,
-        turno = null,
-        alumnos = null,
-        secciones = null,
-        gestion = "publica",
-        codigoLocal = "1",
-        niveles = listOf("primaria"),
-        longitud = -77.0,
-        latitud = -12.0,
-    )
+    private fun school() =
+        SchoolRecord(
+            id = 1,
+            departamento = "Lima",
+            provincia = "Lima",
+            distrito = "Lima",
+            nombre = "Colegio",
+            direccion = null,
+            localidad = null,
+            cp = null,
+            turno = null,
+            alumnos = null,
+            secciones = null,
+            gestion = "publica",
+            codigoLocal = "1",
+            niveles = listOf("primaria"),
+            longitud = -77.0,
+            latitud = -12.0,
+        )
 }

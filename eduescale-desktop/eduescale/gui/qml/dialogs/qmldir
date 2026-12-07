@@ -1,4 +1,8 @@
 module EduEscale.Gui.Dialogs
+EduEscaleOptionsDialog 1.0 EduEscaleOptionsDialog.qml
 ExportConfirmationDialog 1.0 ExportConfirmationDialog.qml
 ExportHistoryDialog 1.0 ExportHistoryDialog.qml
 LogViewerDialog 1.0 LogViewerDialog.qml
+OfflineDatabaseSummaryDialog 1.0 OfflineDatabaseSummaryDialog.qml
+AboutDialog 1.0 AboutDialog.qml
+ErrorDialog 1.0 ErrorDialog.qml

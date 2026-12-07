@@ -35,6 +35,7 @@ uv tool install pre-commit
 pre-commit install
 ```
 
-Al modificar archivos Python o la configuración de dependencias de escritorio,
-el hook ejecuta la sesión `lint` de Nox (Ruff y mypy) sobre el proyecto completo.
+Al modificar archivos Python o JavaScript, o la configuración de dependencias de
+escritorio, el hook ejecuta la sesión `lint` de Nox (Ruff, mypy, vulture y ESLint)
+sobre el proyecto completo. ESLint requiere `npm`; sin él se omite con una advertencia.
 Para comprobar todos los archivos manualmente, ejecuta `pre-commit run --all-files`.

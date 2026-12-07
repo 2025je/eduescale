@@ -13,7 +13,8 @@ Button {
 
     implicitHeight: EduStyle.Style.compactButtonHeight
     font.pixelSize: EduStyle.Style.bodyFontSize
-    font.weight: variant === "primary" ? Font.DemiBold : Font.Normal
+    font.weight: variant === "primary" || variant === "map"
+        ? Font.DemiBold : Font.Normal
     padding: 8
     highlighted: variant === "primary"
 
@@ -38,7 +39,7 @@ Button {
                 ? EduStyle.Style.surfaceColor
                 : control.variant === "danger" || control.variant === "quiet"
                 ? EduStyle.Style.dangerColor
-                : EduStyle.Style.primaryColor
+                : EduStyle.Style.textColor
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
@@ -48,8 +49,7 @@ Button {
     }
 
     background: Rectangle {
-        radius: control.variant === "quiet"
-            ? height / 2 : EduStyle.Style.controlRadius
+        radius: height / 2
         color: !control.enabled
             ? EduStyle.Style.disabledSurfaceColor
             : control.variant === "primary"
@@ -66,11 +66,17 @@ Button {
                 : control.variant === "quiet"
                 ? "transparent"
                 : EduStyle.Style.surfaceColor
+            : control.variant === "map"
+            ? control.pressed
+                ? EduStyle.Style.primarySubtleHoverColor
+                : control.hovered
+                ? EduStyle.Style.primarySubtleColor
+                : EduStyle.Style.surfaceColor
             : control.pressed
             ? EduStyle.Style.primarySubtleHoverColor
             : control.hovered
             ? EduStyle.Style.primarySubtleColor
-            : EduStyle.Style.surfaceColor
+            : EduStyle.Style.subtleSurfaceColor
         border.width: control.variant === "quiet"
             ? 0
             : control.activeFocus ? 2 : 1
@@ -84,6 +90,8 @@ Button {
             ? EduStyle.Style.dangerBorderColor
             : control.variant === "quiet"
             ? "transparent"
+            : control.variant === "map"
+            ? EduStyle.Style.borderColor
             : EduStyle.Style.borderColor
     }
 }

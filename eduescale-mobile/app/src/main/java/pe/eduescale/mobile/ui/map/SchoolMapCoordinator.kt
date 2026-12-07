@@ -9,10 +9,17 @@ import pe.eduescale.mobile.ui.EduEscaleViewModel
 import pe.eduescale.mobile.ui.files.SchoolFileImportEvent
 
 internal interface SchoolMapPort {
-    fun onSchoolFileLoaded(file: SchoolFile?, schools: List<SchoolRecord>)
+    fun onSchoolFileLoaded(
+        file: SchoolFile?,
+        schools: List<SchoolRecord>,
+    )
+
     fun updateMapData()
+
     fun focusOnNextFile()
+
     fun focusSelectedSchoolFromList(school: SchoolRecord)
+
     fun clearSelectionState()
 }
 
@@ -48,7 +55,10 @@ internal class SchoolMapCoordinator(
         schools.setSchoolFile(event.result.file, event.result.name)
     }
 
-    fun selectSchool(school: SchoolRecord, focusMap: Boolean = false) {
+    fun selectSchool(
+        school: SchoolRecord,
+        focusMap: Boolean = false,
+    ) {
         schools.selectSchool(school)
         activity.selectSchool(school)
         if (focusMap) map.focusSelectedSchoolFromList(school)

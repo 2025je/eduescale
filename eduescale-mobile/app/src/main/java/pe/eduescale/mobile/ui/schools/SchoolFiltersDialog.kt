@@ -43,7 +43,11 @@ import pe.eduescale.mobile.data.SchoolFilters
 import pe.eduescale.mobile.ui.SchoolFilterOptions
 
 @Composable
-internal fun FilterButton(count: Int, enabled: Boolean, onClick: () -> Unit) {
+internal fun FilterButton(
+    count: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
@@ -59,14 +63,18 @@ internal fun FilterButton(count: Int, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun ActiveFilterChips(filters: SchoolFilters, modifier: Modifier = Modifier) {
-    val labels = buildList {
-        filters.departamento?.let { add(it) }
-        filters.provincia?.let { add(it) }
-        filters.distrito?.let { add(it) }
-        filters.gestiones.forEach { add(managementLabel(it)) }
-        filters.niveles.forEach { add(schoolLevelLabel(it)) }
-    }
+internal fun ActiveFilterChips(
+    filters: SchoolFilters,
+    modifier: Modifier = Modifier,
+) {
+    val labels =
+        buildList {
+            filters.departamento?.let { add(it) }
+            filters.provincia?.let { add(it) }
+            filters.distrito?.let { add(it) }
+            filters.gestiones.forEach { add(managementLabel(it)) }
+            filters.niveles.forEach { add(schoolLevelLabel(it)) }
+        }
     if (labels.isNotEmpty()) {
         androidx.compose.foundation.lazy.LazyRow(
             modifier = modifier,
@@ -162,10 +170,11 @@ internal fun FilterDropdown(
     Box {
         OutlinedButton(
             onClick = { expanded = true },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 3.dp)
-                .onSizeChanged { buttonWidth = with(density) { it.width.toDp() } },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 3.dp)
+                    .onSizeChanged { buttonWidth = with(density) { it.width.toDp() } },
         ) {
             Text(
                 "$label: ${selected ?: "Todos"}",
@@ -178,9 +187,10 @@ internal fun FilterDropdown(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            modifier = Modifier
-                .width(buttonWidth)
-                .heightIn(max = 300.dp),
+            modifier =
+                Modifier
+                    .width(buttonWidth)
+                    .heightIn(max = 300.dp),
         ) {
             DropdownMenuItem(
                 text = { Text("Todos") },
@@ -203,11 +213,16 @@ internal fun FilterDropdown(
 }
 
 @Composable
-internal fun FilterCheckbox(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun FilterCheckbox(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable { onCheckedChange(!checked) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(checked = checked, onCheckedChange = onCheckedChange)

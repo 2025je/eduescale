@@ -4,6 +4,7 @@ import sqlite3
 import tempfile
 from contextlib import closing
 from datetime import datetime
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import QMarginsF, QRect, Qt
@@ -16,12 +17,19 @@ from PySide6.QtGui import (
     QPageSize,
     QPainter,
     QPdfWriter,
+    QTextDocument,
 )
 
 from eduescale.infrastructure.exports.excel import (
     EXCEL_FIELDS,
     EXCEL_LEVEL_LABELS,
+    GOOGLE_MAPS_HEADER,
     HEADERS,
+    LEVEL_ORDER_SQL,
+    MANAGEMENT_LABELS,
+    MANAGEMENT_ORDER_SQL,
+    google_maps_url,
+    management_group,
 )
 
 PAGE_RESOLUTION = 120
@@ -39,9 +47,14 @@ HEADER_FLAGS = (
 
 
 class _PdfRenderer:
-    def __init__(self, writer: QPdfWriter, painter: QPainter):
+    def __init__(
+        self, writer: QPdfWriter, painter: QPainter, include_google_maps: bool = False
+    ):
         self.writer = writer
         self.painter = painter
+        self.headers = (
+            HEADERS + (GOOGLE_MAPS_HEADER,) if include_google_maps else HEADERS
+        )
         # QPdfWriter's painter starts at the printable area's origin.
         self.page_rect = QRect(0, 0, writer.width(), writer.height())
         self.content_bottom = (
@@ -50,7 +63,7 @@ class _PdfRenderer:
         self.y = self.page_rect.y()
         self.page_number = 1
         self.page_has_content = False
-        self.current_heading: tuple[str, str, str, str] | None = None
+        self.current_heading: tuple[str, str, str, str, str] | None = None
         self.row_index = 0
         self.title_font = QFont("Sans Serif")
         self.title_font.setPointSizeF(8.5)
@@ -112,8 +125,8 @@ class _PdfRenderer:
             widths=full_width,
         )
         levels = " | ".join(
-            f"{label}: {_format_count(level_counts.get(level, 0))}"
-            for level, label in EXCEL_LEVEL_LABELS.items()
+            f"{EXCEL_LEVEL_LABELS[level]}: {_format_count(level_counts.get(level, 0))}"
+            for level in ("primaria", "secundaria", "cetpro")
         )
         self._draw_row(
             (f"Colegios por nivel: {levels}",),
@@ -122,19 +135,31 @@ class _PdfRenderer:
             CELL_FLAGS,
             widths=full_width,
         )
+        for level, label in EXCEL_LEVEL_LABELS.items():
+            if level not in {"primaria", "secundaria", "cetpro"} and level_counts.get(
+                level, 0
+            ):
+                self._draw_row(
+                    (f"{label}: {_format_count(level_counts[level])}",),
+                    self.summary_font,
+                    QColor("#F1F5F8"),
+                    CELL_FLAGS,
+                    widths=full_width,
+                )
         self.y += 8
 
-    def start_table(self, region, province, district, level, first_row):
+    def start_table(self, region, province, district, level, management, first_row):
         self.current_heading = (
             f"Departamento: {region}",
             f"Provincia: {province}",
             f"Distrito: {district}",
             f"Nivel: {level}",
+            f"Gestión: {management}",
         )
         self.row_index = 0
         required_height = (
             self._heading_height()
-            + self._row_height(HEADERS, self.header_font)
+            + self._row_height(self.headers, self.header_font)
             + self._row_height((1, *first_row), self.body_font)
         )
         page_height = self.content_bottom - self.page_rect.y()
@@ -146,10 +171,10 @@ class _PdfRenderer:
             self._next_page()
         self._draw_table_headers()
 
-    def draw_row(self, values):
-        row_height = self._row_height(values, self.body_font)
+    def draw_row(self, values, map_url=None):
+        row_height = self._row_height((self.row_index + 1, *values), self.body_font)
         table_header_height = self._heading_height() + self._row_height(
-            HEADERS, self.header_font
+            self.headers, self.header_font
         )
         if row_height + table_header_height > self.content_bottom - self.page_rect.y():
             raise RuntimeError(
@@ -159,21 +184,35 @@ class _PdfRenderer:
             self._next_page()
             self._draw_table_headers()
         fill = QColor("#FFFFFF" if self.row_index % 2 == 0 else "#F1F5F8")
-        self._draw_row((self.row_index + 1, *values), self.body_font, fill, CELL_FLAGS)
+        if map_url:
+            self._draw_row(
+                (self.row_index + 1, *values),
+                self.body_font,
+                fill,
+                CELL_FLAGS,
+                link_url=map_url,
+            )
+        else:
+            self._draw_row(
+                (self.row_index + 1, *values), self.body_font, fill, CELL_FLAGS
+            )
         self.row_index += 1
 
     def draw_empty(self):
-        self._draw_row(HEADERS, self.header_font, QColor("#E5EDF3"), HEADER_FLAGS)
+        self._draw_row(self.headers, self.header_font, QColor("#E5EDF3"), HEADER_FLAGS)
 
     def finish(self):
         self._draw_footer()
 
     def _column_widths(self):
         available_width = self.page_rect.width()
-        total_ratio = sum(COLUMN_WIDTH_RATIOS)
-        widths = [
-            available_width * ratio / total_ratio for ratio in COLUMN_WIDTH_RATIOS
-        ]
+        ratios = (
+            COLUMN_WIDTH_RATIOS + (0.7,)
+            if len(self.headers) > len(HEADERS)
+            else COLUMN_WIDTH_RATIOS
+        )
+        total_ratio = sum(ratios)
+        widths = [available_width * ratio / total_ratio for ratio in ratios]
         widths[-1] = available_width - sum(widths[:-1])
         return widths
 
@@ -214,7 +253,7 @@ class _PdfRenderer:
             minimum=24,
         )
         self._draw_row(
-            HEADERS,
+            self.headers,
             self.header_font,
             QColor("#E5EDF3"),
             HEADER_FLAGS,
@@ -233,22 +272,41 @@ class _PdfRenderer:
         widths=None,
         text_color=None,
         minimum=24,
+        link_url=None,
     ):
         widths = self.widths if widths is None else widths
         row_height = self._row_height(values, font, widths, minimum)
         x = self.page_rect.x()
         self.painter.setFont(font)
         self.painter.setPen(QColor("#AEBBC5"))
-        for value, width in zip(values, widths):
+        for index, (value, width) in enumerate(zip(values, widths)):
             rect = QRect(round(x), round(self.y), round(width), round(row_height))
             self.painter.fillRect(rect, fill)
             self.painter.drawRect(rect)
             self.painter.setPen(text_color or QColor("#172B3A"))
-            self.painter.drawText(
-                rect.adjusted(CELL_PADDING, 1, -CELL_PADDING, -1),
-                text_flags,
-                "" if value is None else str(value),
-            )
+            text_rect = rect.adjusted(CELL_PADDING, 1, -CELL_PADDING, -1)
+            if link_url and index == len(values) - 1:
+                document = QTextDocument()
+                document.setDocumentMargin(0)
+                document.setDefaultFont(font)
+                document.setHtml(
+                    f'<a href="{escape(link_url, quote=True)}">Ver mapa</a>'
+                )
+                document.setTextWidth(text_rect.width())
+                self.painter.save()
+                self.painter.translate(
+                    text_rect.x(),
+                    text_rect.y()
+                    + max(0, (text_rect.height() - document.size().height()) / 2),
+                )
+                document.drawContents(self.painter)
+                self.painter.restore()
+            else:
+                self.painter.drawText(
+                    text_rect,
+                    text_flags,
+                    "" if value is None else str(value),
+                )
             self.painter.setPen(QColor("#AEBBC5"))
             x += width
         self.y += row_height
@@ -280,7 +338,9 @@ class _PdfRenderer:
         self.page_has_content = False
 
 
-def export_pdf(database_path: Path, output_path: Path) -> None:
+def export_pdf(
+    database_path: Path, output_path: Path, include_google_maps: bool = False
+) -> None:
     if QGuiApplication.instance() is None:
         raise RuntimeError("La exportación PDF requiere una aplicación gráfica activa.")
 
@@ -318,7 +378,7 @@ def export_pdf(database_path: Path, output_path: Path) -> None:
         painter = QPainter(writer)
         if not painter.isActive():
             raise RuntimeError("No se pudo iniciar la generación del archivo PDF.")
-        renderer = _PdfRenderer(writer, painter)
+        renderer = _PdfRenderer(writer, painter, include_google_maps)
 
         with closing(sqlite3.connect(database_path)) as database:
             (
@@ -359,23 +419,20 @@ def export_pdf(database_path: Path, output_path: Path) -> None:
                 level_counts,
             )
             cursor = database.execute(
-                """
+                f"""
                 SELECT region, province, district, payload
                 FROM records
                 ORDER BY region COLLATE NOCASE,
                          province COLLATE NOCASE,
                          district COLLATE NOCASE,
-                         CASE json_extract(payload, '$.nivel')
-                             WHEN 'primaria' THEN 0
-                             WHEN 'secundaria' THEN 1
-                             WHEN 'cetpro' THEN 2
-                             ELSE 3
-                         END,
+                         {LEVEL_ORDER_SQL},
+                         {MANAGEMENT_ORDER_SQL},
                          rowid
                 """
             )
             current_district = None
             current_level = None
+            current_management = None
             found_records = False
             for region, province, district, payload in cursor:
                 item = json.loads(payload)
@@ -384,23 +441,30 @@ def export_pdf(database_path: Path, output_path: Path) -> None:
                     raise ValueError(
                         f"Nivel educativo no admitido para PDF: {level!r}."
                     )
+                management = management_group(item)
 
                 district_key = (region, province, district)
                 if district_key != current_district:
                     current_district = district_key
                     current_level = None
+                    current_management = None
 
                 values = [item[field] for field in EXCEL_FIELDS]
-                if level != current_level:
+                map_url = google_maps_url(item) if include_google_maps else None
+                if include_google_maps:
+                    values.append("Ver mapa" if map_url else "")
+                if level != current_level or management != current_management:
                     renderer.start_table(
                         region,
                         province,
                         district,
                         EXCEL_LEVEL_LABELS[level],
+                        MANAGEMENT_LABELS[management],
                         values,
                     )
                     current_level = level
-                renderer.draw_row(values)
+                    current_management = management
+                renderer.draw_row(values, map_url)
                 found_records = True
 
         if not found_records:

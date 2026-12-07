@@ -2,6 +2,7 @@ package pe.eduescale.mobile.activity
 
 interface SchoolVisitStore {
     suspend fun visitsFor(schoolKey: String): List<SchoolVisit>
+
     suspend fun allVisits(): List<SchoolVisit>
 
     suspend fun markAsVisited(

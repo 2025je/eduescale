@@ -51,7 +51,7 @@ class _SchoolSpiderState(Protocol):
     started_monotonic: float
 
 
-class ExcelPipeline:
+class SchoolDataPipeline:
     crawler: Crawler
 
     @classmethod
@@ -140,7 +140,7 @@ class ExcelPipeline:
                 spool.execute(
                     insert(database_metadata),
                     [
-                        {"key": "schema_version", "value": "3"},
+                        {"key": "schema_version", "value": "4"},
                         {
                             "key": "download_duration_seconds",
                             "value": str(

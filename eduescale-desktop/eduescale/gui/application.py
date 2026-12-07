@@ -1,30 +1,59 @@
+import ctypes
+import json
 import logging
+import sqlite3
 import sys
 from collections.abc import Callable
 
 from dependency_injector import containers, providers
-from PySide6.QtCore import QSettings, qInstallMessageHandler
+from PySide6.QtCore import (
+    QMetaObject,
+    QRect,
+    QSettings,
+    qInstallMessageHandler,
+    qSetMessagePattern,
+)
 from PySide6.QtGui import QFont, QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuick import QQuickWindow
 from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
+from PySide6.QtWidgets import QApplication, QMessageBox
 
+from eduescale.application.exports.export_eduescale import ExportEduEscale
+from eduescale.application.exports.export_excel import ExportExcel
+from eduescale.application.exports.export_pdf import ExportPdf
+from eduescale.application.offline.inspect_database import InspectDatabase
+from eduescale.application.offline.search_offline import SearchOffline
+from eduescale.application.offline.update_database import UpdateDatabase
+from eduescale.application.schools.get_school_details import GetSchoolDetails
+from eduescale.application.schools.list_schools import ListSchools
 from eduescale.application.use_cases.export_data import ExportData
 from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
+from eduescale.gui.adapters.basemap import BasemapManager
+from eduescale.gui.adapters.basemap_scheme import register_basemap_scheme
 from eduescale.gui.adapters.export_runner import ExportRunner
 from eduescale.gui.adapters.local_database import LocalDatabaseSearchRunner
 from eduescale.gui.adapters.location_service import LocationService
-from eduescale.gui.adapters.qt_logging import log_qt_message
+from eduescale.gui.adapters.offline_map import OfflineMapRunner
+from eduescale.gui.adapters.qt_logging import (
+    QT_MESSAGE_PATTERN,
+    log_qt_message,
+)
 from eduescale.gui.adapters.resources import resource_path, resource_url
 from eduescale.gui.adapters.scrape_runner import ScrapeRunner
+from eduescale.gui.adapters.standard_paths import prepare_standard_paths
+from eduescale.gui.adapters.system_tray import create_system_tray
+from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
     DistrictMapCatalogPort,
     ExportRunnerPort,
     LocalDatabaseSearchRunnerPort,
     LocationServicePort,
     OfflineDatabaseUseCasesPort,
+    OfflineMapRunnerPort,
     ScrapeRunnerPort,
 )
 from eduescale.gui.services.district_map_catalog import DistrictMapCatalog
@@ -66,9 +95,26 @@ from eduescale.infrastructure.persistence.local_database import (
     SqliteOfflineDatabaseRepository,
 )
 from eduescale.infrastructure.runtime.logging_config import configure_logging
-from eduescale.infrastructure.runtime.paths import application_data_directory
+from eduescale.infrastructure.runtime.paths import (
+    application_cache_directory,
+    application_data_directory,
+    set_application_directories,
+)
 
 LOGGER = logging.getLogger(__name__)
+
+
+def configure_source_app_id() -> None:
+    if sys.platform != "win32" or getattr(sys, "frozen", False):
+        return
+    set_app_id = ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID
+    set_app_id.argtypes = [ctypes.c_wchar_p]
+    set_app_id.restype = ctypes.c_long
+    result = set_app_id("EduEscale.Desktop.Source")
+    if result:
+        raise OSError(
+            f"Could not set Windows AppUserModelID (HRESULT 0x{result & 0xFFFFFFFF:08X})"
+        )
 
 
 class ApplicationContainer(containers.DeclarativeContainer):
@@ -84,21 +130,45 @@ class ApplicationContainer(containers.DeclarativeContainer):
         checkpoint_gateway=checkpoint_gateway,
     )
     export_gateway = providers.Singleton(FilesystemExportGateway)
+    export_excel = providers.Singleton(ExportExcel, gateway=export_gateway)
+    export_pdf = providers.Singleton(ExportPdf, gateway=export_gateway)
+    export_eduescale = providers.Singleton(ExportEduEscale, gateway=export_gateway)
     export_data = providers.Singleton(
         ExportData,
         gateway=export_gateway,
+        excel=export_excel,
+        pdf=export_pdf,
+        eduescale=export_eduescale,
     )
     export_runner = providers.Factory(
         ExportRunner,
         use_case=export_data,
     )
     offline_database_repository = providers.Singleton(SqliteOfflineDatabaseRepository)
+    inspect_database = providers.Singleton(
+        InspectDatabase, repository=offline_database_repository
+    )
+    search_offline = providers.Singleton(
+        SearchOffline, repository=offline_database_repository
+    )
+    update_database = providers.Singleton(
+        UpdateDatabase, repository=offline_database_repository
+    )
+    list_schools = providers.Factory(ListSchools)
+    get_school_details = providers.Factory(GetSchoolDetails)
     offline_database_use_cases = providers.Singleton(
         OfflineDatabaseUseCases,
         repository=offline_database_repository,
+        inspect=inspect_database,
+        search=search_offline,
+        update=update_database,
     )
     local_database_search_runner = providers.Factory(
         LocalDatabaseSearchRunner,
+        use_cases=offline_database_use_cases,
+    )
+    offline_map_runner = providers.Factory(
+        OfflineMapRunner,
         use_cases=offline_database_use_cases,
     )
     school_search_workflow = providers.Factory(
@@ -107,6 +177,9 @@ class ApplicationContainer(containers.DeclarativeContainer):
         local_database_search_runner=local_database_search_runner,
     )
     data_directory = providers.Callable(application_data_directory)
+    cache_directory = providers.Callable(application_cache_directory)
+    travel_times = providers.Factory(TravelTimes, data_directory=cache_directory)
+    basemap = providers.Factory(BasemapManager, data_directory=cache_directory)
     export_history_store = providers.Factory(
         QSettingsExportHistoryStore,
         settings=settings,
@@ -138,6 +211,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         preferences=preferences,
         export_runner=export_runner,
         offline_database_use_cases=offline_database_use_cases,
+        offline_map_runner=offline_map_runner,
         offline_database_update_service=offline_database_update_service,
         export_history_store=export_history_store,
         district_map_catalog=district_map_catalog,
@@ -145,24 +219,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
         school_search_service=school_search_service,
         export_request_service=export_request_service,
         data_directory=data_directory,
+        travel_times=travel_times,
+        basemap=basemap,
     )
 
 
 def configure_application_font(application: QGuiApplication) -> bool:
-    available_families = set(QFontDatabase.families())
-    fluent_font = next(
-        (
-            family
-            for family in ("Segoe UI Variable", "Segoe UI")
-            if family in available_families
-        ),
-        None,
-    )
-    if fluent_font is not None:
-        application.setFont(QFont(fluent_font))
-        LOGGER.info("Using Fluent UI system font %s.", fluent_font)
-        return True
-
     font_path = resource_path("fonts/Roboto-Variable.ttf")
     font_id = QFontDatabase.addApplicationFont(font_path)
     if font_id < 0:
@@ -216,6 +278,23 @@ def configure_application_icon(application: QGuiApplication) -> bool:
     return True
 
 
+def restore_window_position(
+    window: QQuickWindow, application: QGuiApplication, state: dict[str, object]
+) -> None:
+    x, y = state.get("x"), state.get("y")
+    if type(x) is not int or type(y) is not int:
+        return
+    restored_rect = QRect(x, y, window.width(), window.height())
+    if any(
+        restored_rect.intersected(screen.availableGeometry()).width() >= 100
+        and restored_rect.intersected(screen.availableGeometry()).height() >= 100
+        for screen in application.screens()
+    ):
+        window.setPosition(x, y)
+    else:
+        LOGGER.warning("Saved window position is outside the available screens.")
+
+
 def create_view_model(
     location_service: LocationServicePort | None = None,
     scrape_runner: ScrapeRunnerPort | None = None,
@@ -230,6 +309,7 @@ def create_view_model(
     school_search_service: SchoolSearchRequestServicePort | None = None,
     export_request_service: ExportRequestServicePort | None = None,
     school_search_workflow: SchoolSearchWorkflowPort | None = None,
+    offline_map_runner: OfflineMapRunnerPort | None = None,
 ) -> SchoolFinderViewModel:
     container = ApplicationContainer()
     if location_service is not None:
@@ -246,6 +326,8 @@ def create_view_model(
         container.offline_database_use_cases.override(
             providers.Object(offline_database_use_cases)
         )
+    if offline_map_runner is not None:
+        container.offline_map_runner.override(providers.Object(offline_map_runner))
     if offline_database_update_service is not None:
         container.offline_database_update_service.override(
             providers.Object(offline_database_update_service)
@@ -276,26 +358,43 @@ def create_view_model(
 def main(
     view_model_factory: Callable[[], SchoolFinderViewModel] = create_view_model,
 ) -> int:
-    log_path = configure_logging()
-    LOGGER.info("Starting EduEscale; log file: %s", log_path)
+    qSetMessagePattern(QT_MESSAGE_PATTERN)
     previous_qt_handler = qInstallMessageHandler(log_qt_message)
     try:
+        configure_source_app_id()
+        register_basemap_scheme()
         QtWebEngineQuick.initialize()
         QQuickStyle.setStyle("Universal")
-        application = QGuiApplication(sys.argv)
+        application = QApplication(sys.argv)
+        application.setOrganizationName("2025je")
+        application.setApplicationName("EduEscale")
+        application.setApplicationDisplayName("Buscador de colegios - ESCALE")
+        try:
+            data_directory, cache_directory = prepare_standard_paths(QSettings())
+        except (OSError, sqlite3.Error) as error:
+            LOGGER.exception("Could not migrate application data.")
+            QMessageBox.critical(
+                None,
+                "No se pudieron migrar los datos",
+                f"{error}\n\nLos archivos originales se han conservado.",
+            )
+            return 1
+        set_application_directories(data_directory, cache_directory)
+        log_path = configure_logging()
+        LOGGER.info("Starting EduEscale; log file: %s", log_path)
         if not configure_application_font(application):
             return 1
         if not configure_material_symbols_font():
             return 1
         if not configure_application_icon(application):
             return 1
-        application.setOrganizationName("2025je")
-        application.setApplicationName("EduEscale")
-        application.setApplicationDisplayName("Buscador de colegios - ESCALE")
         engine = QQmlApplicationEngine()
         engine.addImportPath(resource_url("qml").toString())
         view_model = view_model_factory()
-        engine.setInitialProperties({"viewModel": view_model})
+        tray = create_system_tray(application, view_model)
+        engine.setInitialProperties(
+            {"viewModel": view_model, "trayController": tray, "visible": False}
+        )
         qml_url = resource_url("qml/Main.qml")
         engine.load(qml_url)
         if not engine.rootObjects():
@@ -304,6 +403,31 @@ def main(
             )
             view_model.shutdown()
             return 1
+        window = engine.rootObjects()[0]
+        if not isinstance(window, QQuickWindow):
+            raise TypeError("The main QML root must be a QQuickWindow.")
+        window.create()
+        window.setIcon(application.windowIcon())
+        if tray is not None:
+            tray.set_window(window)
+        window_state = json.loads(view_model.loadUiState("window"))
+        restore_window_position(window, application, window_state)
+        if not window.setProperty(
+            "windowNormalX", window.x()
+        ) or not window.setProperty("windowNormalY", window.y()):
+            raise RuntimeError("Could not initialize the normal window position.")
+        if window_state.get("maximized") is True:
+            window.showMaximized()
+        else:
+            window.show()
+        if not window.setProperty("windowStateReady", True):
+            raise RuntimeError("Could not initialize window state persistence.")
+
+        def save_ui_state_on_exit() -> None:
+            if not QMetaObject.invokeMethod(window, "saveUiStateOnExit"):
+                LOGGER.error("Could not save UI state before exiting.")
+
+        application.aboutToQuit.connect(save_ui_state_on_exit)
         exit_code = application.exec()
         LOGGER.info("EduEscale exited with code %d.", exit_code)
         return exit_code

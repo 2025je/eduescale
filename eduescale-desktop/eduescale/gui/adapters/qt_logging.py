@@ -1,8 +1,12 @@
 import logging
 
-from PySide6.QtCore import QMessageLogContext, QtMsgType
+from PySide6.QtCore import (
+    QMessageLogContext,
+    QtMsgType,
+)
 
 LOGGER = logging.getLogger("eduescale.qt")
+QT_MESSAGE_PATTERN = "%{file}:%{line} %{function}: %{message}"
 
 _LEVELS = {
     QtMsgType.QtDebugMsg: logging.DEBUG,
@@ -20,5 +24,10 @@ def log_qt_message(
         _LEVELS[message_type],
         "%s",
         message,
-        extra={"qt_category": context.category or "default"},
+        extra={
+            "qt_category": context.category or "default",
+            "qt_file": context.file or "",
+            "qt_line": context.line,
+            "qt_function": context.function or "",
+        },
     )

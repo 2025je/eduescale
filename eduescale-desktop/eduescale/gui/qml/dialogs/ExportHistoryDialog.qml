@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -53,6 +54,8 @@ StyledDialog {
             spacing: 6
             model: root.viewModel ? root.viewModel.exportHistory : []
             delegate: Frame {
+                id: historyDelegate
+                required property var modelData
                 width: historyList.width - historyScrollBar.width
                 padding: 10
 
@@ -68,8 +71,8 @@ StyledDialog {
 
                     Label {
                         Layout.fillWidth: true
-                        text: modelData.format + " · " + modelData.status
-                        color: modelData.status === "Completada"
+                        text: historyDelegate.modelData.format + " · " + historyDelegate.modelData.status
+                        color: historyDelegate.modelData.status === "Completada"
                             ? EduStyle.Style.primaryEmphasisColor
                             : EduStyle.Style.dangerColor
                         font.weight: Font.DemiBold
@@ -77,14 +80,14 @@ StyledDialog {
 
                     Label {
                         Layout.fillWidth: true
-                        text: modelData.file + " · " + modelData.timestamp
+                        text: historyDelegate.modelData.file + " · " + historyDelegate.modelData.timestamp
                         color: EduStyle.Style.textColor
                         wrapMode: Text.WordWrap
                     }
 
                     Label {
                         Layout.fillWidth: true
-                        text: modelData.filters
+                        text: historyDelegate.modelData.filters
                         color: EduStyle.Style.mutedTextColor
                         wrapMode: Text.WordWrap
                         font.pixelSize: EduStyle.Style.smallFontSize

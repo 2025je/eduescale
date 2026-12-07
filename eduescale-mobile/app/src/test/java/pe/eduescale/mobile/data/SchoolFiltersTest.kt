@@ -5,35 +5,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SchoolFiltersTest {
-    private val schools = listOf(
-        school(
-            id = 1,
-            nombre = "Institución Educativa San Martín",
-            departamento = "Lima",
-            provincia = "Lima",
-            distrito = "Miraflores",
-            gestion = "publica",
-            niveles = listOf("primaria", "secundaria"),
-        ),
-        school(
-            id = 2,
-            nombre = "San Martín CETPRO",
-            departamento = "Lima",
-            provincia = "Huarochirí",
-            distrito = "Matucana",
-            gestion = "privada",
-            niveles = listOf("cetpro"),
-        ),
-        school(
-            id = 3,
-            nombre = "Colegio Central",
-            departamento = "Cusco",
-            provincia = "Cusco",
-            distrito = "Cusco",
-            gestion = "publica",
-            niveles = listOf("secundaria"),
-        ),
-    )
+    private val schools =
+        listOf(
+            school(
+                id = 1,
+                nombre = "Institución Educativa San Martín",
+                departamento = "Lima",
+                provincia = "Lima",
+                distrito = "Miraflores",
+                gestion = "publica",
+                niveles = listOf("primaria", "secundaria"),
+            ),
+            school(
+                id = 2,
+                nombre = "San Martín CETPRO",
+                departamento = "Lima",
+                provincia = "Huarochirí",
+                distrito = "Matucana",
+                gestion = "privada",
+                niveles = listOf("cetpro"),
+            ),
+            school(
+                id = 3,
+                nombre = "Colegio Central",
+                departamento = "Cusco",
+                provincia = "Cusco",
+                distrito = "Cusco",
+                gestion = "publica",
+                niveles = listOf("secundaria"),
+            ),
+        )
 
     @Test
     fun searchesNameIgnoringCaseAndAccents() {
@@ -45,13 +46,14 @@ class SchoolFiltersTest {
 
     @Test
     fun combinesLocationManagementAndLevelFilters() {
-        val filters = SchoolFilters(
-            departamento = "Lima",
-            provincia = "Lima",
-            distrito = "Miraflores",
-            gestiones = setOf("publica"),
-            niveles = setOf("primaria"),
-        )
+        val filters =
+            SchoolFilters(
+                departamento = "Lima",
+                provincia = "Lima",
+                distrito = "Miraflores",
+                gestiones = setOf("publica"),
+                niveles = setOf("primaria"),
+            )
 
         assertEquals(
             listOf(schools[0]),

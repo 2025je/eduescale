@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -8,6 +9,18 @@ Frame {
     objectName: "schoolDetailsCard"
 
     required property var window
+    property var schoolDetails: window.selectedSchoolDetails
+    readonly property var qrSchoolId: root.schoolDetails.schoolId
+    readonly property var navigationLinks: root.qrSchoolId !== undefined
+        ? window.viewModel.schoolNavigationLinks(root.schoolDetails) : ({})
+    readonly property var navigationQrCodes: qrToggle.checked && root.qrSchoolId !== undefined
+        ? window.viewModel.schoolNavigationQrCodes(root.schoolDetails) : ({})
+    onQrSchoolIdChanged: qrToggle.checked = false
+    property var travelController: null
+    property bool travelEnabled: false
+    property bool travelHasOrigin: false
+    property bool travelStraightEnabled: false
+    property bool travelRoadEnabled: false
     signal closeRequested()
 
     anchors.top: parent.top
@@ -19,13 +32,33 @@ Frame {
         Math.max(260, schoolDetailsContent.implicitHeight
             + schoolDetailsHeader.implicitHeight + 54)
     )
-    visible: window.selectedSchoolDetails.schoolId !== undefined
+    visible: root.schoolDetails.schoolId !== undefined
     z: 3
     padding: 12
 
     function schoolCount(value) {
         return value === null || value === undefined
             ? "No informado" : Number(value).toLocaleString()
+    }
+
+    function travelDuration(seconds) {
+        var minutes = Math.ceil(Number(seconds) / 60)
+        if (minutes < 60)
+            return minutes + " min"
+        var hours = Math.floor(minutes / 60)
+        var remainingMinutes = minutes % 60
+        return remainingMinutes
+            ? hours + " h " + remainingMinutes + " min"
+            : hours + " h"
+    }
+
+    function travelMetricText(label, metric) {
+        if (!metric || metric.state === "loading")
+            return label + ": calculando..."
+        if (metric.state === "error")
+            return label + ": " + metric.error
+        return label + ": " + Number(metric.distanceKm).toFixed(1) + " km · "
+            + travelDuration(metric.seconds)
     }
 
     function schoolManagement(value) {
@@ -37,19 +70,31 @@ Frame {
     }
 
     function schoolLevel(value) {
+        if (value === "inicial")
+            return "Inicial"
         if (value === "primaria")
             return "Primaria"
         if (value === "secundaria")
             return "Secundaria"
+        if (value === "basica_alternativa")
+            return "Básica Alternativa"
+        if (value === "educacion_especial")
+            return "Educación Especial"
+        if (value === "superior_pedagogica")
+            return "Superior Pedagógica"
+        if (value === "superior_artistica")
+            return "Superior Artística"
+        if (value === "superior_tecnologica")
+            return "Superior Tecnológica"
         if (value === "cetpro")
             return "CETPRO"
         return value || "Nivel no informado"
     }
 
     function schoolSettlementText() {
-        var locality = String(window.selectedSchoolDetails.localidad || "").trim()
+        var locality = String(root.schoolDetails.localidad || "").trim()
         var populatedCenter = String(
-            window.selectedSchoolDetails.centroPoblado || ""
+            root.schoolDetails.centroPoblado || ""
         ).trim()
         if (!locality)
             return populatedCenter || "No informada"
@@ -83,9 +128,9 @@ Frame {
     }
 
     background: Rectangle {
-        radius: window.cardRadius
-        color: window.surfaceColor
-        border.color: window.borderColor
+        radius: root.window.cardRadius
+        color: root.window.surfaceColor
+        border.color: root.window.borderColor
     }
 
     ColumnLayout {
@@ -107,15 +152,15 @@ Frame {
 
                     MaterialSymbol {
                         symbolName: "school"
-                        symbolColor: window.primaryColor
-                        symbolSize: window.captionFontSize + 3
+                        symbolColor: root.window.primaryColor
+                        symbolSize: root.window.captionFontSize + 3
                     }
 
                     Label {
                         Layout.fillWidth: true
                         text: "FICHA DEL COLEGIO"
-                        color: window.primaryColor
-                        font.pixelSize: window.captionFontSize
+                        color: root.window.primaryColor
+                        font.pixelSize: root.window.captionFontSize
                         font.weight: Font.DemiBold
                         font.letterSpacing: 0.8
                     }
@@ -125,11 +170,11 @@ Frame {
                     objectName: "schoolDetailsName"
                     Layout.fillWidth: true
                     text: root.normalizeSpanishText(
-                        window.selectedSchoolDetails.nombre
+                        root.schoolDetails.nombre
                         || "Colegio sin nombre"
                     )
-                    color: window.textColor
-                    font.pixelSize: window.sectionTitleFontSize
+                    color: root.window.textColor
+                    font.pixelSize: root.window.sectionTitleFontSize
                     font.weight: Font.DemiBold
                     wrapMode: Text.WordWrap
                 }
@@ -140,8 +185,8 @@ Frame {
                 iconName: "close"
                 text: "Cerrar"
                 variant: "secondary"
-                implicitHeight: window.compactButtonHeight
-                font.pixelSize: window.smallFontSize
+                implicitHeight: root.window.compactButtonHeight
+                font.pixelSize: root.window.smallFontSize
                 onClicked: root.closeRequested()
             }
         }
@@ -164,8 +209,8 @@ Frame {
 
                     MaterialSymbol {
                         symbolName: "place"
-                        symbolColor: window.mutedTextColor
-                        symbolSize: window.bodyFontSize + 2
+                        symbolColor: root.window.mutedTextColor
+                        symbolSize: root.window.bodyFontSize + 2
                         Layout.alignment: Qt.AlignTop
                     }
 
@@ -173,15 +218,57 @@ Frame {
                         objectName: "schoolDetailsLocation"
                         Layout.fillWidth: true
                         text: [
-                            window.selectedSchoolDetails.distrito,
-                            window.selectedSchoolDetails.provincia,
-                            window.selectedSchoolDetails.departamento
+                            root.schoolDetails.distrito,
+                            root.schoolDetails.provincia,
+                            root.schoolDetails.departamento
                         ].map(root.normalizeSpanishText).filter(function(value) {
                             return Boolean(value)
                         }).join(" · ") || "Ubicación no informada"
-                        color: window.mutedTextColor
-                        font.pixelSize: window.bodyFontSize
+                        color: root.window.mutedTextColor
+                        font.pixelSize: root.window.bodyFontSize
                         wrapMode: Text.WordWrap
+                    }
+                }
+
+                ColumnLayout {
+                    objectName: "schoolTravelMetrics"
+                    Layout.fillWidth: true
+                    spacing: 2
+                    visible: root.travelEnabled
+                        && root.travelController !== null
+
+                    Label {
+                        text: "Distancia y tiempo desde el origen"
+                        color: root.window.textColor
+                        font.weight: Font.DemiBold
+                    }
+
+                    Label {
+                        objectName: "schoolTravelMetricsValue"
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        text: {
+                            if (!root.travelEnabled || !root.travelController)
+                                return ""
+                            if (!root.travelHasOrigin)
+                                return "Elige un punto de partida en Tiempo de viaje."
+                            if (!root.travelStraightEnabled && !root.travelRoadEnabled)
+                                return "Selecciona al menos un área en Tiempo de viaje."
+                            if (root.travelController.schoolMetricsSchoolId
+                                    !== String(root.schoolDetails.schoolId || ""))
+                                return "Calculando distancia y tiempo..."
+                            if (root.travelController.schoolMetricsError)
+                                return root.travelController.schoolMetricsError
+                            var metrics = root.travelController.schoolMetrics
+                            var lines = []
+                            if (root.travelStraightEnabled)
+                                lines.push(root.travelMetricText("Línea recta", metrics.straight))
+                            if (root.travelRoadEnabled)
+                                lines.push(root.travelMetricText("Por carretera", metrics.road))
+                            return lines.join("\n")
+                        }
+                        color: root.window.mutedTextColor
+                        font.pixelSize: root.window.bodyFontSize
                     }
                 }
 
@@ -191,7 +278,7 @@ Frame {
 
                     Rectangle {
                         radius: height / 2
-                        color: window.primarySubtleColor
+                        color: root.window.primarySubtleColor
                         implicitWidth: managementChipText.implicitWidth + 20
                         implicitHeight: 28
 
@@ -201,17 +288,17 @@ Frame {
 
                             MaterialSymbol {
                                 symbolName: "database"
-                                symbolColor: window.primaryEmphasisColor
-                                symbolSize: window.smallFontSize + 2
+                                symbolColor: root.window.primaryEmphasisColor
+                                symbolSize: root.window.smallFontSize + 2
                             }
 
                             Label {
                                 id: managementChipText
                                 text: root.schoolManagement(
-                                    window.selectedSchoolDetails.gestion
+                                    root.schoolDetails.gestion
                                 )
-                                color: window.primaryEmphasisColor
-                                font.pixelSize: window.smallFontSize
+                                color: root.window.primaryEmphasisColor
+                                font.pixelSize: root.window.smallFontSize
                             }
                         }
                     }
@@ -219,7 +306,7 @@ Frame {
                     Rectangle {
                         Layout.fillWidth: true
                         radius: height / 2
-                        color: window.subtleSurfaceColor
+                        color: root.window.subtleSurfaceColor
                         implicitHeight: 28
 
                         RowLayout {
@@ -230,19 +317,19 @@ Frame {
 
                             MaterialSymbol {
                                 symbolName: "school"
-                                symbolColor: window.textColor
-                                symbolSize: window.smallFontSize + 2
+                                symbolColor: root.window.textColor
+                                symbolSize: root.window.smallFontSize + 2
                             }
 
                             Label {
                                 id: levelChipText
                                 Layout.fillWidth: true
                                 text: (
-                                    window.selectedSchoolDetails.niveles || []
+                                    root.schoolDetails.niveles || []
                                 ).map(root.schoolLevel).join(" · ")
                                     || "Nivel no informado"
-                                color: window.textColor
-                                font.pixelSize: window.smallFontSize
+                                color: root.window.textColor
+                                font.pixelSize: root.window.smallFontSize
                                 verticalAlignment: Text.AlignVCenter
                                 elide: Text.ElideRight
                             }
@@ -257,8 +344,8 @@ Frame {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 66
-                        radius: window.controlRadius
-                        color: window.subtleSurfaceColor
+                        radius: root.window.controlRadius
+                        color: root.window.subtleSurfaceColor
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -269,10 +356,10 @@ Frame {
                                 objectName: "schoolDetailsAlumnos"
                                 Layout.fillWidth: true
                                 text: root.schoolCount(
-                                    window.selectedSchoolDetails.alumnos
+                                    root.schoolDetails.alumnos
                                 )
-                                color: window.textColor
-                                font.pixelSize: window.sectionTitleFontSize
+                                color: root.window.textColor
+                                font.pixelSize: root.window.sectionTitleFontSize
                                 font.weight: Font.DemiBold
                             }
 
@@ -281,14 +368,14 @@ Frame {
 
                                 MaterialSymbol {
                                     symbolName: "groups"
-                                    symbolColor: window.mutedTextColor
-                                    symbolSize: window.captionFontSize + 2
+                                    symbolColor: root.window.mutedTextColor
+                                    symbolSize: root.window.captionFontSize + 2
                                 }
 
                                 Label {
                                     text: "ALUMNOS"
-                                    color: window.mutedTextColor
-                                    font.pixelSize: window.captionFontSize
+                                    color: root.window.mutedTextColor
+                                    font.pixelSize: root.window.captionFontSize
                                 }
                             }
                         }
@@ -297,8 +384,8 @@ Frame {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 66
-                        radius: window.controlRadius
-                        color: window.subtleSurfaceColor
+                        radius: root.window.controlRadius
+                        color: root.window.subtleSurfaceColor
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -309,10 +396,10 @@ Frame {
                                 objectName: "schoolDetailsSecciones"
                                 Layout.fillWidth: true
                                 text: root.schoolCount(
-                                    window.selectedSchoolDetails.secciones
+                                    root.schoolDetails.secciones
                                 )
-                                color: window.textColor
-                                font.pixelSize: window.sectionTitleFontSize
+                                color: root.window.textColor
+                                font.pixelSize: root.window.sectionTitleFontSize
                                 font.weight: Font.DemiBold
                             }
 
@@ -321,14 +408,14 @@ Frame {
 
                                 MaterialSymbol {
                                     symbolName: "view_list"
-                                    symbolColor: window.mutedTextColor
-                                    symbolSize: window.captionFontSize + 2
+                                    symbolColor: root.window.mutedTextColor
+                                    symbolSize: root.window.captionFontSize + 2
                                 }
 
                                 Label {
                                     text: "SECCIONES"
-                                    color: window.mutedTextColor
-                                    font.pixelSize: window.captionFontSize
+                                    color: root.window.mutedTextColor
+                                    font.pixelSize: root.window.captionFontSize
                                 }
                             }
                         }
@@ -337,8 +424,8 @@ Frame {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 66
-                        radius: window.controlRadius
-                        color: window.subtleSurfaceColor
+                        radius: root.window.controlRadius
+                        color: root.window.subtleSurfaceColor
 
                         ColumnLayout {
                             anchors.fill: parent
@@ -348,11 +435,11 @@ Frame {
                             Label {
                                 Layout.fillWidth: true
                                 text: (
-                                    window.selectedSchoolDetails.turnos || []
+                                    root.schoolDetails.turnos || []
                                 ).map(root.normalizeSpanishText).join(" · ")
                                     || "No informado"
-                                color: window.textColor
-                                font.pixelSize: window.bodyFontSize
+                                color: root.window.textColor
+                                font.pixelSize: root.window.bodyFontSize
                                 font.weight: Font.DemiBold
                             }
 
@@ -361,14 +448,14 @@ Frame {
 
                                 MaterialSymbol {
                                     symbolName: "schedule"
-                                    symbolColor: window.mutedTextColor
-                                    symbolSize: window.captionFontSize + 2
+                                    symbolColor: root.window.mutedTextColor
+                                    symbolSize: root.window.captionFontSize + 2
                                 }
 
                                 Label {
                                     text: "TURNOS"
-                                    color: window.mutedTextColor
-                                    font.pixelSize: window.captionFontSize
+                                    color: root.window.mutedTextColor
+                                    font.pixelSize: root.window.captionFontSize
                                 }
                             }
                         }
@@ -378,7 +465,7 @@ Frame {
                 Rectangle {
                     Layout.fillWidth: true
                     height: 1
-                    color: window.borderColor
+                    color: root.window.borderColor
                 }
 
                 ColumnLayout {
@@ -390,14 +477,14 @@ Frame {
 
                         MaterialSymbol {
                             symbolName: "location_on"
-                            symbolColor: window.mutedTextColor
-                            symbolSize: window.captionFontSize + 2
+                            symbolColor: root.window.mutedTextColor
+                            symbolSize: root.window.captionFontSize + 2
                         }
 
                         Label {
                             text: "DIRECCIÓN"
-                            color: window.mutedTextColor
-                            font.pixelSize: window.captionFontSize
+                            color: root.window.mutedTextColor
+                            font.pixelSize: root.window.captionFontSize
                             font.weight: Font.DemiBold
                             font.letterSpacing: 0.6
                         }
@@ -407,11 +494,21 @@ Frame {
                         objectName: "schoolDetailsAddress"
                         Layout.fillWidth: true
                         text: root.normalizeSpanishText(
-                            window.selectedSchoolDetails.direccion
+                            root.schoolDetails.direccion
                             || "No informada"
                         )
-                        color: window.textColor
+                        color: root.window.textColor
                         wrapMode: Text.WordWrap
+                    }
+
+                    StyledButton {
+                        objectName: "copySchoolAddressButton"
+                        text: "Copiar dirección"
+                        variant: "secondary"
+                        visible: !!String(root.schoolDetails.direccion || "").trim()
+                        onClicked: root.window.viewModel.copyToClipboard(
+                            root.normalizeSpanishText(root.schoolDetails.direccion)
+                        )
                     }
 
                     RowLayout {
@@ -419,14 +516,14 @@ Frame {
 
                         MaterialSymbol {
                             symbolName: "place"
-                            symbolColor: window.mutedTextColor
-                            symbolSize: window.captionFontSize + 2
+                            symbolColor: root.window.mutedTextColor
+                            symbolSize: root.window.captionFontSize + 2
                         }
 
                         Label {
                             text: "LOCALIDAD"
-                            color: window.mutedTextColor
-                            font.pixelSize: window.captionFontSize
+                            color: root.window.mutedTextColor
+                            font.pixelSize: root.window.captionFontSize
                             font.weight: Font.DemiBold
                             font.letterSpacing: 0.6
                         }
@@ -436,7 +533,7 @@ Frame {
                         objectName: "schoolDetailsSettlement"
                         Layout.fillWidth: true
                         text: root.normalizeSpanishText(root.schoolSettlementText())
-                        color: window.textColor
+                        color: root.window.textColor
                         wrapMode: Text.WordWrap
                     }
                 }
@@ -444,7 +541,112 @@ Frame {
                 Rectangle {
                     Layout.fillWidth: true
                     height: 1
-                    color: window.borderColor
+                    color: root.window.borderColor
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Button {
+                        id: qrToggle
+                        objectName: "schoolQrToggle"
+                        Layout.fillWidth: true
+                        checkable: true
+                        text: checked ? "Ocultar códigos QR de ubicación"
+                                      : "Mostrar códigos QR de ubicación"
+                    }
+
+                    Flow {
+                        Layout.fillWidth: true
+                        visible: qrToggle.checked && !!root.navigationLinks.coordinates
+                        spacing: 6
+                        StyledButton {
+                            objectName: "copySchoolCoordinatesButton"
+                            text: "Copiar coordenadas"
+                            variant: "secondary"
+                            onClicked: root.window.viewModel.copyToClipboard(root.navigationLinks.coordinates)
+                        }
+                        StyledButton {
+                            objectName: "copyGoogleMapsLinkButton"
+                            text: "Copiar enlace de Google Maps"
+                            variant: "secondary"
+                            onClicked: root.window.viewModel.copyToClipboard(root.navigationLinks.googleMaps)
+                        }
+                        StyledButton {
+                            objectName: "copyWazeLinkButton"
+                            text: "Copiar enlace de Waze"
+                            variant: "secondary"
+                            onClicked: root.window.viewModel.copyToClipboard(root.navigationLinks.waze)
+                        }
+                    }
+
+                    Label {
+                        objectName: "schoolQrUnavailable"
+                        Layout.fillWidth: true
+                        visible: qrToggle.checked && !root.navigationQrCodes.googleMaps
+                        text: "No hay coordenadas válidas para generar los códigos QR."
+                        color: root.window.mutedTextColor
+                        wrapMode: Text.WordWrap
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        visible: !!root.navigationQrCodes.googleMaps
+                        columns: root.width >= 345 ? 2 : 1
+                        columnSpacing: 8
+                        rowSpacing: 8
+
+                        ColumnLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 4
+
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "Google Maps"
+                                color: root.window.textColor
+                            }
+
+                            Image {
+                                objectName: "schoolGoogleMapsQr"
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 144
+                                Layout.preferredHeight: 144
+                                source: root.navigationQrCodes.googleMaps || ""
+                                fillMode: Image.PreserveAspectFit
+                                smooth: false
+                                Accessible.name: "Código QR de Google Maps"
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.alignment: Qt.AlignHCenter
+                            spacing: 4
+
+                            Label {
+                                Layout.alignment: Qt.AlignHCenter
+                                text: "Waze"
+                                color: root.window.textColor
+                            }
+
+                            Image {
+                                objectName: "schoolWazeQr"
+                                Layout.alignment: Qt.AlignHCenter
+                                Layout.preferredWidth: 144
+                                Layout.preferredHeight: 144
+                                source: root.navigationQrCodes.waze || ""
+                                fillMode: Image.PreserveAspectFit
+                                smooth: false
+                                Accessible.name: "Código QR de Waze"
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    height: 1
+                    color: root.window.borderColor
                 }
 
                 RowLayout {
@@ -457,14 +659,14 @@ Frame {
 
                         MaterialSymbol {
                             symbolName: "menu_book"
-                            symbolColor: window.textColor
-                            symbolSize: window.bodyFontSize + 2
+                            symbolColor: root.window.textColor
+                            symbolSize: root.window.bodyFontSize + 2
                         }
 
                         Label {
                             Layout.fillWidth: true
                             text: "OFERTA EDUCATIVA"
-                            color: window.textColor
+                            color: root.window.textColor
                             font.weight: Font.DemiBold
                         }
                     }
@@ -474,20 +676,20 @@ Frame {
 
                         MaterialSymbol {
                             symbolName: "menu_book"
-                            symbolColor: window.mutedTextColor
-                            symbolSize: window.smallFontSize + 2
+                            symbolColor: root.window.mutedTextColor
+                            symbolSize: root.window.smallFontSize + 2
                         }
 
                         Label {
                             objectName: "schoolDetailsOfferCount"
                             text: {
                                 var count = (
-                                    window.selectedSchoolDetails.ofertaEducativa || []
+                                    root.schoolDetails.ofertaEducativa || []
                                 ).length
                                 return count + (count === 1 ? " oferta" : " ofertas")
                             }
-                            color: window.mutedTextColor
-                            font.pixelSize: window.smallFontSize
+                            color: root.window.mutedTextColor
+                            font.pixelSize: root.window.smallFontSize
                         }
                     }
                 }
@@ -495,14 +697,16 @@ Frame {
                 Repeater {
                     objectName: "schoolOfferList"
                     model: (
-                        window.selectedSchoolDetails.ofertaEducativa || []
+                        root.schoolDetails.ofertaEducativa || []
                     )
 
                     delegate: Rectangle {
+                        id: offerDelegate
+                        required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: 48
-                        radius: window.controlRadius
-                        color: window.subtleSurfaceColor
+                        radius: root.window.controlRadius
+                        color: root.window.subtleSurfaceColor
 
                         RowLayout {
                             anchors.fill: parent
@@ -514,7 +718,7 @@ Frame {
                                 Layout.preferredWidth: 3
                                 Layout.fillHeight: true
                                 radius: 2
-                                color: window.primaryColor
+                                color: root.window.primaryColor
                             }
 
                             ColumnLayout {
@@ -527,22 +731,22 @@ Frame {
 
                                     MaterialSymbol {
                                         symbolName: "school"
-                                        symbolColor: window.textColor
-                                        symbolSize: window.smallFontSize + 3
+                                        symbolColor: root.window.textColor
+                                        symbolSize: root.window.smallFontSize + 3
                                     }
 
                                     Label {
                                         Layout.fillWidth: true
                                         text: root.normalizeSpanishText(
-                                            root.schoolLevel(modelData.nivel)
+                                            root.schoolLevel(offerDelegate.modelData.nivel)
                                         )
-                                            + (modelData.turno
+                                            + (offerDelegate.modelData.turno
                                                 ? " · "
                                                   + root.normalizeSpanishText(
-                                                      modelData.turno
+                                                      offerDelegate.modelData.turno
                                                   )
                                                 : "")
-                                        color: window.textColor
+                                        color: root.window.textColor
                                         font.weight: Font.DemiBold
                                     }
                                 }
@@ -553,18 +757,18 @@ Frame {
 
                                     MaterialSymbol {
                                         symbolName: "groups"
-                                        symbolColor: window.mutedTextColor
-                                        symbolSize: window.smallFontSize + 2
+                                        symbolColor: root.window.mutedTextColor
+                                        symbolSize: root.window.smallFontSize + 2
                                     }
 
                                     Label {
                                         Layout.fillWidth: true
-                                        text: root.schoolCount(modelData.alumnos)
+                                        text: root.schoolCount(offerDelegate.modelData.alumnos)
                                             + " alumnos · "
-                                            + root.schoolCount(modelData.secciones)
+                                            + root.schoolCount(offerDelegate.modelData.secciones)
                                             + " secciones"
-                                        color: window.mutedTextColor
-                                        font.pixelSize: window.smallFontSize
+                                        color: root.window.mutedTextColor
+                                        font.pixelSize: root.window.smallFontSize
                                     }
                                 }
                             }
@@ -575,20 +779,20 @@ Frame {
                 RowLayout {
                     Layout.fillWidth: true
                     visible: (
-                        window.selectedSchoolDetails.ofertaEducativa || []
+                        root.schoolDetails.ofertaEducativa || []
                     ).length === 0
                     spacing: 4
 
                     MaterialSymbol {
                         symbolName: "info"
-                        symbolColor: window.mutedTextColor
-                        symbolSize: window.smallFontSize + 2
+                        symbolColor: root.window.mutedTextColor
+                        symbolSize: root.window.smallFontSize + 2
                     }
 
                     Label {
                         Layout.fillWidth: true
                         text: "Oferta educativa no informada."
-                        color: window.mutedTextColor
+                        color: root.window.mutedTextColor
                     }
                 }
             }

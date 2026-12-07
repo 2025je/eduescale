@@ -20,23 +20,28 @@ ColumnLayout {
         id: actionSurface
         objectName: "actionSurface"
         Layout.fillWidth: true
+        Layout.leftMargin: 12
+        Layout.rightMargin: 12
+        Layout.topMargin: 4
         implicitHeight: actionContent.implicitHeight
             + actionContent.anchors.topMargin + actionContent.anchors.bottomMargin
         color: EduStyle.Style.surfaceColor
         border.color: EduStyle.Style.borderColor
+        radius: EduStyle.Style.cardRadius
 
         ColumnLayout {
             id: actionContent
             anchors.fill: parent
-            anchors.leftMargin: 24
-            anchors.rightMargin: 24
-            anchors.topMargin: 8
+            anchors.leftMargin: 20
+            anchors.rightMargin: 20
+            anchors.topMargin: 10
             anchors.bottomMargin: 24
             spacing: 4
 
             RowLayout {
                 Layout.fillWidth: true
                 visible: root.workflowStep === 0
+                    && (root.viewModel == null || !root.viewModel.scrapeRunning)
                 spacing: 6
 
                 MaterialSymbol {
@@ -54,6 +59,7 @@ ColumnLayout {
                     font.pixelSize: EduStyle.Style.smallFontSize
                     wrapMode: Text.WordWrap
                 }
+
             }
 
             StyledProgressBar {
@@ -63,7 +69,8 @@ ColumnLayout {
                 Layout.preferredHeight: 8
                 visible: root.viewModel != null
                     && root.viewModel.progressVisible
-                    && root.workflowStep >= 2
+                    && (root.workflowStep >= 2
+                        || (root.workflowStep === 0 && root.viewModel.scrapeRunning))
                 from: 0
                 to: root.viewModel != null
                     ? Math.max(root.viewModel.progressMaximum, 1) : 1
@@ -75,6 +82,8 @@ ColumnLayout {
             RowLayout {
                 Layout.fillWidth: true
                 visible: root.workflowStep >= 2
+                    || (root.workflowStep === 0 && root.viewModel != null
+                        && root.viewModel.scrapeRunning)
                 spacing: 6
 
                 MaterialSymbol {
@@ -157,13 +166,14 @@ ColumnLayout {
                     font.pixelSize: EduStyle.Style.bodyFontSize
                     padding: 8
                     visible: root.viewModel != null
-                        && root.workflowStep === 2
+                        && (root.workflowStep === 0 || root.workflowStep === 2)
                         && root.viewModel.scrapeRunning
                     enabled: root.viewModel != null
                         && !root.viewModel.cancelRequested
                     iconName: "cancel"
                     text: root.viewModel != null && root.viewModel.cancelRequested
-                        ? "Cancelando..." : "Cancelar"
+                        ? "Cancelando..."
+                        : root.workflowStep === 0 ? "Cancelar actualización" : "Cancelar"
                     onClicked: root.viewModel.cancelScrape()
                 }
 
