@@ -69,6 +69,13 @@ Rectangle {
             onClicked: controls.map.zoomBy(-1)
         }
 
+        NavButton {
+            objectName: "measureButton"
+            glyph: "📏"
+            tip: "Medir distancia (M)"
+            onClicked: controls.map.toggleMeasure()
+        }
+
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 1

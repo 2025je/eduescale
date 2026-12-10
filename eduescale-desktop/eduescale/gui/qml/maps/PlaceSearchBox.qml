@@ -61,7 +61,7 @@ Item {
         objectName: search.map.schoolMode ? "liveMapPlaceSearch" : "mapPlaceSearch"
         anchors.fill: parent
         enabled: search.map.mapReady
-        placeholderText: "Buscar departamento, provincia o distrito"
+        placeholderText: "Buscar lugar, colegio o coordenadas"
         rightPadding: clearSearchButton.visible ? 36 : 8
         Accessible.name: "Buscar lugar en el mapa"
         onTextChanged: if (activeFocus) search.runSearch()

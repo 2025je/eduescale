@@ -14,13 +14,24 @@ const SCHOOL_MANAGEMENT_COLORS: import("maplibre-gl").ExpressionSpecification = 
     "#7B8794"
 ];
 
+// Prioridad: secundaria, primaria, inicial; el resto en gris.
+const levelTag = (glyph: string): import("maplibre-gl").ExpressionSpecification =>
+    ["in", ` · ${glyph} · `, ["concat", " · ", ["get", "nivelGlifos"], " · "]];
+const SCHOOL_LEVEL_COLORS: import("maplibre-gl").ExpressionSpecification = [
+    "case",
+    levelTag("S"), "#1766D1",
+    levelTag("P"), "#176B50",
+    levelTag("I"), "#D97706",
+    "#7B8794"
+];
+
 // Python valida y entrega los estilos; aquí solo se aplican al mapa.
 let activeLayerStyles: LayerStyles | null = null;
 // Zoom y grosor (en px) de cada clase vial; el estilo del usuario los multiplica.
-const ROAD_WIDTHS: [string, [number, number, number, number]][] = [
-    ["road-major", [8, 1.2, 14, 3.5]],
-    ["road-secondary", [10, 0.8, 14, 2.4]],
-    ["road-minor", [12, 0.5, 14, 1.6]]
+const ROAD_WIDTHS: [string, [number, number, number, number], "major" | "secondary" | "minor"][] = [
+    ["road-major", [8, 1.2, 14, 3.5], "major"],
+    ["road-secondary", [10, 0.8, 14, 2.4], "secondary"],
+    ["road-minor", [12, 0.5, 14, 1.6], "minor"]
 ];
 
 function drawVisitIcon(status: string): ImageData {
@@ -80,7 +91,8 @@ function applyLayerStyles(map: import("maplibre-gl").Map) {
     ]);
     map.setPaintProperty(
         "school-points", "circle-color",
-        styles.schools.colorMode === "uniform" ? styles.schools.color : SCHOOL_MANAGEMENT_COLORS
+        styles.schools.colorMode === "uniform" ? styles.schools.color
+            : styles.schools.colorMode === "nivel" ? SCHOOL_LEVEL_COLORS : SCHOOL_MANAGEMENT_COLORS
     );
     map.setLayoutProperty(
         "school-labels", "text-field", styles.schools.labels ? ["get", "nombre"] : ""
@@ -110,11 +122,12 @@ function applyLayerStyles(map: import("maplibre-gl").Map) {
         "interpolate", ["linear"], ["zoom"], 2, 0.35 * width, 7, width
     ]);
     map.setPaintProperty("route-line", "line-color", styles.routes.color);
-    for (const [id, widths] of ROAD_WIDTHS) {
-        map.setPaintProperty(id, "line-color", styles.roads.color);
+    for (const [id, widths, kind] of ROAD_WIDTHS) {
+        const scale = styles.roads[kind + "Width" as "majorWidth"];
+        map.setPaintProperty(id, "line-color", styles.roads[kind + "Color" as "majorColor"]);
         map.setPaintProperty(id, "line-width", [
             "interpolate", ["linear"], ["zoom"],
-            widths[0], widths[1] * styles.roads.width, widths[2], widths[3] * styles.roads.width
+            widths[0], widths[1] * scale, widths[2], widths[3] * scale
         ]);
     }
     map.setPaintProperty("route-line", "line-width", styles.routes.width);
@@ -720,6 +733,50 @@ function addBoundaryLayers(
             "icon-offset": [-4, 4],
             "icon-allow-overlap": true,
             "icon-ignore-placement": true
+        }
+    });
+    map.addLayer({
+        id: "school-heat",
+        type: "heatmap",
+        source: "schools-live",
+        maxzoom: 15,
+        layout: {visibility: "none"},
+        paint: {
+            "heatmap-weight": ["coalesce", ["get", "point_count"], 1],
+            "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 8, 10, 24, 15, 40],
+            "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 3, 0.15, 12, 1],
+            "heatmap-color": [
+                "interpolate", ["linear"], ["heatmap-density"],
+                0, "rgba(255,255,255,0)",
+                0.2, "#FFE9A8",
+                0.5, "#F59E0B",
+                0.8, "#DC2626",
+                1, "#7F1D1D"
+            ]
+        }
+    });
+    map.addSource("measure", {
+        type: "geojson",
+        data: {type: "FeatureCollection", features: []}
+    });
+    map.addLayer({
+        id: "measure-line",
+        type: "line",
+        source: "measure",
+        filter: ["==", ["geometry-type"], "LineString"],
+        layout: {"line-cap": "round", "line-join": "round"},
+        paint: {"line-color": "#7B3FB2", "line-width": 3, "line-dasharray": [2, 1.5]}
+    });
+    map.addLayer({
+        id: "measure-points",
+        type: "circle",
+        source: "measure",
+        filter: ["==", ["geometry-type"], "Point"],
+        paint: {
+            "circle-color": "#FFFFFF",
+            "circle-radius": 5,
+            "circle-stroke-color": "#7B3FB2",
+            "circle-stroke-width": 2.5
         }
     });
     map.moveLayer("travel-area-fill", "boundary-fill");

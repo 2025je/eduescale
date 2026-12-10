@@ -94,6 +94,26 @@ BUILTIN_LAYERS: dict[str, dict[str, Any]] = {
         "default_visible": False,
         "append": True,
     },
+    "heatmap": {
+        "name": "Mapa de calor de colegios",
+        "geometry": "point",
+        "source": "schools",
+        "renderers": {"marker": [("school-heat", "heatmap-opacity")]},
+        "layout_visibility": True,
+        "default_visible": False,
+        "append": True,
+    },
+    # Regla de medición dibujada con la herramienta de distancias.
+    "measure": {
+        "name": "Medición",
+        "geometry": "line",
+        "source": "measure",
+        "renderers": {
+            "line": [("measure-line", "line-opacity")],
+            "marker": [("measure-points", "circle-opacity")],
+        },
+        "append": True,
+    },
     "origin": {
         "name": "Origen (Plaza de Armas)",
         "geometry": "point",
@@ -111,10 +131,19 @@ BUILTIN_LAYERS: dict[str, dict[str, Any]] = {
             "marker": [
                 ("school-points", "circle-opacity"),
                 ("school-clusters", "circle-opacity"),
+                ("school-level-icons", "text-opacity"),
             ],
             "label": [("school-labels", "text-opacity")],
         },
-        "base_filters": {"school-points": ["!", ["has", "point_count"]]},
+        "base_filters": {
+            "school-points": ["!", ["has", "point_count"]],
+            "school-level-icons": [
+                "all",
+                ["!", ["has", "point_count"]],
+                ["!=", ["get", "nivelGlifos"], ""],
+            ],
+            "school-labels": ["!", ["has", "point_count"]],
+        },
     },
     "visits": {
         "name": "Visitas",
@@ -180,6 +209,14 @@ BUILTIN_SOURCES: dict[str, dict[str, Any]] = {
         "maplibre": "road-network",
         "geometry": "line",
     },
+    "measure": {
+        "name": "Medición",
+        "type": "eduescale",
+        "format": "geojson",
+        "location": "eduescale://measure",
+        "maplibre": "measure",
+        "geometry": "line",
+    },
     "reach": {
         "name": "Áreas de viaje",
         "type": "eduescale",
@@ -223,8 +260,8 @@ SOURCE_FIELDS: dict[str, list[dict[str, Any]]] = {
 }
 
 _DEFAULT_TREE = (
-    ("Colegios y visitas", ("visits", "schools")),
-    ("Viaje", ("origin", "routes", "roads")),
+    ("Colegios y visitas", ("visits", "schools", "heatmap")),
+    ("Viaje", ("origin", "routes", "roads", "measure")),
     ("Territorio", ("selectedDistricts", "districts", "reach")),
     ("Mapa", ("basemap",)),
 )

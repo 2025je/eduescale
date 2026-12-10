@@ -103,6 +103,39 @@ Rectangle {
         if (root.mapReady)
             root.webView.runJavaScript("window.rotateMapBy(" + Number(delta) + ")")
     }
+    property bool measuring: false
+    property real measureMeters: 0
+    property int measurePoints: 0
+    function setMeasuring(active) {
+        measuring = active
+        if (root.mapReady)
+            root.webView.runJavaScript("window.setMeasureMode(" + Boolean(active) + ")")
+    }
+    function toggleMeasure() { setMeasuring(!measuring) }
+    function clearMeasure() {
+        if (root.mapReady)
+            root.webView.runJavaScript("window.clearMeasure()")
+    }
+    function undoMeasurePoint() {
+        if (root.mapReady)
+            root.webView.runJavaScript("window.undoMeasurePoint()")
+    }
+    function startMeasureAt(longitude, latitude) {
+        setMeasuring(true)
+        if (root.mapReady)
+            root.webView.runJavaScript(
+                "window.addMeasurePoint(" + Number(longitude) + "," + Number(latitude) + ")")
+    }
+    function centerAt(longitude, latitude) {
+        if (root.mapReady)
+            root.webView.runJavaScript(
+                "window.centerMapAt(" + Number(longitude) + "," + Number(latitude) + ")")
+    }
+    function setTravelOriginAt(longitude, latitude) {
+        if (root.mapReady && root.travelEnabled)
+            root.webView.runJavaScript(
+                "window.setTravelOriginAt(" + Number(longitude) + "," + Number(latitude) + ")")
+    }
     property real cursorLatitude: 0
     property real cursorLongitude: 0
     property string cursorArea: ""
@@ -164,6 +197,52 @@ Rectangle {
         sequences: [StandardKey.Find]
         enabled: root.visible && root.mapReady
         onActivated: placeSearch.focusSearch()
+    }
+
+    Shortcut {
+        objectName: "mapZoomInShortcut"
+        sequences: ["+", "="]
+        enabled: root.visible && root.mapReady
+        onActivated: root.zoomBy(1)
+    }
+
+    Shortcut {
+        objectName: "mapZoomOutShortcut"
+        sequence: "-"
+        enabled: root.visible && root.mapReady
+        onActivated: root.zoomBy(-1)
+    }
+
+    Shortcut {
+        objectName: "mapNorthShortcut"
+        sequence: "N"
+        enabled: root.visible && root.mapReady
+        onActivated: root.resetBearing()
+    }
+
+    Shortcut {
+        sequence: "Shift+Left"
+        enabled: root.visible && root.mapReady
+        onActivated: root.rotateBy(-15)
+    }
+
+    Shortcut {
+        sequence: "Shift+Right"
+        enabled: root.visible && root.mapReady
+        onActivated: root.rotateBy(15)
+    }
+
+    Shortcut {
+        objectName: "mapMeasureShortcut"
+        sequence: "M"
+        enabled: root.visible && root.mapReady
+        onActivated: root.toggleMeasure()
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.visible && root.measuring
+        onActivated: root.setMeasuring(false)
     }
 
     Shortcut {
@@ -687,6 +766,20 @@ Rectangle {
             root.cursorValid = false
         }
 
+        function reportMeasure(meters, points) {
+            root.measureMeters = Number(meters) || 0
+            root.measurePoints = Number(points) || 0
+        }
+
+        function reportContextMenu(longitude, latitude, x, y, area, schoolId, schoolName) {
+            contextMenu.longitude = Number(longitude)
+            contextMenu.latitude = Number(latitude)
+            contextMenu.area = String(area || "")
+            contextMenu.schoolId = String(schoolId || "")
+            contextMenu.schoolName = String(schoolName || "")
+            contextMenu.popup(mapSurface, Number(x) + 1, Number(y) + 1)
+        }
+
         function reportSchoolViewport(west, south, east, north) {
             if (!root.schoolMode)
                 root.offlineSchoolViewportChanged(
@@ -879,6 +972,7 @@ Rectangle {
                 onLoadingChanged: function(loadRequest) {
                     if (loadRequest.status === WebEngineView.LoadStartedStatus) {
                         root.travelOriginRevision = 0
+                        root.measuring = false
                         if (root.stateStore && root.stateStore.taskTimings) {
                             if (root.mapLoadTimingId)
                                 root.stateStore.taskTimings.cancelMapLoad(root.mapLoadTimingId)
@@ -919,7 +1013,20 @@ Rectangle {
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.leftMargin: 8
-            anchors.bottomMargin: 8
+            anchors.bottomMargin: 34
+        }
+
+        MapMeasurePanel {
+            map: root
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 72
+        }
+
+        MapContextMenu {
+            id: contextMenu
+            map: root
+            layerStyles: mapLayerStyles
         }
 
         MapNavigationControls {

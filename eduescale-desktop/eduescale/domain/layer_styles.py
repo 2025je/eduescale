@@ -32,7 +32,14 @@ DEFAULT_LAYER_STYLES: dict[str, dict[str, Any]] = {
         "band4": "#D7191C",
         "radiusKm": 5.0,
     },
-    "roads": {"color": "#B45309", "width": 1.0},
+    "roads": {
+        "majorColor": "#B45309",
+        "secondaryColor": "#D97706",
+        "minorColor": "#8A9490",
+        "majorWidth": 1.0,
+        "secondaryWidth": 1.0,
+        "minorWidth": 1.0,
+    },
     "origin": {"color": "#D14333", "size": 8.0, "opacity": 1.0},
     "visits": {"visible": True},
 }
@@ -44,7 +51,9 @@ _NUMBER_RANGES = {
     ("selectedDistricts", "fillOpacity"): (0.0, 1.0),
     ("selectedDistricts", "outlineWidth"): (0.25, 6.0),
     ("routes", "width"): (1.0, 12.0),
-    ("roads", "width"): (0.5, 4.0),
+    ("roads", "majorWidth"): (0.5, 4.0),
+    ("roads", "secondaryWidth"): (0.5, 4.0),
+    ("roads", "minorWidth"): (0.5, 4.0),
     ("reach", "opacity"): (0.0, 1.0),
     ("reach", "radiusKm"): (1.0, 100.0),
     ("origin", "size"): (3.0, 24.0),
@@ -67,7 +76,7 @@ def _clean(group: str, key: str, value: Any, fallback: Any) -> Any:
     if key == "path":
         return value if value in {"auto", "road", "straight"} else fallback
     if key == "colorMode":
-        return value if value in {"gestion", "uniform"} else fallback
+        return value if value in {"gestion", "nivel", "uniform"} else fallback
     if isinstance(value, str) and _COLOR.match(value):
         return value
     return fallback

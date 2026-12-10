@@ -30,9 +30,6 @@
         setMapView: boundaryController.setMapView,
         selectBoundary: boundaryController.selectBoundary,
         setOriginBoundary: boundaryController.setOriginBoundary,
-        searchPlaces: (query: string) =>
-            JSON.stringify(boundaryController.searchPlaces(query)),
-        focusPlace: boundaryController.focusPlace,
         clearPlaceHighlight: boundaryController.clearPlaceHighlight,
         appendSchoolLocations: schoolLayer.appendSchoolLocations,
         removeSchoolLocations: schoolLayer.removeSchoolLocations,
@@ -77,6 +74,158 @@
             map.easeTo({bearing: 0, pitch: 0, duration: 300});
     };
 
+    const measure = {active: false, points: [] as [number, number][]};
+
+    function haversine(a: [number, number], b: [number, number]): number {
+        const rad = Math.PI / 180;
+        const dLat = (b[1] - a[1]) * rad;
+        const dLng = (b[0] - a[0]) * rad;
+        const h = Math.sin(dLat / 2) ** 2
+            + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLng / 2) ** 2;
+        return 2 * 6371008.8 * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+
+    function refreshMeasure() {
+        const source = map && map.getSource<import("maplibre-gl").GeoJSONSource>("measure");
+        let total = 0;
+        for (let i = 1; i < measure.points.length; i++)
+            total += haversine(measure.points[i - 1], measure.points[i]);
+        if (source) {
+            const features: import("geojson").Feature[] = measure.points.map(point => ({
+                type: "Feature", properties: {},
+                geometry: {type: "Point", coordinates: point}
+            }));
+            if (measure.points.length > 1)
+                features.push({
+                    type: "Feature", properties: {},
+                    geometry: {type: "LineString", coordinates: measure.points}
+                });
+            source.setData({type: "FeatureCollection", features});
+        }
+        if (bridge)
+            bridge.reportMeasure(total, measure.points.length);
+    }
+
+    window.setMeasureMode = function(active) {
+        measure.active = Boolean(active);
+        if (map)
+            map.getCanvas().style.cursor = measure.active ? "crosshair" : "";
+    };
+    window.clearMeasure = function() {
+        measure.points = [];
+        refreshMeasure();
+    };
+    window.addMeasurePoint = function(longitude, latitude) {
+        measure.points.push([longitude, latitude]);
+        refreshMeasure();
+    };
+    window.centerMapAt = function(longitude, latitude) {
+        if (map)
+            map.easeTo({center: [longitude, latitude], duration: 400});
+    };
+    window.setTravelOriginAt = function(longitude, latitude) {
+        if (map)
+            travelLayer.setOrigin([longitude, latitude]);
+    };
+    window.undoMeasurePoint = function() {
+        measure.points.pop();
+        refreshMeasure();
+    };
+
+    const COORDINATES = /^\s*(-?\d+(?:[.,]\d+)?)\s*[,; ]\s*(-?\d+(?:[.,]\d+)?)\s*$/;
+
+    function parseCoordinates(query: string): [number, number] | null {
+        const match = COORDINATES.exec(query);
+        if (!match)
+            return null;
+        const lat = Number(match[1].replace(",", "."));
+        const lng = Number(match[2].replace(",", "."));
+        return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? [lng, lat] : null;
+    }
+
+    function normalizeText(text: string): string {
+        return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+
+    function searchEverything(query: string): PlaceSearchResult[] {
+        const results: PlaceSearchResult[] = [];
+        const point = parseCoordinates(query);
+        if (point)
+            results.push({
+                level: "point",
+                code: point.join(","),
+                label: `${point[1].toFixed(5)}, ${point[0].toFixed(5)}`,
+                subtitle: "Coordenadas"
+            });
+        results.push(...boundaryController.searchPlaces(query));
+        const needle = normalizeText(query.trim());
+        if (needle.length >= 3) {
+            let found = 0;
+            for (const feature of schoolLayer.features) {
+                const name = String(feature.properties.nombre ?? "");
+                if (!normalizeText(name).includes(needle))
+                    continue;
+                results.push({
+                    level: "school",
+                    code: String(feature.properties.schoolId),
+                    label: name,
+                    subtitle: "Colegio"
+                });
+                if (++found >= 5)
+                    break;
+            }
+        }
+        return results;
+    }
+
+    window.searchPlaces = (query: string) => JSON.stringify(searchEverything(query));
+    window.focusPlace = function(level, code) {
+        if (!map)
+            return false;
+        if (level === "point") {
+            const [lng, lat] = code.split(",").map(Number);
+            map.easeTo({center: [lng, lat], zoom: Math.max(map.getZoom(), 14), duration: 500});
+            return true;
+        }
+        if (level === "school") {
+            const feature = schoolLayer.features.find(item => item.properties.schoolId === code);
+            if (!feature)
+                return false;
+            schoolLayer.focusSchool(
+                feature.geometry.coordinates[0], feature.geometry.coordinates[1]
+            );
+            if (bridge)
+                bridge.selectSchoolFromWeb(code);
+            return true;
+        }
+        return boundaryController.focusPlace(level, code);
+    };
+
+    function areaAt(point: import("maplibre-gl").PointLike): string {
+        if (schoolLayer.mode || !map.getLayer("boundary-fill"))
+            return "";
+        const properties = map.queryRenderedFeatures(point, {
+            layers: ["boundary-fill"]
+        })[0]?.properties;
+        if (!properties)
+            return "";
+        return boundaryController.level === "department"
+            ? properties.name
+            : boundaryController.level === "province"
+            ? properties.name + " · " + properties.department
+            : properties.district + " · " + properties.province;
+    }
+
+    function schoolAt(point: {x: number; y: number}, tolerance: number) {
+        if (!(schoolLayer.mode || schoolLayer.overlay) || !schoolLayer.visible
+                || !map.getLayer("school-points"))
+            return null;
+        return map.queryRenderedFeatures([
+            [point.x - tolerance, point.y - tolerance],
+            [point.x + tolerance, point.y + tolerance]
+        ], {layers: ["school-points"]})[0]?.properties ?? null;
+    }
+
     function applyMapStyle(styleKey: string, force: boolean) {
         const styleConfig = MAP_STYLES[styleKey];
         if (!styleConfig) {
@@ -104,6 +253,7 @@
             if (schoolFeatures.length)
                 schoolsSource.updateData({add: schoolFeatures});
             schoolLayer.setSchoolMode(schoolLayer.mode);
+            refreshMeasure();
         });
         map.setStyle(mapStyleDefinition(styleConfig));
     }
@@ -178,6 +328,9 @@
             "bottom-right"
         );
         // El zoom, el giro y la brújula son widgets de QML (MapNavigationControls).
+        map.addControl(
+            new maplibregl.ScaleControl({unit: "metric", maxWidth: 110}), "bottom-left"
+        );
         popup = new maplibregl.Popup({
             closeButton: false,
             closeOnClick: false,
@@ -208,6 +361,11 @@
         });
 
         map.on("click", event => {
+            if (measure.active) {
+                measure.points.push([event.lngLat.lng, event.lngLat.lat]);
+                refreshMeasure();
+                return;
+            }
             if (travelLayer.pickMode) {
                 travelLayer.pickTravelOrigin("");
                 const point = [event.lngLat.lng, event.lngLat.lat];
@@ -289,31 +447,28 @@
             if (!bridge || now - lastCursorReport < 50)
                 return;
             lastCursorReport = now;
-            let area = "";
-            if (!schoolLayer.mode && map.getLayer("boundary-fill")) {
-                const properties = map.queryRenderedFeatures(event.point, {
-                    layers: ["boundary-fill"]
-                })[0]?.properties;
-                if (properties) {
-                    area = boundaryController.level === "department"
-                        ? properties.name
-                        : boundaryController.level === "province"
-                        ? properties.name + " · " + properties.department
-                        : properties.district + " · " + properties.province;
-                }
-            }
-            let school = "";
-            if ((schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible
-                    && map.getLayer("school-points")) {
-                const tolerance = 6;
-                const hit = map.queryRenderedFeatures([
-                    [event.point.x - tolerance, event.point.y - tolerance],
-                    [event.point.x + tolerance, event.point.y + tolerance]
-                ], {layers: ["school-points"]})[0]?.properties;
-                if (hit)
-                    school = String(hit.nombre ?? "");
-            }
-            bridge.reportCursor(event.lngLat.lng, event.lngLat.lat, area, school);
+            const hit = schoolAt(event.point, 6);
+            bridge.reportCursor(
+                event.lngLat.lng, event.lngLat.lat, areaAt(event.point),
+                hit ? String(hit.nombre ?? "") : ""
+            );
+        });
+        let rightDown: {x: number; y: number} | null = null;
+        map.getCanvas().addEventListener("mousedown", event => {
+            rightDown = event.button === 2 ? {x: event.clientX, y: event.clientY} : null;
+        });
+        map.on("contextmenu", event => {
+            // Girar con el botón derecho también emite contextmenu; se ignora si hubo arrastre.
+            if (!bridge || (rightDown
+                    && Math.hypot(event.originalEvent.clientX - rightDown.x,
+                        event.originalEvent.clientY - rightDown.y) > 4))
+                return;
+            const hit = schoolAt(event.point, 8);
+            bridge.reportContextMenu(
+                event.lngLat.lng, event.lngLat.lat, event.point.x, event.point.y,
+                areaAt(event.point),
+                hit ? String(hit.schoolId ?? "") : "", hit ? String(hit.nombre ?? "") : ""
+            );
         });
         map.getCanvas().addEventListener("mouseleave", () => {
             if (bridge)

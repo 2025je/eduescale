@@ -35,6 +35,8 @@ function setup() {
         },
         bridge: {
             reportTravelAreaRendered(...args) { reports.push(args); },
+            setTravelOriginFromWeb() {},
+            setTravelOriginCriterionFromWeb() {},
         },
     });
     return {
@@ -59,10 +61,17 @@ test("travel area reports a missing map source and clears existing data", () => 
 
 test("the five-kilometer radius is independent and can be cleared", () => {
     const { context, travel, data } = setup();
-    const radius = { type: "Feature", geometry: null };
-    context.setTravelArea(radius, null, "road-radius");
-    assert.equal(travel.roadRadius, radius);
+    travel.setOrigin([-77, -12], "A");
+    context.setTravelArea({ type: "Feature", geometry: null }, null, "road-radius");
+    const radius = travel.roadRadius;
+    assert.equal(radius.geometry.type, "Polygon");
     assert.equal(data.at(-1), radius);
+    const north = radius.geometry.coordinates[0][0];
+    assert.ok(Math.abs((north[1] + 12) * 111.195 - 5) < 0.01);
+    travel.refreshRadius(10);
+    const enlarged = travel.roadRadius.geometry.coordinates[0][0];
+    assert.ok(Math.abs((enlarged[1] + 12) * 111.195 - 10) < 0.01);
+    assert.equal(data.at(-1), travel.roadRadius);
     context.setTravelArea(null, null, "road-radius");
     assert.equal(travel.roadRadius, null);
     assert.equal(data.at(-1).features.length, 0);
@@ -71,13 +80,6 @@ test("the five-kilometer radius is independent and can be cleared", () => {
 test("moving the origin clears old areas and rejects delayed updates", () => {
     const { context, travel, data } = setup();
     const origins = [];
-    context.maplibregl = {
-        Marker: class {
-            setLngLat(coordinates) { this.coordinates = coordinates; return this; }
-            addTo() { return this; }
-            on() { return this; }
-        },
-    };
     context.fixture.bridge.setTravelOriginFromWeb = (...args) => origins.push(args);
     travel.setOrigin([-77, -12], "A");
     const first = origins[0][3];
@@ -85,6 +87,10 @@ test("moving the origin clears old areas and rejects delayed updates", () => {
     context.setTravelArea({ id: "A" }, null, "road", first);
     context.setTravelArea({ id: "A-circle" }, null, "road-circle", first);
     context.setTravelArea({ id: "A-radius" }, null, "road-radius", first);
+    assert.equal(travel.area.id, "A-straight");
+    assert.equal(travel.roadArea.id, "A");
+    assert.equal(travel.roadCircle.id, "A-circle");
+    assert.equal(travel.roadRadius.geometry.type, "Polygon");
     travel.setOrigin([-73, -4], "B");
     const second = origins[1][3];
     assert.equal(travel.area, null);
@@ -179,18 +185,6 @@ test("only the latest origin lookup can update the district", async () => {
     const districts = [];
     const errors = [];
     const bridge = context.fixture.bridge;
-    let removed = false;
-    let marker;
-    context.maplibregl = {
-        Marker: class {
-            constructor() { marker = this; }
-            setLngLat(coordinates) { this.coordinates = coordinates; return this; }
-            addTo() { return this; }
-            on(_event, callback) { this.dragEnd = callback; return this; }
-            getLngLat() { return {lng: this.coordinates[0], lat: this.coordinates[1]}; }
-            remove() { removed = true; }
-        },
-    };
     const ring = [[-100, -30], [-60, -30], [-60, 0], [-100, 0], [-100, -30]];
     bind(context, { hierarchy: { provinces: { features: [{
         properties: { code: "0101" },
@@ -206,8 +200,9 @@ test("only the latest origin lookup can update the district", async () => {
     context.pickTravelOrigin("point");
     assert.equal(canvas.style.cursor, "crosshair");
     travel.setOrigin([-77, -12]);
-    marker.setLngLat([-78, -13]);
-    marker.dragEnd();
+    travel.setOrigin([-78, -13]);
+    assert.equal(travel.origin.lng, -78);
+    assert.equal(travel.origin.lat, -13);
     lookups[1].resolve([{
         properties: { district: "B", province: "P", department: "D" },
         geometry: { type: "Polygon", coordinates: [ring] },
@@ -224,7 +219,7 @@ test("only the latest origin lookup can update the district", async () => {
     lookups[2].resolve([]);
     await new Promise(resolve => setImmediate(resolve));
     assert.deepEqual(districts, ["B · P · D"]);
-    assert.equal(removed, true);
+    assert.equal(travel.origin, null);
     assert.equal(canvas.style.cursor, "");
 });
 
@@ -232,13 +227,6 @@ test("origin lookup errors are reported to the bridge", async () => {
     const { context, travel } = setup();
     const errors = [];
     const bridge = context.fixture.bridge;
-    context.maplibregl = {
-        Marker: class {
-            setLngLat() { return this; }
-            addTo() { return this; }
-            on() { return this; }
-        },
-    };
     bind(context, { hierarchy: { provinces: { features: [{
         properties: { code: "0101" },
         geometry: { type: "Polygon", coordinates: [[

@@ -161,6 +161,14 @@ ColumnLayout {
             onToggled: panel.layerStyles.setStyle(
                 "schools", "colorMode", checked ? "gestion" : "uniform")
         }
+        StyledCheckBox {
+            Layout.fillWidth: true
+            text: "Color por nivel educativo"
+            checked: panel.layerStyles.styles.schools.colorMode === "nivel"
+            Accessible.name: text
+            onToggled: panel.layerStyles.setStyle(
+                "schools", "colorMode", checked ? "nivel" : "uniform")
+        }
         ColorRow {
             visible: panel.layerStyles.styles.schools.colorMode === "uniform"
             caption: "Color"
@@ -399,11 +407,29 @@ ColumnLayout {
             spacing: 6
 
         SectionLabel { text: "Carreteras" }
-        ColorRow { caption: "Color"; group: "roads"; key: "color" }
+        ColorRow { caption: "Principales"; group: "roads"; key: "majorColor" }
         SliderRow {
             caption: "Grosor"
             group: "roads"
-            key: "width"
+            key: "majorWidth"
+            from: 0.5
+            to: 4
+            stepSize: 0.1
+        }
+        ColorRow { caption: "Secundarias"; group: "roads"; key: "secondaryColor" }
+        SliderRow {
+            caption: "Grosor"
+            group: "roads"
+            key: "secondaryWidth"
+            from: 0.5
+            to: 4
+            stepSize: 0.1
+        }
+        ColorRow { caption: "Locales"; group: "roads"; key: "minorColor" }
+        SliderRow {
+            caption: "Grosor"
+            group: "roads"
+            key: "minorWidth"
             from: 0.5
             to: 4
             stepSize: 0.1

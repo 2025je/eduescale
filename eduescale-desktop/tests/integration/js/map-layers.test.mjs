@@ -9,12 +9,15 @@ test("rebuilding layers preserves travel areas, clustering and visibility", () =
     const area = { type: "Feature", id: "area" };
     const road = { type: "Feature", id: "road" };
     const circle = { type: "Feature", id: "circle" };
-    const radius = { type: "Feature", id: "radius" };
     const sources = new Map();
     const layers = [];
     const hidden = [];
     bind(context, {
         hierarchy: { departments: { features: [] } },
+        bridge: {
+            setTravelOriginFromWeb() {},
+            setTravelOriginCriterionFromWeb() {},
+        },
         map: {
             getSource() { return null; },
             getStyle() { return { layers: [{ id: "base-label", type: "symbol" }, { id: "base", type: "raster" }] }; },
@@ -28,10 +31,13 @@ test("rebuilding layers preserves travel areas, clustering and visibility", () =
         },
     });
 
+    context.travelLayer.setOrigin([-77, -12], "A");
     context.setTravelArea(area);
     context.setTravelArea(road, null, "road");
     context.setTravelArea(circle, null, "road-circle");
-    context.setTravelArea(radius, null, "road-radius");
+    context.setTravelArea({ type: "Feature" }, null, "road-radius");
+    const radius = context.travelLayer.roadRadius;
+    assert.equal(radius.geometry.type, "Polygon");
     context.setSchoolClustering(true);
     context.setSchoolOverlay(true);
     context.addBoundaryLayers(
@@ -49,8 +55,10 @@ test("rebuilding layers preserves travel areas, clustering and visibility", () =
     );
     assert.equal(sources.get("schools-live").cluster, true);
     const schoolLayers = layers.filter(layer => layer.id.startsWith("school-"));
-    assert.equal(schoolLayers.length, 6);
-    assert.ok(schoolLayers.every(layer => layer.layout.visibility === "visible"));
+    assert.equal(schoolLayers.length, 7);
+    assert.equal(schoolLayers.find(layer => layer.id === "school-heat").layout.visibility, "none");
+    assert.ok(schoolLayers.filter(layer => layer.id !== "school-heat")
+        .every(layer => layer.layout.visibility === "visible"));
     assert.ok(layers.findIndex(layer => layer.id === "travel-area-fill")
         < layers.findIndex(layer => layer.id === "school-points"));
 });

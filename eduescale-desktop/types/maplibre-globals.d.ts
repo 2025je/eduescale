@@ -50,7 +50,7 @@ declare global {
         | { type: "raster"; tiles: string[]; attribution: string }
         | { type: "protomaps"; flavor: string };
     type PlaceSearchResult = {
-        level: BoundaryLevel;
+        level: BoundaryLevel | "school" | "point";
         code: string;
         label: string;
         subtitle: string;
@@ -61,6 +61,11 @@ declare global {
         reportCursor(longitude: number, latitude: number, area: string, school: string): void;
         reportZoom(zoom: number): void;
         reportBearing(bearing: number): void;
+        reportMeasure(meters: number, points: number): void;
+        reportContextMenu(
+            longitude: number, latitude: number, x: number, y: number,
+            area: string, schoolId: string, schoolName: string
+        ): void;
         clearCursor(): void;
         reportSchoolViewport(west: number, south: number, east: number, north: number): void;
         reportMapError(message: string): void;
@@ -167,7 +172,7 @@ declare global {
         | {op: "filter"; id: string; filter: import("maplibre-gl").FilterSpecification | null}
         | {op: "order"; ids: string[]};
     type LayerStyles = {
-        schools: {size: number; colorMode: "gestion" | "uniform"; color: string; labels: boolean};
+        schools: {size: number; colorMode: "gestion" | "nivel" | "uniform"; color: string; labels: boolean};
         districts: {
             outlineColor: string; outlineWidth: number;
         };
@@ -176,7 +181,10 @@ declare global {
             outlineColor: string; outlineWidth: number;
         };
         routes: {color: string; width: number; showLabel: boolean};
-        roads: {color: string; width: number};
+        roads: {
+        majorColor: string; secondaryColor: string; minorColor: string;
+        majorWidth: number; secondaryWidth: number; minorWidth: number;
+    };
         reach: {
             color: string; opacity: number;
             band1: string; band2: string; band3: string; band4: string;
@@ -266,6 +274,12 @@ declare global {
         setMapBearing(bearing: number): void;
         rotateMapBy(delta: number): void;
         resetMapBearing(): void;
+        setMeasureMode(active: boolean): void;
+        clearMeasure(): void;
+        addMeasurePoint(longitude: number, latitude: number): void;
+        centerMapAt(longitude: number, latitude: number): void;
+        setTravelOriginAt(longitude: number, latitude: number): void;
+        undoMeasurePoint(): void;
         setOfflineMapBase(baseUrl: string): void;
         setSelectedCodes(codes: string[]): void;
         setMapView(

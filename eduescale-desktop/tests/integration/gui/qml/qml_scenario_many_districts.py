@@ -29,5 +29,11 @@ def run(qtbot):
     bridge.reportBearing(90)
     assert child("mapCompassNeedle").property("rotation") == -90
     assert child("zoomInButton") is not None and child("rotateLeftButton") is not None
+    assert child("measureButton") is not None
+    assert not child("mapMeasurePanel").property("visible")
+    bridge.reportMeasure(1500, 2)
+    district_map = child("districtMap")
+    assert district_map.property("measurePoints") == 2
+    assert district_map.property("measureMeters") == 1500
     bridge.setSelectionFromWeb("district", json.dumps(["invalid"]))
     assert "código desconocido" in child("districtMap").property("loadingError")

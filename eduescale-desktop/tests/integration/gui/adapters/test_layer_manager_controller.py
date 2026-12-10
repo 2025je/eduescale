@@ -33,8 +33,33 @@ def test_default_tree_is_hierarchical_with_builtin_layers(tmp_path):
     model = controller.model
     assert _names(model) == ["Colegios y visitas", "Viaje", "Territorio", "Mapa"]
     visits_group = model.index(0, 0)
-    assert _names(model, visits_group) == ["Visitas", "Colegios"]
+    assert _names(model, visits_group) == [
+        "Visitas",
+        "Colegios",
+        "Mapa de calor de colegios",
+    ]
     assert model.parent(model.index(0, 0, visits_group)) == visits_group
+
+
+def test_saved_views_restore_layer_visibility_and_camera(tmp_path):
+    controller, _ = _controller(tmp_path)
+    schools = next(
+        layer
+        for layer in controller._manager.layers()
+        if layer.metadata.get("builtin") == "schools"
+    )
+    camera = {"longitude": -77.0, "latitude": -12.0, "zoom": 9.0}
+    controller.saveView("Lima", json.dumps(camera))
+    assert controller.savedViews == ["Lima"]
+
+    controller.setVisible(schools.id, False)
+    assert not controller._manager.layer(schools.id).visible
+    assert json.loads(controller.applyView("Lima")) == camera
+    assert controller._manager.layer(schools.id).visible
+
+    controller.deleteView("Lima")
+    assert controller.savedViews == []
+    assert controller.applyView("Lima") == ""
 
 
 def test_model_emits_row_signals_for_insert_remove_and_move(tmp_path):
@@ -164,7 +189,7 @@ def test_saved_builtin_renderers_are_aligned_so_reorder_does_not_fail(tmp_path):
 def test_roads_layer_is_hidden_by_default_and_toggles_layout_visibility(tmp_path):
     controller, preferences = _controller(tmp_path)
     group = controller.model.index(1, 0)
-    assert _names(controller.model, group)[1:] == ["Rutas", "Carreteras"]
+    assert _names(controller.model, group)[1:] == ["Rutas", "Carreteras", "Medición"]
     roads = next(
         layer
         for layer in controller._manager.layers()
@@ -271,7 +296,11 @@ def test_reset_layout_restores_default_positions_and_is_undoable(tmp_path):
         "Mapa",
         "Mis capas",
     ]
-    assert _names(model, model.index(0, 0)) == ["Visitas", "Colegios"]
+    assert _names(model, model.index(0, 0)) == [
+        "Visitas",
+        "Colegios",
+        "Mapa de calor de colegios",
+    ]
     controller.undo()
     assert _names(model)[0] == "Mis capas"
 

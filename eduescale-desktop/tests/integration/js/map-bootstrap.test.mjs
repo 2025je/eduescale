@@ -20,6 +20,7 @@ test.each([false, true])("map bootstraps and controls styles (offline=%s)", asyn
     let initialStyle;
     const map = {
         addControl() {},
+        getCanvas() { return { addEventListener() {} }; },
         on(event, layerOrCallback, callback) {
             events.on(event, callback || layerOrCallback);
         },
@@ -30,7 +31,11 @@ test.each([false, true])("map bootstraps and controls styles (offline=%s)", asyn
             else
                 events.once(event, callback);
         },
-        getSource() { return { updateData(data) { schoolData.push(data); } }; },
+        getSource(id) {
+            return id === "measure"
+                ? { setData() {} }
+                : { updateData(data) { schoolData.push(data); } };
+        },
         setStyle(style) { styles.push(style); },
         resize() { resizes++; },
     };
@@ -51,12 +56,16 @@ test.each([false, true])("map bootstraps and controls styles (offline=%s)", asyn
         Map: class { constructor(options) { initialStyle = options.style; return map; } },
         AttributionControl: class {},
         NavigationControl: class {},
+        ScaleControl: class {},
         Popup: class {},
     };
     context.qt = { webChannelTransport: {} };
     context.QWebChannel = class {
         constructor(_transport, callback) {
-            callback({ objects: { mapBridge: { reportMapError: message => errors.push(message) } } });
+            callback({ objects: { mapBridge: {
+                reportMapError: message => errors.push(message),
+                reportMeasure() {},
+            } } });
         }
     };
     context.fetch = async () => ({
@@ -85,6 +94,7 @@ test.each([false, true])("map bootstraps and controls styles (offline=%s)", asyn
     assert.equal(vm.runInContext("typeof selectedCodes", context), "undefined");
     context.resizeMap();
     assert.equal(resizes, 1);
+    assert.deepEqual(errors, []);
     context.setMapStyle("invalid");
     assert.match(errors[0], /no es válido/);
     if (offline) {

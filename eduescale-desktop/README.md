@@ -696,6 +696,16 @@ restablecer la ubicación de grupos y capas a la predeterminada.
 
 Los atajos de capas no actúan mientras se escribe en un campo de texto.
 
+### Herramientas del mapa
+
+- **Navegación:** botones de zoom, brújula y giro; escala métrica abajo a la izquierda; nivel de zoom en la barra de estado.
+- **Atajos del mapa:** `+`/`-` zoom, `N` norte, `Mayús+←/→` girar, `M` medir, `Esc` terminar la medición.
+- **Medición:** regla de distancias (capa «Medición») con deshacer, limpiar y terminar.
+- **Menú contextual (clic derecho):** copiar coordenadas, abrir en Google Maps, centrar, usar como origen de viaje, medir desde aquí y marcar el colegio como visitado o pendiente.
+- **Buscador:** lugares, colegios (nombre) y coordenadas `lat, lon`.
+- **Capas:** carreteras con color y grosor por clase (principal, secundaria, local), mapa de calor de colegios y color de colegios por nivel educativo.
+- **Vistas guardadas:** guardan cámara y visibilidad/orden de capas (hasta 20) y se aplican desde el administrador de capas.
+
 ## Pruebas
 
 Desde la raíz del repositorio:

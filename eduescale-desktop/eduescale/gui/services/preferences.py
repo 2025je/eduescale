@@ -63,6 +63,7 @@ UI_STATE_FIELDS = {
     },
     "schoolVisits": {"statuses"},
     "layerTree": {"schema", "sources", "tree", "active"},
+    "savedViews": {"views"},
 }
 
 VISIT_STATUSES = {"visitado", "pendiente", "observaciones"}
@@ -139,6 +140,16 @@ def _decode_ui_state(section: str, state: str) -> dict:
         or not isinstance(data.get("tree", []), list)
     ):
         raise ValueError("layer tree must contain a schema, sources and tree")
+    if section == "savedViews" and "views" in data:
+        views = data["views"]
+        if not isinstance(views, list) or any(
+            not isinstance(view, dict)
+            or not isinstance(view.get("name"), str)
+            or not isinstance(view.get("tree"), list)
+            or not isinstance(view.get("camera", {}), dict)
+            for view in views
+        ):
+            raise ValueError("views must contain a name, camera and layer tree")
     if section == "schoolVisits" and "statuses" in data:
         statuses = data["statuses"]
         if not isinstance(statuses, dict) or any(

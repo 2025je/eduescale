@@ -25,6 +25,12 @@ ColumnLayout {
             sourceComponent: ColumnLayout {
                 spacing: 8
 
+                SavedViewsPanel {
+                    Layout.fillWidth: true
+                    manager: section.manager
+                    map: section.map
+                }
+
                 LayersPanel {
                     Layout.fillWidth: true
                     manager: section.manager

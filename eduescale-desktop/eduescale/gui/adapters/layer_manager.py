@@ -41,6 +41,7 @@ from eduescale.gui.services.preferences import DesktopPreferencesPort
 
 LOGGER = logging.getLogger(__name__)
 _HISTORY_LIMIT = 100
+_SAVED_VIEW_LIMIT = 20
 # Cambios seguidos sobre lo mismo (p. ej. arrastrar un deslizador) forman un paso.
 _COALESCE_SECONDS = 0.6
 ROADS_UNAVAILABLE_MESSAGE = "Descargue la red vial para dibujar las carreteras."
@@ -107,6 +108,7 @@ class LayerManagerController(QObject):
     schoolsVisibleChanged = Signal()
     errorOccurred = Signal(str)
     historyChanged = Signal()
+    savedViewsChanged = Signal()
 
     def __init__(
         self, preferences: DesktopPreferencesPort, parent: QObject | None = None
@@ -468,6 +470,72 @@ class LayerManagerController(QObject):
         state = json.dumps(self._manager.to_dict())
         if not self._preferences.save_ui_state("layerTree", state):
             LOGGER.error("No se pudo guardar el árbol de capas.")
+
+    # -- vistas guardadas ---------------------------------------------------
+
+    def _read_views(self) -> list[dict[str, Any]]:
+        try:
+            views = json.loads(self._preferences.ui_state("savedViews")).get("views")
+        except ValueError:
+            return []
+        return views if isinstance(views, list) else []
+
+    def _write_views(self, views: list[dict[str, Any]]) -> bool:
+        saved = self._preferences.save_ui_state(
+            "savedViews", json.dumps({"views": views})
+        )
+        if saved:
+            self.savedViewsChanged.emit()
+        else:
+            self._fail(LayerError("No se pudo guardar la vista."))
+        return saved
+
+    @Property("QVariantList", notify=savedViewsChanged)  # type: ignore[arg-type]
+    def savedViews(self) -> list[str]:
+        return [str(view["name"]) for view in self._read_views()]
+
+    @Slot(str, str)
+    def saveView(self, name: str, camera_json: str) -> None:
+        """Guarda cámara, visibilidad, orden y estilos de capas con un nombre."""
+        name = name.strip()[:60]
+        if not name:
+            return
+        try:
+            camera = json.loads(camera_json or "{}")
+        except ValueError:
+            camera = {}
+        state = self._manager.to_dict()
+        view = {
+            "name": name,
+            "camera": camera if isinstance(camera, dict) else {},
+            "tree": state["tree"],
+            "active": state.get("active"),
+        }
+        views = [v for v in self._read_views() if v["name"] != name]
+        views.append(view)
+        self._write_views(views[-_SAVED_VIEW_LIMIT:])
+
+    @Slot(str, result=str)
+    def applyView(self, name: str) -> str:
+        """Restaura las capas de la vista y devuelve su cámara (JSON) para el mapa."""
+        view = next((v for v in self._read_views() if v["name"] == name), None)
+        if view is None:
+            return ""
+        before = self._manager.to_dict()
+        try:
+            self._apply_state(
+                {**before, "tree": view["tree"], "active": view.get("active")}
+            )
+        except LayerError as error:
+            self._fail(error)
+            self._apply_state(before)
+            return ""
+        self._record(f"Vista «{name}»", before)
+        return json.dumps(view.get("camera") or {})
+
+    @Slot(str)
+    def deleteView(self, name: str) -> None:
+        self._write_views([v for v in self._read_views() if v["name"] != name])
 
     # -- internos ---------------------------------------------------------
 

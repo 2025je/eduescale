@@ -21,3 +21,6 @@ PlaceSearchBox 1.0 PlaceSearchBox.qml
 OfflineMapPopup 1.0 OfflineMapPopup.qml
 MapStatusBar 1.0 MapStatusBar.qml
 MapNavigationControls 1.0 MapNavigationControls.qml
+MapMeasurePanel 1.0 MapMeasurePanel.qml
+SavedViewsPanel 1.0 SavedViewsPanel.qml
+MapContextMenu 1.0 MapContextMenu.qml

@@ -48,6 +48,9 @@
     <file alias="qml/EduEscale/Gui/Maps/OfflineMapPopup.qml">qml/maps/OfflineMapPopup.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/MapStatusBar.qml">qml/maps/MapStatusBar.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/MapNavigationControls.qml">qml/maps/MapNavigationControls.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/MapMeasurePanel.qml">qml/maps/MapMeasurePanel.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/SavedViewsPanel.qml">qml/maps/SavedViewsPanel.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/MapContextMenu.qml">qml/maps/MapContextMenu.qml</file>
     <file alias="qml/EduEscale/Gui/Pages/qmldir">qml/pages/qmldir</file>
     <file alias="qml/EduEscale/Gui/Pages/SearchConfigurationPage.qml">qml/pages/SearchConfigurationPage.qml</file>
     <file alias="qml/EduEscale/Gui/Pages/SchoolSearchReviewPage.qml">qml/pages/SchoolSearchReviewPage.qml</file>
