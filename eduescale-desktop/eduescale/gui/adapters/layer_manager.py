@@ -43,6 +43,7 @@ LOGGER = logging.getLogger(__name__)
 _HISTORY_LIMIT = 100
 # Cambios seguidos sobre lo mismo (p. ej. arrastrar un deslizador) forman un paso.
 _COALESCE_SECONDS = 0.6
+ROADS_UNAVAILABLE_MESSAGE = "Descargue la red vial para dibujar las carreteras."
 _DERIVED_RENDERERS = {
     "point": ["marker"],
     "line": ["line"],
@@ -210,6 +211,23 @@ class LayerManagerController(QObject):
         self._map_ready = bool(ready)
         if self._map_ready:
             self._sync.rebuild()
+
+    def track_road_network(self, graph: QObject) -> None:
+        """La capa de carreteras solo se dibuja si la red vial está descargada."""
+        graph.stateChanged.connect(lambda: self._sync_road_network(graph))  # type: ignore[attr-defined]
+        self._sync_road_network(graph)
+
+    def _sync_road_network(self, graph: QObject) -> None:
+        sources = self._manager.sources
+        try:
+            source = sources.get("roads")
+            if graph.available:  # type: ignore[attr-defined]
+                if source.state != "ready":
+                    sources.update("roads")
+            elif source.state != "error":
+                sources.mark_error("roads", ROADS_UNAVAILABLE_MESSAGE)
+        except LayerError as error:
+            self._fail(error)
 
     @Slot(str, int)
     def sourceLoaded(self, source_id: str, feature_count: int) -> None:

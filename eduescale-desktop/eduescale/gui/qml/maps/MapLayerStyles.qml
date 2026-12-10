@@ -10,7 +10,7 @@ QtObject {
     readonly property var backend: map.stateStore ? map.stateStore.layerStyles : null
     readonly property bool available: !!backend
     readonly property var styles: backend ? backend.styles : ({
-        schools: {}, districts: {}, selectedDistricts: {}, routes: {}, reach: {}, origin: {}, visits: {}
+        schools: {}, districts: {}, selectedDistricts: {}, routes: {}, roads: {}, reach: {}, origin: {}, visits: {}
     })
     readonly property var visits: backend ? backend.visits : ({})
     readonly property string selectedSchoolId: map.selectedSchoolForTravel

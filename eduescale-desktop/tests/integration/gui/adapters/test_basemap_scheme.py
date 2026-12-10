@@ -44,6 +44,37 @@ def test_handler_serves_range_with_cors_and_releases_buffer(tmp_path):
     assert not handler._buffers
 
 
+def test_handler_serves_road_tiles_from_provider(tmp_path):
+    from PySide6.QtCore import Signal
+
+    class Provider(QObject):
+        finished = Signal(int, object)
+
+        def request(self, z, x, y):
+            self.asked = (z, x, y)
+            return 7
+
+    provider = Provider()
+    handler = BasemapSchemeHandler(tmp_path, road_tiles=provider)
+    job = RequestJob("eduescale-map://roads/10/300/500.mvt")
+    handler.requestStarted(job)
+    assert provider.asked == (10, 300, 500)
+    assert job.buffer is None
+
+    provider.finished.emit(7, b"tile")
+    assert job.error is None
+    assert bytes(job.buffer.readAll()) == b"tile"
+
+    bad = RequestJob("eduescale-map://roads/oops")
+    handler.requestStarted(bad)
+    assert bad.error == QWebEngineUrlRequestJob.Error.UrlNotFound
+
+    missing = RequestJob("eduescale-map://roads/1/2/3.mvt")
+    provider.finished.emit(8, None)
+    handler.requestStarted(missing)
+    assert missing.error is None
+
+
 def test_handler_rejects_missing_or_unsafe_resources(tmp_path):
     handler = BasemapSchemeHandler(tmp_path)
     for url in (

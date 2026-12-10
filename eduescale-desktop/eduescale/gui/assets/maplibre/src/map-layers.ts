@@ -16,6 +16,12 @@ const SCHOOL_MANAGEMENT_COLORS: import("maplibre-gl").ExpressionSpecification = 
 
 // Python valida y entrega los estilos; aquí solo se aplican al mapa.
 let activeLayerStyles: LayerStyles | null = null;
+// Zoom y grosor (en px) de cada clase vial; el estilo del usuario los multiplica.
+const ROAD_WIDTHS: [string, [number, number, number, number]][] = [
+    ["road-major", [8, 1.2, 14, 3.5]],
+    ["road-secondary", [10, 0.8, 14, 2.4]],
+    ["road-minor", [12, 0.5, 14, 1.6]]
+];
 
 function drawVisitIcon(status: string): ImageData {
     const size = 28;
@@ -104,6 +110,13 @@ function applyLayerStyles(map: import("maplibre-gl").Map) {
         "interpolate", ["linear"], ["zoom"], 2, 0.35 * width, 7, width
     ]);
     map.setPaintProperty("route-line", "line-color", styles.routes.color);
+    for (const [id, widths] of ROAD_WIDTHS) {
+        map.setPaintProperty(id, "line-color", styles.roads.color);
+        map.setPaintProperty(id, "line-width", [
+            "interpolate", ["linear"], ["zoom"],
+            widths[0], widths[1] * styles.roads.width, widths[2], widths[3] * styles.roads.width
+        ]);
+    }
     map.setPaintProperty("route-line", "line-width", styles.routes.width);
     map.setLayoutProperty(
         "route-label", "text-field", styles.routes.showLabel ? ["get", "label"] : ""
@@ -469,6 +482,33 @@ function addBoundaryLayers(
         source: "travel-road-radius",
         paint: {"line-color": "#222222", "line-width": 2}
     });
+    map.addSource("road-network", {
+        type: "vector",
+        tiles: ["eduescale-map://roads/{z}/{x}/{y}.mvt"],
+        minzoom: 8,
+        maxzoom: 14
+    });
+    // Python decide la visibilidad (capa Carreteras); oculta no se piden teselas.
+    for (const [id, classes, minzoom, color, widths] of [
+        ["road-major", ["<=", ["get", "road_class"], 2], 8, "#B45309", [8, 1.2, 14, 3.5]],
+        ["road-secondary", ["all", [">=", ["get", "road_class"], 3], ["<=", ["get", "road_class"], 4]], 10, "#D97706", [10, 0.8, 14, 2.4]],
+        ["road-minor", [">=", ["get", "road_class"], 5], 12, "#8A9490", [12, 0.5, 14, 1.6]]
+    ] as const) {
+        map.addLayer({
+            id,
+            type: "line",
+            source: "road-network",
+            "source-layer": "edges",
+            minzoom,
+            filter: classes as unknown as import("maplibre-gl").FilterSpecification,
+            layout: {"line-cap": "round", "line-join": "round", visibility: "none"},
+            paint: {
+                "line-color": color,
+                "line-opacity": 0.85,
+                "line-width": ["interpolate", ["linear"], ["zoom"], ...widths] as any
+            }
+        });
+    }
     map.addSource("school-route", {
         type: "geojson",
         data: travelLayer.route || {type: "FeatureCollection", features: []}

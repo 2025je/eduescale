@@ -14,6 +14,7 @@ from eduescale.gui.adapters.basemap_scheme import (
     SCHEME,
     BasemapSchemeHandler,
 )
+from eduescale.gui.adapters.road_tiles import RoadTileProvider
 from eduescale.gui.services.task_timings import TaskTimer
 from eduescale.infrastructure.basemap.downloader import (
     DEFAULT_MAX_ZOOM,
@@ -92,6 +93,7 @@ class BasemapManager(QObject):
         self._interceptors: list[_OfflineRequestInterceptor] = []
         self._files = BasemapFiles(data_directory / "basemap")
         self._handlers: list[BasemapSchemeHandler] = []
+        self._road_tiles: RoadTileProvider | None = None
         self._pool = QThreadPool(self)
         self._job: _DownloadJob | None = None
         self._busy = False
@@ -143,9 +145,15 @@ class BasemapManager(QObject):
     def baseUrl(self) -> str:
         return BASE_URL if self.available else ""
 
+    def set_road_tiles(self, provider: RoadTileProvider) -> None:
+        """Las teselas viales se sirven por el mismo esquema que el mapa base."""
+        self._road_tiles = provider
+
     @Slot(QObject)
     def installOn(self, profile: QObject) -> None:
-        handler = BasemapSchemeHandler(self._files.directory, self)
+        handler = BasemapSchemeHandler(
+            self._files.directory, self, road_tiles=self._road_tiles
+        )
         profile.installUrlSchemeHandler(SCHEME.encode(), handler)  # type: ignore[attr-defined]
         self._handlers.append(handler)
         if self._offline:

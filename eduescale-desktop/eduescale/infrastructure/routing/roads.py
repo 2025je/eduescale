@@ -1,5 +1,6 @@
 import ctypes
 import hashlib
+import json
 import logging
 import math
 import os
@@ -288,6 +289,16 @@ def _road_actor(graph: Path, transport: str):
     config["loki"]["service_defaults"]["search_cutoff"] = 35_000
     config["service_limits"][transport]["max_matrix_distance"] = 5_000_000
     return Actor(config)
+
+
+def road_tile(
+    graph: Path, z: int, x: int, y: int, cache: RoadActorCache | None = None
+) -> bytes:
+    """Teselas vectoriales (capa ``edges``) de la red vial; vacío si no hay datos."""
+    if not (0 <= z <= 22 and 0 <= x < 2**z and 0 <= y < 2**z):
+        raise ValueError("La tesela solicitada no es válida.")
+    actor = cache.actor(graph, "auto") if cache else _road_actor(graph, "auto")
+    return bytes(actor.tile(json.dumps({"tile": {"z": z, "x": x, "y": y}})))
 
 
 def road_area(

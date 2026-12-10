@@ -23,5 +23,11 @@ def run(qtbot):
     assert "Colegio: Colegio X" in child("mapStatusText").property("text")
     bridge.clearCursor()
     assert not status_bar.property("visible")
+    bridge.reportZoom(9.26)
+    assert status_bar.property("visible")
+    assert "Zoom 9.3" in child("mapStatusText").property("text")
+    bridge.reportBearing(90)
+    assert child("mapCompassNeedle").property("rotation") == -90
+    assert child("zoomInButton") is not None and child("rotateLeftButton") is not None
     bridge.setSelectionFromWeb("district", json.dumps(["invalid"]))
     assert "código desconocido" in child("districtMap").property("loadingError")

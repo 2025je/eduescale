@@ -35,6 +35,8 @@ def test_sanitize_layer_styles_clamps_and_rejects_invalid_values():
     assert reach["reach"]["radiusKm"] == 100.0
     assert reach["reach"]["band2"] == "#123456"
     assert reach["reach"]["band1"] == "#1A9850"
+    roads = sanitize_layer_styles({"roads": {"width": 99, "color": "red"}})["roads"]
+    assert roads == {"color": "#B45309", "width": 4.0}
 
 
 def test_sanitize_visits_keeps_only_known_statuses():

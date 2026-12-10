@@ -395,6 +395,24 @@ ColumnLayout {
 
         ColumnLayout {
             Layout.fillWidth: true
+            visible: panel.shows("roads")
+            spacing: 6
+
+        SectionLabel { text: "Carreteras" }
+        ColorRow { caption: "Color"; group: "roads"; key: "color" }
+        SliderRow {
+            caption: "Grosor"
+            group: "roads"
+            key: "width"
+            from: 0.5
+            to: 4
+            stepSize: 0.1
+        }
+
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
             visible: panel.shows("reach")
             spacing: 6
 

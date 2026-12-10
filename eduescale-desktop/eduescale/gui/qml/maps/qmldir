@@ -20,3 +20,4 @@ TravelBandsLegend 1.0 TravelBandsLegend.qml
 PlaceSearchBox 1.0 PlaceSearchBox.qml
 OfflineMapPopup 1.0 OfflineMapPopup.qml
 MapStatusBar 1.0 MapStatusBar.qml
+MapNavigationControls 1.0 MapNavigationControls.qml

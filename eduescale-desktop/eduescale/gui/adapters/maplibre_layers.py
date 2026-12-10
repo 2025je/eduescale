@@ -78,6 +78,22 @@ BUILTIN_LAYERS: dict[str, dict[str, Any]] = {
             "label": [("route-label", "text-opacity")],
         },
     },
+    # Teselas vectoriales de la red vial descargada; no se piden si está oculta.
+    "roads": {
+        "name": "Carreteras",
+        "geometry": "line",
+        "source": "roads",
+        "renderers": {
+            "line": [
+                ("road-major", "line-opacity"),
+                ("road-secondary", "line-opacity"),
+                ("road-minor", "line-opacity"),
+            ],
+        },
+        "layout_visibility": True,
+        "default_visible": False,
+        "append": True,
+    },
     "origin": {
         "name": "Origen (Plaza de Armas)",
         "geometry": "point",
@@ -156,6 +172,14 @@ BUILTIN_SOURCES: dict[str, dict[str, Any]] = {
         "maplibre": "travel-origin",
         "geometry": "point",
     },
+    "roads": {
+        "name": "Red vial",
+        "type": "local",
+        "format": "vector-tiles",
+        "location": "eduescale://roads",
+        "maplibre": "road-network",
+        "geometry": "line",
+    },
     "reach": {
         "name": "Áreas de viaje",
         "type": "eduescale",
@@ -200,7 +224,7 @@ SOURCE_FIELDS: dict[str, list[dict[str, Any]]] = {
 
 _DEFAULT_TREE = (
     ("Colegios y visitas", ("visits", "schools")),
-    ("Viaje", ("origin", "routes")),
+    ("Viaje", ("origin", "routes", "roads")),
     ("Territorio", ("selectedDistricts", "districts", "reach")),
     ("Mapa", ("basemap",)),
 )
@@ -221,25 +245,39 @@ def register_builtin_sources(manager: LayerManager) -> None:
         )
 
 
+def _create_builtin(
+    manager: LayerManager, key: str, parent_id: str, index: int | None
+) -> None:
+    spec = BUILTIN_LAYERS[key]
+    layer = manager.create_layer(
+        spec["name"],
+        spec["geometry"],
+        [spec["source"]],
+        parent_id=parent_id,
+        index=index,
+        renderers=list(spec["renderers"]),
+        metadata={"builtin": key},
+    )
+    if not spec.get("default_visible", True):
+        manager.set_visible(layer.id, False)
+
+
 def seed_default_layers(manager: LayerManager) -> None:
     """Crea el árbol inicial con las capas que ya dibuja el mapa."""
     register_builtin_sources(manager)
     for group_name, keys in reversed(_DEFAULT_TREE):
         group = manager.create_group(group_name, index=0)
         for key in keys:
-            spec = BUILTIN_LAYERS[key]
-            manager.create_layer(
-                spec["name"],
-                spec["geometry"],
-                [spec["source"]],
-                parent_id=group.id,
-                renderers=list(spec["renderers"]),
-                metadata={"builtin": key},
-            )
+            _create_builtin(manager, key, group.id, None)
 
 
 def add_missing_builtin_layers(manager: LayerManager) -> None:
     """Añade capas integradas nuevas a un árbol guardado con una versión anterior."""
+    for layer in manager.layers():
+        if is_builtin(layer):
+            layer.renderers = list(
+                BUILTIN_LAYERS[layer.metadata["builtin"]]["renderers"]
+            )
     present = {layer.metadata.get("builtin") for layer in manager.layers()}
     for group_name, keys in _DEFAULT_TREE:
         group = next(
@@ -253,15 +291,11 @@ def add_missing_builtin_layers(manager: LayerManager) -> None:
         for key in keys:
             if key in present:
                 continue
-            spec = BUILTIN_LAYERS[key]
-            manager.create_layer(
-                spec["name"],
-                spec["geometry"],
-                [spec["source"]],
-                parent_id=group.id if group else "root",
-                index=0,
-                renderers=list(spec["renderers"]),
-                metadata={"builtin": key},
+            _create_builtin(
+                manager,
+                key,
+                group.id if group else "root",
+                None if BUILTIN_LAYERS[key].get("append") else 0,
             )
 
 
@@ -370,6 +404,21 @@ class MapLibreEngine:
         self._visible[layer_id] = visible
         layer = self._manager.layer(layer_id)
         if is_builtin(layer):
+            spec = BUILTIN_LAYERS[layer.metadata["builtin"]]
+            if spec.get("layout_visibility"):
+                # Oculta de verdad para que el mapa no pida teselas que no se ven.
+                self._emit(
+                    [
+                        {
+                            "op": "layout",
+                            "id": map_id,
+                            "property": "visibility",
+                            "value": "visible" if visible else "none",
+                        }
+                        for map_id, _ in spec["renderers"].get(renderer, [])
+                    ]
+                )
+                return
             # La visibilidad de estas capas la gobiernan los modos del mapa;
             # se oculta con opacidad para no pelear con ellos.
             self._emit(self._opacity_ops(layer, renderer))
@@ -425,7 +474,8 @@ class MapLibreEngine:
             spec = BUILTIN_LAYERS[layer.metadata["builtin"]]
             bases = spec.get("base_filters", {})
             return [
-                (map_id, bases.get(map_id)) for map_id, _ in spec["renderers"][renderer]
+                (map_id, bases.get(map_id))
+                for map_id, _ in spec["renderers"].get(renderer, [])
             ]
         return [(f"{layer.id}-{renderer}", None)]
 
@@ -434,7 +484,7 @@ class MapLibreEngine:
         opacity = self._opacity.get(layer.id, layer.opacity) if visible else 0.0
         if is_builtin(layer):
             spec = BUILTIN_LAYERS[layer.metadata["builtin"]]
-            pairs = spec["renderers"][renderer]
+            pairs = spec["renderers"].get(renderer, [])
         else:
             pairs = [(f"{layer.id}-{renderer}", _OPACITY_PROPERTY[renderer])]
         return [

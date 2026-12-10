@@ -9,7 +9,7 @@ Rectangle {
     required property var map
 
     objectName: "mapStatusBar"
-    visible: bar.map.cursorValid
+    visible: bar.map.cursorValid || bar.map.liveZoom >= 0
     implicitHeight: 24
     implicitWidth: statusText.implicitWidth + 16
     radius: EduStyle.Style.controlRadius
@@ -27,13 +27,17 @@ Rectangle {
         color: EduStyle.Style.textColor
         font.pixelSize: EduStyle.Style.smallFontSize
         text: {
-            const parts = [
-                bar.map.cursorLatitude.toFixed(5) + ", " + bar.map.cursorLongitude.toFixed(5)
-            ]
-            if (bar.map.cursorArea.length)
-                parts.push(bar.map.cursorArea)
-            if (bar.map.cursorSchool.length)
-                parts.push("Colegio: " + bar.map.cursorSchool)
+            const parts = []
+            if (bar.map.cursorValid) {
+                parts.push(bar.map.cursorLatitude.toFixed(5) + ", "
+                    + bar.map.cursorLongitude.toFixed(5))
+                if (bar.map.cursorArea.length)
+                    parts.push(bar.map.cursorArea)
+                if (bar.map.cursorSchool.length)
+                    parts.push("Colegio: " + bar.map.cursorSchool)
+            }
+            if (bar.map.liveZoom >= 0)
+                parts.push("Zoom " + bar.map.liveZoom.toFixed(1))
             return parts.join("  ·  ")
         }
     }

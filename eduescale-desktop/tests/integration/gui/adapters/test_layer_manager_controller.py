@@ -1,6 +1,6 @@
 import json
 
-from PySide6.QtCore import QCoreApplication, QModelIndex, QSettings, Qt
+from PySide6.QtCore import QCoreApplication, QModelIndex, QSettings, Qt, Signal
 
 from eduescale.gui.adapters.layer_manager import (
     LayerManagerController,
@@ -139,6 +139,72 @@ def test_tree_is_persisted_and_restored(tmp_path):
     assert "Persistente" not in names  # está en la raíz, no dentro de un grupo
     assert "Persistente" in _names(restored.model)
     assert any(s["id"] == "schools" for s in restored.sources)
+
+
+def test_saved_builtin_renderers_are_aligned_so_reorder_does_not_fail(tmp_path):
+    controller, preferences = _controller(tmp_path)
+    state = controller._manager.to_dict()
+
+    def stale(nodes):
+        for node in nodes:
+            if node.get("metadata", {}).get("builtin") == "districts":
+                node["renderers"] = ["fill", "outline"]
+            stale(node.get("children", []))
+
+    stale(state["tree"])
+    preferences.save_ui_state("layerTree", json.dumps(state))
+
+    restored = LayerManagerController(preferences)
+    errors = []
+    restored.errorOccurred.connect(errors.append)
+    restored.moveWithinParent(restored._manager.layers()[0].id, 1)
+    assert errors == []
+
+
+def test_roads_layer_is_hidden_by_default_and_toggles_layout_visibility(tmp_path):
+    controller, preferences = _controller(tmp_path)
+    group = controller.model.index(1, 0)
+    assert _names(controller.model, group)[1:] == ["Rutas", "Carreteras"]
+    roads = next(
+        layer
+        for layer in controller._manager.layers()
+        if layer.metadata.get("builtin") == "roads"
+    )
+    assert roads.visible is False
+
+    scripts = []
+    controller.scriptReady.connect(scripts.append)
+    controller.setMapReady(True)
+    scripts.clear()
+    controller.setVisible(roads.id, True)
+    assert any(
+        '"layout"' in s and '"road-major"' in s and "visible" in s for s in scripts
+    )
+
+    controller.save()
+    restored = LayerManagerController(preferences)
+    assert any(
+        layer.metadata.get("builtin") == "roads" for layer in restored._manager.layers()
+    )
+
+
+def test_roads_source_follows_road_network_availability(tmp_path):
+    from PySide6.QtCore import QObject
+
+    class Graph(QObject):
+        stateChanged = Signal()
+        available = False
+
+    controller, _ = _controller(tmp_path)
+    graph = Graph()
+    controller.track_road_network(graph)
+    source = next(s for s in controller.sources if s["id"] == "roads")
+    assert source["state"] == "error"
+
+    graph.available = True
+    graph.stateChanged.emit()
+    source = next(s for s in controller.sources if s["id"] == "roads")
+    assert source["state"] == "ready"
 
 
 def test_corrupt_saved_tree_falls_back_to_defaults(tmp_path):

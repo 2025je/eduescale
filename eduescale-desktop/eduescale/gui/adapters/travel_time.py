@@ -536,6 +536,10 @@ class TravelTimes(QObject):
         return self._results
 
     @property
+    def graph(self) -> RoadGraphManager:
+        return self._graph
+
+    @property
     def offline_controller(self) -> TravelTimeController:
         return self._offline
 

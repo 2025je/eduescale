@@ -59,6 +59,8 @@ declare global {
         initializeMapView(): void;
         reportCamera(longitude: number, latitude: number, zoom: number): void;
         reportCursor(longitude: number, latitude: number, area: string, school: string): void;
+        reportZoom(zoom: number): void;
+        reportBearing(bearing: number): void;
         clearCursor(): void;
         reportSchoolViewport(west: number, south: number, east: number, north: number): void;
         reportMapError(message: string): void;
@@ -174,6 +176,7 @@ declare global {
             outlineColor: string; outlineWidth: number;
         };
         routes: {color: string; width: number; showLabel: boolean};
+        roads: {color: string; width: number};
         reach: {
             color: string; opacity: number;
             band1: string; band2: string; band3: string; band4: string;
@@ -259,6 +262,10 @@ declare global {
             zoom: number;
         }): void;
         setMapStyle(styleName: string): void;
+        zoomMapBy(delta: number): void;
+        setMapBearing(bearing: number): void;
+        rotateMapBy(delta: number): void;
+        resetMapBearing(): void;
         setOfflineMapBase(baseUrl: string): void;
         setSelectedCodes(codes: string[]): void;
         setMapView(

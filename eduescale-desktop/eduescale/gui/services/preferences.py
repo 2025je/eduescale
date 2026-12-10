@@ -56,6 +56,7 @@ UI_STATE_FIELDS = {
         "districts",
         "selectedDistricts",
         "routes",
+        "roads",
         "reach",
         "origin",
         "visits",

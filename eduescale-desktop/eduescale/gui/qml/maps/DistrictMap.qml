@@ -85,6 +85,24 @@ Rectangle {
     property int renderedFeatureCount: 0
     property real mapZoom: 0
     property bool cursorValid: false
+    property real liveZoom: -1
+    property real mapBearing: 0
+    function zoomBy(delta) {
+        if (root.mapReady)
+            root.webView.runJavaScript("window.zoomMapBy(" + Number(delta) + ")")
+    }
+    function resetBearing() {
+        if (root.mapReady)
+            root.webView.runJavaScript("window.resetMapBearing()")
+    }
+    function setBearing(bearing) {
+        if (root.mapReady)
+            root.webView.runJavaScript("window.setMapBearing(" + Number(bearing) + ")")
+    }
+    function rotateBy(delta) {
+        if (root.mapReady)
+            root.webView.runJavaScript("window.rotateMapBy(" + Number(delta) + ")")
+    }
     property real cursorLatitude: 0
     property real cursorLongitude: 0
     property string cursorArea: ""
@@ -655,6 +673,16 @@ Rectangle {
             root.cursorValid = true
         }
 
+        function reportZoom(zoom) {
+            const value = Number(zoom)
+            root.liveZoom = Number.isFinite(value) ? value : -1
+        }
+
+        function reportBearing(bearing) {
+            const value = Number(bearing)
+            root.mapBearing = Number.isFinite(value) ? value : 0
+        }
+
         function clearCursor() {
             root.cursorValid = false
         }
@@ -892,6 +920,14 @@ Rectangle {
             anchors.bottom: parent.bottom
             anchors.leftMargin: 8
             anchors.bottomMargin: 8
+        }
+
+        MapNavigationControls {
+            map: root
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: 12
+            anchors.bottomMargin: 36
         }
 
         TravelBandsLegend {

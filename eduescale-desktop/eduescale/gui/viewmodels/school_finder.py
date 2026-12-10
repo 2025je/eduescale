@@ -28,6 +28,7 @@ from eduescale.gui.adapters.layer_manager import (
 )
 from eduescale.gui.adapters.layer_styles import LayerStylesController
 from eduescale.gui.adapters.local_database import InitialDatabaseMetadataWorker
+from eduescale.gui.adapters.road_tiles import RoadTileProvider
 from eduescale.gui.adapters.school_qr import school_navigation_qr_codes
 from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
@@ -140,6 +141,9 @@ class SchoolFinderViewModel(QObject):
         self._preferences = preferences
         self._layer_styles = LayerStylesController(preferences, self)
         self._layer_manager = LayerManagerController(preferences, self)
+        self._road_tiles = RoadTileProvider(travel_times.graph.path, self)
+        self._basemap.set_road_tiles(self._road_tiles)
+        self._layer_manager.track_road_network(travel_times.graph)
         self._saved_search_service = saved_search_service
         self._appearance = AppearanceViewModel(
             preferences, self, initial_theme=initial_theme
@@ -883,6 +887,7 @@ class SchoolFinderViewModel(QObject):
             self._initial_database_metadata_worker = None
         self._offline_map_runner.shutdown()
         self._travel_times.shutdown()
+        self._road_tiles.shutdown()
         self._basemap.shutdown()
         self._export_runner.shutdown()
         self._school_search_workflow.shutdown()

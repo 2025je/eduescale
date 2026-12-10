@@ -60,6 +60,22 @@
         if (map)
             map.jumpTo({center: [camera.longitude, camera.latitude], zoom: camera.zoom});
     };
+    window.zoomMapBy = function(delta) {
+        if (map)
+            map.easeTo({zoom: map.getZoom() + delta, duration: 200});
+    };
+    window.setMapBearing = function(bearing) {
+        if (map)
+            map.setBearing(bearing);
+    };
+    window.rotateMapBy = function(delta) {
+        if (map)
+            map.easeTo({bearing: map.getBearing() + delta, duration: 200});
+    };
+    window.resetMapBearing = function() {
+        if (map)
+            map.easeTo({bearing: 0, pitch: 0, duration: 300});
+    };
 
     function applyMapStyle(styleKey: string, force: boolean) {
         const styleConfig = MAP_STYLES[styleKey];
@@ -152,7 +168,7 @@
             zoom: 3,
             minZoom: 1,
             maxZoom: 19,
-            dragRotate: false,
+            dragRotate: true,
             pitchWithRotate: false,
             attributionControl: false,
             style: mapStyleDefinition(MAP_STYLES[currentMapStyle])
@@ -161,11 +177,7 @@
             new maplibregl.AttributionControl({compact: false}),
             "bottom-right"
         );
-
-        map.addControl(
-            new maplibregl.NavigationControl({showCompass: false}),
-            "top-right"
-        );
+        // El zoom, el giro y la brújula son widgets de QML (MapNavigationControls).
         popup = new maplibregl.Popup({
             closeButton: false,
             closeOnClick: false,
@@ -175,7 +187,17 @@
         map.on("load", () => {
             addBoundaryLayers(map, boundaryController, schoolLayer, travelLayer);
             bridge.initializeMapView();
+            bridge.reportZoom(map.getZoom());
+            bridge.reportBearing(map.getBearing());
             reportSchoolViewport();
+        });
+        map.on("rotate", () => {
+            if (bridge)
+                bridge.reportBearing(map.getBearing());
+        });
+        map.on("zoom", () => {
+            if (bridge)
+                bridge.reportZoom(map.getZoom());
         });
         map.on("moveend", () => {
             if (bridge) {
