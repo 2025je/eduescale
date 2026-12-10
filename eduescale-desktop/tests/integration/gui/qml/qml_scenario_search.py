@@ -11,7 +11,10 @@ from PySide6.QtCore import (
     Qt,
     QUrl,
 )
-from qml_smoke_common import (
+
+from eduescale.gui.adapters import travel_jobs as travel_time_adapter
+
+from .qml_smoke_common import (
     action_bar,
     add_filter_button_label,
     application,
@@ -64,11 +67,9 @@ from qml_smoke_common import (
     wait_for_web_condition,
     window,
 )
-from qml_smoke_common import (
+from .qml_smoke_common import (
     wait_for_web_check as check_web,
 )
-
-from eduescale.gui.adapters import travel_jobs as travel_time_adapter
 
 
 def contrast_ratio(first, second):
@@ -489,9 +490,26 @@ def run(qtbot):
         original_road_area = travel_time_adapter.road_area
 
         def fake_live_road_area(
-            _graph, origin, minutes, _transport, _cancelled, *, cache, timings
+            _graph,
+            origin,
+            minutes,
+            _transport,
+            _cancelled,
+            *,
+            cache,
+            timings,
+            bands=False,
         ):
             timings(0.1, 0.2)
+            if bands:
+                features = []
+                for band in (4, 3, 2, 1):
+                    feature = travel_time_adapter.straight_line_area(
+                        origin, minutes * 60 * band / 4, 20
+                    )
+                    feature["properties"]["travelBand"] = band
+                    features.append(feature)
+                return {"type": "FeatureCollection", "features": features}
             return {
                 "type": "FeatureCollection",
                 "features": [
@@ -519,6 +537,27 @@ def run(qtbot):
                 " && map.getLayer('travel-road-area-fill')"
                 " && map.getLayer('travel-road-circle-outline')",
                 "No se dibujaron ambas áreas",
+            )
+            bands_checkbox = live_schools_map.findChild(QObject, "travelBandsCheckBox")
+            legend = live_schools_map.findChild(QObject, "travelBandsLegend")
+            bands_checkbox.click()
+            qtbot.waitUntil(
+                lambda: legend.property("visible") and not live_controller.busy,
+                timeout=10000,
+            )
+            wait_for_live_condition(
+                "travelLayer.roadArea && travelLayer.roadArea.features.length === 4"
+                " && travelLayer.roadRadius && !travelLayer.roadCircle",
+                "No se mostraron las zonas por tiempo en resultados",
+            )
+            bands_checkbox.click()
+            qtbot.waitUntil(
+                lambda: not legend.property("visible") and not live_controller.busy,
+                timeout=10000,
+            )
+            wait_for_live_condition(
+                "travelLayer.roadArea && travelLayer.roadCircle && !travelLayer.roadRadius",
+                "No se restauró el área vial de resultados",
             )
             set_origin_and_wait(
                 qtbot, live_webview, live_schools_map, live_controller, -77.1, -12.0

@@ -1,12 +1,40 @@
 import ctypes
 import logging
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from PySide6.QtQuick import QQuickWindow
+from typer.testing import CliRunner
 
 from eduescale.gui import application as app_module
+
+
+def test_gui_import_defers_excel_and_pdf():
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import sys; import eduescale.gui.application; "
+                "assert 'openpyxl' not in sys.modules; "
+                "assert 'eduescale.infrastructure.exports.excel' not in sys.modules; "
+                "assert 'eduescale.infrastructure.exports.pdf' not in sys.modules; "
+                "assert 'sqlalchemy' not in sys.modules; "
+                "assert 'eduescale.infrastructure.persistence.snapshot_import' "
+                "not in sys.modules"
+            ),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_restore_window_position_rejects_disconnected_screen(qapp, caplog):
@@ -67,17 +95,39 @@ def test_source_app_id_reports_windows_failure(mocker):
 
 
 @pytest.mark.parametrize(
-    "window_loaded, tray_available, maximized, expected_exit",
-    [(True, False, False, 0), (True, True, True, 0), (False, False, False, 1)],
+    "window_loaded, tray_requested, tray_available, maximized, start_minimized, restore_window, expected_exit",
+    [
+        (True, False, True, False, False, True, 0),
+        (True, True, False, False, False, True, 0),
+        (True, True, True, True, False, True, 0),
+        (False, False, False, False, False, True, 1),
+        (True, False, False, True, True, True, 0),
+        (True, True, False, True, True, True, 0),
+        (True, True, True, True, True, True, 0),
+        (True, False, False, True, False, False, 0),
+    ],
 )
 def test_application_logs_startup_and_exit_or_load_failure(
-    mocker, caplog, window_loaded, tray_available, maximized, expected_exit
+    mocker,
+    caplog,
+    window_loaded,
+    tray_requested,
+    tray_available,
+    maximized,
+    start_minimized,
+    restore_window,
+    expected_exit,
 ):
     calls = []
     exit_callbacks = []
+    frame_callbacks = []
     icon = object()
 
     class FakeWindow:
+        frameSwapped = SimpleNamespace(
+            connect=frame_callbacks.append, disconnect=frame_callbacks.remove
+        )
+
         def create(self):
             calls.append("create")
 
@@ -90,6 +140,12 @@ def test_application_logs_startup_and_exit_or_load_failure(
 
         def showMaximized(self):
             calls.append("show_maximized")
+
+        def showMinimized(self):
+            calls.append("show_minimized")
+
+        def resize(self, width, height):
+            calls.append(("resize", width, height))
 
         def x(self):
             return 10
@@ -114,7 +170,11 @@ def test_application_logs_startup_and_exit_or_load_failure(
         setApplicationDisplayName=lambda value: None,
         windowIcon=lambda: icon,
         aboutToQuit=SimpleNamespace(connect=exit_callbacks.append),
-        exec=lambda: (exit_callbacks[0](), 0)[1],
+        exec=lambda: (
+            [callback() for callback in frame_callbacks[:]],
+            [callback() for callback in exit_callbacks],
+            0,
+        )[2],
     )
     initial_properties = []
     engine = SimpleNamespace(
@@ -128,11 +188,16 @@ def test_application_logs_startup_and_exit_or_load_failure(
         loadUiState=lambda _: '{"maximized":true}' if maximized else "{}",
     )
     tray = (
-        SimpleNamespace(set_window=lambda window: calls.append("set_window"))
+        SimpleNamespace(
+            set_window=lambda window: calls.append("set_window"),
+            hideToTray=lambda: calls.append("hide_to_tray") or True,
+        )
         if tray_available
         else None
     )
-    mocker.patch.object(app_module, "configure_logging", lambda: Path("eduescale.log"))
+    mocker.patch.object(
+        app_module, "configure_logging", lambda **_: Path("eduescale.log")
+    )
     mocker.patch.object(
         app_module, "configure_source_app_id", lambda: calls.append("set_app_id")
     )
@@ -149,7 +214,9 @@ def test_application_logs_startup_and_exit_or_load_failure(
         return app
 
     mocker.patch.object(app_module, "QApplication", create_application)
-    mocker.patch.object(app_module, "create_system_tray", lambda *_: tray)
+    create_tray = mocker.patch.object(
+        app_module, "create_system_tray", return_value=tray
+    )
     mocker.patch.object(app_module, "QSettings", lambda: None)
     mocker.patch.object(
         app_module,
@@ -169,19 +236,141 @@ def test_application_logs_startup_and_exit_or_load_failure(
     )
 
     with caplog.at_level(logging.INFO, logger="eduescale"):
-        assert app_module.main(lambda: view_model) == expected_exit
+        assert (
+            app_module.main(
+                lambda: view_model,
+                tray_enabled=tray_requested,
+                start_minimized=start_minimized,
+                restore_window=restore_window,
+            )
+            == expected_exit
+        )
 
     assert "Starting EduEscale" in caplog.text
+    startup = [
+        record
+        for record in caplog.records
+        if record.name == "eduescale.task_timings"
+        and record.task_name == "Iniciar interfaz"
+    ]
+    assert len(startup) == 1
+    assert startup[0].task_outcome == ("Completada" if window_loaded else "Fallida")
+    assert not frame_callbacks
     assert initial_properties[0]["visible"] is False
+    assert initial_properties[0]["trayController"] is (tray if tray_requested else None)
+    assert create_tray.call_count == int(tray_requested)
     if window_loaded:
         assert "EduEscale exited with code 0" in caplog.text
         expected = ["set_app_id", "create_application", "create", "set_icon"]
-        if tray_available:
+        if tray_requested and tray_available:
             expected.append("set_window")
-        assert calls == [*expected, "show_maximized" if maximized else "show", "flush"]
+        if not restore_window:
+            expected.append(("resize", 1280, 760))
+        if start_minimized and tray_requested and tray_available:
+            show = "hide_to_tray"
+        elif start_minimized:
+            show = "show_minimized"
+        elif maximized and restore_window:
+            show = "show_maximized"
+        else:
+            show = "show"
+        assert calls == [
+            *expected,
+            show,
+            "flush",
+            "shutdown",
+        ]
     else:
         assert "Could not load the main QML interface" in caplog.text
         assert calls == ["set_app_id", "create_application", "shutdown"]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "tray_enabled", "qt_arguments"),
+    [
+        ([], False, []),
+        (["--tray"], True, []),
+        (["--tray", "-platform", "offscreen"], True, ["-platform", "offscreen"]),
+    ],
+)
+def test_gui_cli_forwards_tray_flag_and_qt_arguments(
+    mocker, arguments, tray_enabled, qt_arguments
+):
+    main = mocker.patch.object(app_module, "main", return_value=0)
+    result = CliRunner().invoke(app_module.app, arguments)
+    assert result.exit_code == 0, result.output
+    main.assert_called_once_with(
+        tray_enabled=tray_enabled,
+        qt_arguments=[app_module.sys.argv[0], *qt_arguments],
+        log_level=logging.INFO,
+        start_minimized=False,
+        restore_window=True,
+        theme=None,
+        offline=False,
+    )
+
+
+def test_gui_cli_forwards_launch_options(mocker):
+    main = mocker.patch.object(app_module, "main", return_value=0)
+    result = CliRunner().invoke(
+        app_module.app,
+        [
+            "--tray",
+            "--start-minimized",
+            "--offline",
+            "--theme",
+            "dark",
+            "--log-level",
+            "debug",
+            "--no-restore-window",
+            "-platform",
+            "offscreen",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    main.assert_called_once_with(
+        tray_enabled=True,
+        qt_arguments=[app_module.sys.argv[0], "-platform", "offscreen"],
+        log_level=logging.DEBUG,
+        start_minimized=True,
+        restore_window=False,
+        theme="dark",
+        offline=True,
+    )
+
+
+@pytest.mark.parametrize(
+    "arguments", [["--theme", "unknown"], ["--log-level", "unknown"]]
+)
+def test_gui_cli_rejects_invalid_option_values(mocker, arguments):
+    main = mocker.patch.object(app_module, "main")
+    result = CliRunner().invoke(app_module.app, arguments)
+    assert result.exit_code != 0
+    main.assert_not_called()
+
+
+def test_gui_version_does_not_start_application(mocker):
+    main = mocker.patch.object(app_module, "main")
+    mocker.patch.object(
+        app_module, "eduescale_application_version", return_value="1.2.3"
+    )
+    result = CliRunner().invoke(app_module.app, ["--version"])
+    assert result.exit_code == 0
+    assert "1.2.3" in result.output
+    main.assert_not_called()
+
+
+def test_gui_cli_propagates_startup_failure(mocker):
+    mocker.patch.object(app_module, "main", return_value=1)
+    assert CliRunner().invoke(app_module.app, ["--tray"]).exit_code == 1
+
+
+def test_gui_cli_help_does_not_start_application(mocker):
+    main = mocker.patch.object(app_module, "main")
+    result = CliRunner().invoke(app_module.app, ["--help"])
+    assert result.exit_code == 0
+    assert "--tray" in result.output
+    main.assert_not_called()
 
 
 def test_initialization_exception_is_logged_and_reraised(mocker, caplog):

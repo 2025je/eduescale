@@ -30,6 +30,7 @@ Rectangle {
     z: 4
 
     Flickable {
+        objectName: "mapControlScroll"
         anchors.fill: parent
         anchors.margins: 10
         contentWidth: width
@@ -74,6 +75,16 @@ Rectangle {
                 Accessible.name: "Mapa offline"
                 onClicked: controlPanel.offlinePopup.open()
             }
+        }
+
+        StyledButton {
+            objectName: "clearMapDistrictsButton"
+            Layout.fillWidth: true
+            visible: !controlPanel.map.schoolMode
+            enabled: controlPanel.map.selectionCodes.length > 0
+            text: "Limpiar distritos"
+            Accessible.name: "Limpiar selección de distritos del mapa"
+            onClicked: controlPanel.map.clearSelection()
         }
 
         ColumnLayout {

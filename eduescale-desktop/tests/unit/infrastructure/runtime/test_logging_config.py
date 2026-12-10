@@ -90,3 +90,28 @@ def test_log_rotation_preserves_json_entries(tmp_path, mocker):
                 logger.removeHandler(handler)
                 handler.close()
         logger.setLevel(previous_level)
+
+
+def test_log_level_controls_written_events(tmp_path):
+    logger = logging.getLogger("eduescale")
+    previous_handlers = tuple(logger.handlers)
+    previous_level = logger.level
+    try:
+        log_path = configure_logging(tmp_path, level=logging.DEBUG)
+        logger.debug("debug enabled")
+        configure_logging(tmp_path, level=logging.WARNING)
+        logger.info("info filtered")
+        logger.warning("warning enabled")
+        for handler in logger.handlers:
+            handler.flush()
+        entries = [
+            json.loads(line)["event"]
+            for line in log_path.read_text(encoding="utf-8").splitlines()
+        ]
+        assert entries == ["debug enabled", "warning enabled"]
+    finally:
+        for handler in tuple(logger.handlers):
+            if handler not in previous_handlers:
+                logger.removeHandler(handler)
+                handler.close()
+        logger.setLevel(previous_level)

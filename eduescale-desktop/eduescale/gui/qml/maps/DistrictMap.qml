@@ -29,11 +29,13 @@ Rectangle {
     property alias travelMinutes: travelPopup.minutesControl
     property alias travelStraightCheckBox: travelPopup.straightControl
     property alias travelRoadCheckBox: travelPopup.roadControl
+    property alias travelBandsCheckBox: travelPopup.bandsControl
     property alias travelTransport: travelPopup.transportControl
     property alias travelSpeed: travelPopup.speedControl
     property bool offlineSchoolLimitExceeded: false
     property var travelController: null
     property var basemapController: null
+    readonly property bool offlineMode: basemapController && basemapController.offlineMode
     property var stateStore: null
     property bool stateReady: false
     property bool cameraRestored: false
@@ -47,9 +49,11 @@ Rectangle {
     property bool travelSuggestionHandled: false
     property bool findingTravelDistricts: false
     property bool travelHasOrigin: false
+    property bool travelBandsReady: false
     property real travelLatitude: 0
     property real travelLongitude: 0
     property string travelOriginDistrict: ""
+    property int travelOriginRevision: 0
     property bool waitingForTravelOrigin: false
     property string travelError: ""
     property var selectedSchoolForTravel: null
@@ -71,7 +75,10 @@ Rectangle {
     property var selectedCodes: []
     property string loadingError: ""
     property bool mapReady: false
+    property bool webViewRequested: false
+    readonly property var webView: webViewLoader.item
     property int mapRequestId: 0
+    property int mapLoadTimingId: 0
     property int renderedFeatureCount: 0
     property real mapZoom: 0
     property string mapBoundsJson: ""
@@ -110,7 +117,17 @@ Rectangle {
     function scheduleStateSave() { mapState.scheduleStateSave() }
     function saveState() { mapState.saveState() }
 
-    Component.onCompleted: mapState.restoreState()
+    Component.onCompleted: {
+        mapState.restoreState()
+        if (!schoolMode || visible)
+            ensureWebView()
+    }
+    function ensureWebView() { webViewRequested = true }
+    function isKnownDistrict(code) {
+        if (stateStore && typeof stateStore.mapDistrictProperties === "function")
+            return Boolean(stateStore.mapDistrictProperties(code))
+        return districtCodes.indexOf(code) >= 0
+    }
     MapStateManager {
         id: mapState
         map: root
@@ -119,6 +136,7 @@ Rectangle {
         minutesControl: root.travelMinutes
         straightControl: root.travelStraightCheckBox
         roadControl: root.travelRoadCheckBox
+        bandsControl: root.travelBandsCheckBox
         transportControl: root.travelTransport
         speedControl: root.travelSpeed
     }
@@ -149,7 +167,8 @@ Rectangle {
     function clearSelection() {
         selectedCodes = []
         mapSelectionChanged(mapLevel, [])
-        syncMapView()
+        if (mapReady)
+            webView.runJavaScript("window.setSelectedCodes([])")
     }
 
     function appendSchoolLocations(locations) { schoolLayer.appendSchoolLocations(locations) }
@@ -196,6 +215,10 @@ Rectangle {
                 selectMapStyle("liberty")
         }
         webView.runJavaScript("window.setOfflineMapBase(" + JSON.stringify(baseUrl) + ")")
+        if (offlineMode) {
+            webView.runJavaScript("window.setMapStyle(" + JSON.stringify(baseUrl ? "pm-light" : "empty") + ")")
+            return
+        }
         if (baseUrl && savedStyle && mapStyleSelector.indexOfValue(savedStyle) >= 0) {
             selectMapStyle(savedStyle)
             savedStyle = ""
@@ -258,10 +281,17 @@ Rectangle {
             invalidateTravel()
             if (travelController)
                 travelController.clearSchoolMetrics()
-        } else
+        } else {
+            if (schoolMode)
+                ensureWebView()
             scheduleTravel()
+        }
     }
     onMapReadyChanged: {
+        if (mapReady && mapLoadTimingId && stateStore && stateStore.taskTimings) {
+            stateStore.taskTimings.finishMapLoad(mapLoadTimingId, true)
+            mapLoadTimingId = 0
+        }
         syncOfflineBasemap()
         syncSchoolMode()
         syncSchoolOverlay()
@@ -271,7 +301,7 @@ Rectangle {
         flushSchoolLocations()
         scheduleTravelDistrictSuggestions()
         if (mapReady && stateReady && !cameraRestored) {
-            if (savedStyle) {
+            if (savedStyle && !offlineMode) {
                 if (mapStyleSelector.indexOfValue(savedStyle) >= 0) {
                     selectMapStyle(savedStyle)
                     savedStyle = ""
@@ -282,6 +312,18 @@ Rectangle {
             if (savedCamera)
                 webView.runJavaScript("window.restoreMapCamera(" + JSON.stringify(savedCamera) + ")")
         }
+    }
+
+    onLoadingErrorChanged: {
+        if (loadingError && mapLoadTimingId && stateStore && stateStore.taskTimings) {
+            stateStore.taskTimings.finishMapLoad(mapLoadTimingId, false)
+            mapLoadTimingId = 0
+        }
+    }
+
+    Component.onDestruction: {
+        if (mapLoadTimingId && stateStore && stateStore.taskTimings)
+            stateStore.taskTimings.cancelMapLoad(mapLoadTimingId)
     }
 
     Connections {
@@ -301,21 +343,29 @@ Rectangle {
             root.scheduleTravelDistrictSuggestions()
         }
         function onAreaReady(requestId, method, areaJson) {
-            var measureId = method === "road-circle"
+            if (method === "road")
+                root.travelBandsReady = root.travelRoadCheckBox.checked
+                    && root.travelBandsCheckBox.checked
+            var measureId = method === "road-circle" || method === "road-radius"
                 || (method === "straight" && root.travelRoadCheckBox.checked
                     && root.travelController.roadGraph.supported
                     && root.travelController.roadGraph.available
                     && root.travelMinutes.value <= root.travelController.maxRoadAreaMinutes)
                 ? "null" : requestId
             webView.runJavaScript("window.setTravelArea(" + areaJson + "," + measureId
-                + "," + JSON.stringify(method) + ")")
+                + "," + JSON.stringify(method) + "," + root.travelOriginRevision + ")")
         }
         function onAreaCleared() {
+            root.travelBandsReady = false
             root.findingTravelDistricts = false
             travelDistrictSuggestionTimer.stop()
-            webView.runJavaScript("window.setTravelArea(null)")
-            webView.runJavaScript("window.setTravelArea(null,null,'road')")
-            webView.runJavaScript("window.setTravelArea(null,null,'road-circle')")
+            if (webView) {
+                var revision = root.travelOriginRevision
+                webView.runJavaScript("window.setTravelArea(null,null,''," + revision + ")")
+                webView.runJavaScript("window.setTravelArea(null,null,'road'," + revision + ")")
+                webView.runJavaScript("window.setTravelArea(null,null,'road-circle'," + revision + ")")
+                webView.runJavaScript("window.setTravelArea(null,null,'road-radius'," + revision + ")")
+            }
         }
     }
 
@@ -337,6 +387,7 @@ Rectangle {
         selectedSchoolTimer: selectedSchoolTravelTimer
         straightControl: root.travelStraightCheckBox
         roadControl: root.travelRoadCheckBox
+        bandsControl: root.travelBandsCheckBox
         minutesControl: root.travelMinutes
         transportControl: root.travelTransport
         speedControl: root.travelSpeed
@@ -394,7 +445,7 @@ Rectangle {
             for (let index = 0; index < codes.length; index++) {
                 let code = String(codes[index])
                 let knownCode = root.mapLevel === "district"
-                    ? root.districtCodes.indexOf(code) >= 0 : Boolean(metadata[code])
+                    ? root.isKnownDistrict(code) : Boolean(metadata[code])
                 if (!knownCode) {
                     root.loadingError = "El mapa devolvió un código desconocido: "
                         + code + " (nivel " + root.mapLevel + ")."
@@ -417,7 +468,10 @@ Rectangle {
             root.schoolSelected(schoolId)
         }
 
-        function setTravelOriginFromWeb(latitude, longitude, districtName) {
+        function setTravelOriginFromWeb(latitude, longitude, districtName, originRevision) {
+            if (Number(originRevision) < root.travelOriginRevision)
+                return
+            root.travelOriginRevision = Number(originRevision)
             root.travelSuggestionHandled = false
             root.findingTravelDistricts = false
             travelDistrictSuggestionTimer.stop()
@@ -481,7 +535,7 @@ Rectangle {
                 let code = suggestion ? String(suggestion.code) : ""
                 let latitude = suggestion ? Number(suggestion.latitude) : NaN
                 let longitude = suggestion ? Number(suggestion.longitude) : NaN
-                if (root.districtCodes.indexOf(code) < 0) {
+                if (!root.isKnownDistrict(code)) {
                     reportTravelError(
                         "El área sugirió un código de distrito desconocido: " + code + "."
                     )
@@ -616,23 +670,146 @@ Rectangle {
         onWidthChanged: if (root.maximized) mapResizeTimer.restart()
         onHeightChanged: if (root.maximized) mapResizeTimer.restart()
 
-        WebEngineView {
-            id: webView
-            objectName: root.schoolMode
-                ? "liveSchoolsMapWebView" : "districtMapWebView"
+        Loader {
+            id: webViewLoader
             anchors.fill: parent
             anchors.margins: 1
-            webChannel: districtChannel
-            settings.localContentCanAccessFileUrls: true
-            settings.localContentCanAccessRemoteUrls: true
+            active: root.webViewRequested
+            sourceComponent: WebEngineView {
+                id: loadedWebView
+                objectName: root.schoolMode
+                    ? "liveSchoolsMapWebView" : "districtMapWebView"
+                webChannel: districtChannel
+                settings.localContentCanAccessFileUrls: true
+                settings.localContentCanAccessRemoteUrls: true
 
-            onLoadingChanged: function(loadRequest) {
-                if (loadRequest.status === WebEngineView.LoadStartedStatus) {
-                    root.mapReady = false
-                    root.cameraRestored = false
-                } else if (loadRequest.status === WebEngineView.LoadFailedStatus) {
-                    root.mapReady = false
-                    root.loadingError = "No se pudo abrir el mapa local."
+                onLoadingChanged: function(loadRequest) {
+                    if (loadRequest.status === WebEngineView.LoadStartedStatus) {
+                        root.travelOriginRevision = 0
+                        if (root.stateStore && root.stateStore.taskTimings) {
+                            if (root.mapLoadTimingId)
+                                root.stateStore.taskTimings.cancelMapLoad(root.mapLoadTimingId)
+                            root.mapLoadTimingId =
+                                root.stateStore.taskTimings.startMapLoad(root.schoolMode)
+                        }
+                        root.mapReady = false
+                        root.cameraRestored = false
+                    } else if (loadRequest.status === WebEngineView.LoadFailedStatus) {
+                        if (root.mapLoadTimingId && root.stateStore && root.stateStore.taskTimings) {
+                            root.stateStore.taskTimings.finishMapLoad(root.mapLoadTimingId, false)
+                            root.mapLoadTimingId = 0
+                        }
+                        root.mapReady = false
+                        root.loadingError = "No se pudo abrir el mapa local."
+                    }
+                }
+
+                Component.onCompleted: {
+                    const profile = mapProfilePrototype.instance()
+                    if (!profile) {
+                        root.loadingError = "No se pudo crear el perfil del mapa."
+                        return
+                    }
+                    profile.httpUserAgent =
+                        "EduEscaleDesktop/1.0 (+https://github.com/2025je/eduescale)"
+                    loadedWebView.profile = profile
+                    if (root.basemapController)
+                        root.basemapController.installOn(profile)
+                    loadedWebView.url = Qt.resolvedUrl("qrc:/eduescale/gui/assets/maplibre/map.html"
+                                                       + (root.offlineMode ? "?offline=1" : ""))
+                }
+            }
+        }
+
+        ScrollView {
+            id: mapLegend
+            objectName: "travelBandsLegend"
+            anchors.right: parent.right
+            anchors.top: maximizeButton.bottom
+            anchors.rightMargin: 12
+            anchors.topMargin: 8
+            width: Math.min(205, parent.width - 24)
+            height: Math.min(mapLegendContent.implicitHeight, Math.max(0, parent.height - y - 36))
+            contentWidth: availableWidth
+            clip: true
+            visible: root.travelEnabled
+                && root.travelRoadCheckBox.checked && root.travelBandsCheckBox.checked
+            z: 5
+            Loader {
+                id: mapLegendContent
+                width: mapLegend.availableWidth
+                active: mapLegend.visible
+                sourceComponent: bandLegendComponent
+            }
+        }
+
+        Component {
+            id: bandLegendComponent
+            Rectangle {
+                implicitWidth: 205
+                implicitHeight: legendContents.implicitHeight + 20
+                radius: EduStyle.Style.cardRadius
+                color: EduStyle.Style.surfaceColor
+                border.color: EduStyle.Style.borderColor
+
+                ColumnLayout {
+                    id: legendContents
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 4
+                    Label {
+                        text: "Tiempo por carretera"
+                        font.bold: true
+                        Layout.fillWidth: true
+                    }
+                    Repeater {
+                        model: ["#1A9850", "#B6DB6C", "#FDAE61", "#D7191C"]
+                        delegate: RowLayout {
+                            required property int index
+                            required property string modelData
+                            spacing: 6
+                            Rectangle { width: 18; height: 12; color: modelData }
+                            Label {
+                                objectName: "travelBandLegendItem"
+                                text: "Hasta " + (root.travelMinutes.value * (index + 1) / 4) + " min"
+                                Layout.fillWidth: true
+                            }
+                        }
+                    }
+                    Label {
+                        text: "○  Radio de 5 km"
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        text: "Alcance aproximado"
+                        color: EduStyle.Style.mutedTextColor
+                        font.pixelSize: 11
+                        Layout.fillWidth: true
+                    }
+                    Label {
+                        objectName: "travelBandsStatus"
+                        visible: !root.travelBandsReady
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: EduStyle.Style.mutedTextColor
+                        text: {
+                            if (!root.travelHasOrigin)
+                                return "Elige un punto de partida."
+                            if (!root.travelController)
+                                return "El cálculo vial no está disponible."
+                            if (!root.travelController.roadGraph.supported)
+                                return "Las rutas requieren Python 3.12 o superior."
+                            if (!root.travelController.roadGraph.available)
+                                return "Descarga la red vial para calcular las zonas."
+                            if (root.travelMinutes.value > root.travelController.maxRoadAreaMinutes)
+                                return "El máximo por carretera es 120 minutos."
+                            if (root.travelController.busy)
+                                return "Calculando zonas..."
+                            if (root.travelController.status.startsWith("No se pudo"))
+                                return root.travelController.status
+                            return "Esperando cálculo de las zonas..."
+                        }
+                    }
                 }
             }
         }
@@ -654,20 +831,6 @@ Rectangle {
                 border.color: EduStyle.Style.borderColor
                 radius: EduStyle.Style.cardRadius
             }
-        }
-
-        Component.onCompleted: {
-            const profile = mapProfilePrototype.instance()
-            if (!profile) {
-                root.loadingError = "No se pudo crear el perfil del mapa."
-                return
-            }
-            profile.httpUserAgent =
-                "EduEscaleDesktop/1.0 (+https://github.com/2025je/eduescale)"
-            webView.profile = profile
-            if (root.basemapController)
-                root.basemapController.installOn(profile)
-            webView.url = Qt.resolvedUrl("qrc:/eduescale/gui/assets/maplibre/map.html")
         }
 
         StyledButton {
@@ -926,6 +1089,7 @@ Rectangle {
         TravelSettingsPopup {
             id: travelPopup
             map: root
+            legendComponent: bandLegendComponent
             mapView: webView
             surface: mapSurface
             controls: controlPanel
@@ -935,7 +1099,7 @@ Rectangle {
 
         Timer {
             interval: 30000
-            running: webView.loadProgress === 100 && !root.mapReady
+            running: !!webView && webView.loadProgress === 100 && !root.mapReady
                 && !root.loadingError
             repeat: false
 

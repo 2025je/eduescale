@@ -168,13 +168,27 @@ function addBoundaryLayers(
         id: "travel-road-area-fill",
         type: "fill",
         source: "travel-road-area",
-        paint: {"fill-color": "#1766D1", "fill-opacity": 0.18}
+        layout: {
+            "fill-sort-key": ["-", 4, ["coalesce", ["get", "travelBand"], 4]]
+        },
+        paint: {
+            "fill-color": [
+                "match", ["get", "travelBand"],
+                1, "#1A9850", 2, "#B6DB6C", 3, "#FDAE61", 4, "#D7191C",
+                "#1766D1"
+            ],
+            "fill-opacity": ["case", ["has", "travelBand"], 0.65, 0.18]
+        }
     });
     map.addLayer({
         id: "travel-road-area-outline",
         type: "line",
         source: "travel-road-area",
-        paint: {"line-color": "#1766D1", "line-width": 2}
+        paint: {
+            "line-color": "#1766D1",
+            "line-width": 2,
+            "line-opacity": ["case", ["has", "travelBand"], 0, 1]
+        }
     });
     map.addSource("travel-road-circle", {
         type: "geojson",
@@ -185,6 +199,16 @@ function addBoundaryLayers(
         type: "line",
         source: "travel-road-circle",
         paint: {"line-color": "#7B3FB2", "line-width": 2, "line-dasharray": [3, 2]}
+    });
+    map.addSource("travel-road-radius", {
+        type: "geojson",
+        data: travelLayer.roadRadius || {type: "FeatureCollection", features: []}
+    });
+    map.addLayer({
+        id: "travel-road-radius-outline",
+        type: "line",
+        source: "travel-road-radius",
+        paint: {"line-color": "#222222", "line-width": 2}
     });
     map.addSource("schools-live", {
         type: "geojson",

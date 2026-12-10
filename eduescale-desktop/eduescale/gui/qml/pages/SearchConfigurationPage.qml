@@ -111,7 +111,7 @@ ScrollView {
                 filterSetsModel.append(state.searches[i])
         if (Array.isArray(state.districts)) {
             let knownDistricts = state.districts.filter(
-                code => viewModel.districtCodes.indexOf(String(code)) >= 0
+                code => Boolean(viewModel.mapDistrictProperties(String(code)))
             )
             if (knownDistricts.length !== state.districts.length)
                 console.warn("Se omitieron distritos guardados que ya no existen.")

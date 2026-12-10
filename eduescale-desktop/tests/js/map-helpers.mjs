@@ -6,7 +6,7 @@ import vm from "node:vm";
 const assets = path.join(
     path.dirname(fileURLToPath(import.meta.url)), "../../eduescale/gui/assets/maplibre"
 );
-const generated = path.join(
+const generated = process.env.EDUESCALE_MAP_BUILD_DIR || path.join(
     path.dirname(fileURLToPath(import.meta.url)), "../../.map-build"
 );
 

@@ -4,6 +4,7 @@ from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
 from eduescale.application.errors import LocationFetchError
 from eduescale.application.ports import LocationGateway
+from eduescale.gui.services.task_timings import TaskTimer
 
 LOGGER = logging.getLogger(__name__)
 
@@ -25,16 +26,22 @@ class _LocationWorker(QThread):
         self._parent_code = parent_code
 
     def run(self):
+        timer = TaskTimer("Consultar ubicaciones")
         try:
             locations = self._provider.fetch(self._kind, self._parent_code)
         except (LocationFetchError, ValueError) as error:
+            timer.finish("Fallida")
             LOGGER.exception(
                 "Failed to fetch %s for parent code %s.",
                 self._kind,
                 self._parent_code or "(none)",
             )
             self.failed.emit(self._kind, self._parent_code, str(error))
+        except Exception:
+            timer.finish("Fallida")
+            raise
         else:
+            timer.finish("Completada")
             self.loaded.emit(self._kind, self._parent_code, locations)
 
 

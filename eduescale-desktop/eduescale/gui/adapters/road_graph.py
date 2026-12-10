@@ -6,6 +6,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QRunnable, QThreadPool, Signal, Slot
 
 from eduescale.application.errors import SearchCancelled
+from eduescale.gui.services.task_timings import TaskTimer
 from eduescale.infrastructure.routing.roads import download_graph
 
 LOGGER = logging.getLogger(__name__)
@@ -29,6 +30,7 @@ class DownloadJob(QRunnable):
         self._last_total = 0
 
     def run(self):
+        timer = TaskTimer("Descargar red vial")
         try:
             download_graph(
                 self.path,
@@ -37,11 +39,13 @@ class DownloadJob(QRunnable):
                 self.signals.status.emit,
             )
         except SearchCancelled:
-            pass
+            timer.finish("Cancelada")
         except Exception as error:
+            timer.finish("Fallida")
             LOGGER.exception("Could not download the offline road graph.")
             self.signals.failed.emit(str(error))
         else:
+            timer.finish("Completada")
             self.signals.completed.emit()
         finally:
             self.signals.finished.emit()
@@ -61,8 +65,15 @@ class DownloadJob(QRunnable):
 class RoadGraphManager(QObject):
     stateChanged = Signal()
 
-    def __init__(self, data_directory: Path, parent: QObject | None = None):
+    def __init__(
+        self,
+        data_directory: Path,
+        parent: QObject | None = None,
+        *,
+        offline: bool = False,
+    ):
         super().__init__(parent)
+        self._offline = offline
         self.path = data_directory / "routing" / "peru.tar"
         self._pool = QThreadPool(self)
         self._job: DownloadJob | None = None
@@ -109,6 +120,10 @@ class RoadGraphManager(QObject):
     @Slot()
     def download(self) -> None:
         if self._busy:
+            return
+        if self._offline:
+            self._error = "La descarga no está disponible en modo offline."
+            self.stateChanged.emit()
             return
         if not self.supported:
             self._error = "Las rutas por carretera requieren Python 3.12 o superior."

@@ -26,6 +26,7 @@ dependencies = [
     "pyvalhalla>=3.9.3; python_version >= '3.12'",
     "packaging>=24.2",
     "segno>=1.6.6",
+    "typer>=0.16,<1",
 ]
 
 [tool.uv.sources]
@@ -69,7 +70,7 @@ mapdata = [
 ]
 
 [project.scripts]
-eduescale-gui = "eduescale.gui.application:main"
+eduescale-gui = "eduescale.gui.application:cli"
 eduescale-download-export = "eduescale.download_export:main"
 
 [tool.hatch.build.targets.wheel]
@@ -116,6 +117,7 @@ only-include = [
 "eduescale/gui/qml/components/StyledTextArea.qml" = "eduescale/gui/qml/components/StyledTextArea.qml"
 "eduescale/gui/qml/components/StyledTextField.qml" = "eduescale/gui/qml/components/StyledTextField.qml"
 "eduescale/gui/qml/dialogs/qmldir" = "eduescale/gui/qml/dialogs/qmldir"
+"eduescale/gui/qml/dialogs/TaskTimingsDialog.qml" = "eduescale/gui/qml/dialogs/TaskTimingsDialog.qml"
 "eduescale/gui/qml/dialogs/EduEscaleOptionsDialog.qml" = "eduescale/gui/qml/dialogs/EduEscaleOptionsDialog.qml"
 "eduescale/gui/qml/dialogs/ExportConfirmationDialog.qml" = "eduescale/gui/qml/dialogs/ExportConfirmationDialog.qml"
 "eduescale/gui/qml/dialogs/ExportHistoryDialog.qml" = "eduescale/gui/qml/dialogs/ExportHistoryDialog.qml"

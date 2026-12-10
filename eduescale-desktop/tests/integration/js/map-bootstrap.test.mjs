@@ -4,8 +4,10 @@ import vm from "node:vm";
 import { test } from "vitest";
 import { createMapContext, loadScripts } from "../../js/map-helpers.mjs";
 
-test("map instance stays private while the latest style restores its layers", async () => {
+test.each([false, true])("map bootstraps and controls styles (offline=%s)", async offline => {
     const context = createMapContext("map-styles.js");
+    context.location = {search: offline ? "?offline=1" : ""};
+    context.URLSearchParams = URLSearchParams;
     const events = new EventEmitter();
     const styleCallbacks = [];
     const styles = [];
@@ -15,6 +17,7 @@ test("map instance stays private while the latest style restores its layers", as
     const restores = [];
     let rebuilds = 0;
     let resizes = 0;
+    let initialStyle;
     const map = {
         addControl() {},
         on(event, layerOrCallback, callback) {
@@ -45,7 +48,7 @@ test("map instance stays private while the latest style restores its layers", as
     context.createTravelLayer = () => ({});
     context.addBoundaryLayers = () => { rebuilds++; };
     context.maplibregl = {
-        Map: class { constructor() { return map; } },
+        Map: class { constructor(options) { initialStyle = options.style; return map; } },
         AttributionControl: class {},
         NavigationControl: class {},
         Popup: class {},
@@ -71,6 +74,7 @@ test("map instance stays private while the latest style restores its layers", as
         Protocol: class { constructor() { this.tile = () => {}; } add() {} },
         PMTiles: class {},
     };
+    context.basemaps = {layers: () => [], namedFlavor: flavor => flavor};
     loadScripts(context, "map.js");
     await new Promise(resolve => setImmediate(resolve));
 
@@ -83,6 +87,18 @@ test("map instance stays private while the latest style restores its layers", as
     assert.equal(resizes, 1);
     context.setMapStyle("invalid");
     assert.match(errors[0], /no es válido/);
+    if (offline) {
+        assert.equal(initialStyle.layers[0].id, "background");
+        assert.equal(Object.keys(initialStyle.sources).length, 0);
+        context.setMapStyle("bright");
+        assert.match(errors[1], /modo offline/);
+        assert.equal(styles.length, 0);
+        context.setOfflineMapBase("eduescale-map://basemap");
+        context.setMapStyle("pm-light");
+        assert.equal(styles.length, 1);
+        assert.match(styles[0].glyphs, /^eduescale-map:\/\//);
+        return;
+    }
     context.setMapStyle("bright");
     context.setMapStyle("dark");
     styleCallbacks[0]();

@@ -3,9 +3,6 @@ from pathlib import Path
 from types import MappingProxyType
 
 from eduescale.application.ports import ExportType
-from eduescale.infrastructure.exports.eduescale import export_eduescale
-from eduescale.infrastructure.exports.excel import export_excel
-from eduescale.infrastructure.exports.pdf import export_pdf
 
 ExportHandler = Callable[[Path, Path, str | None, bool, bool], None]
 
@@ -17,6 +14,8 @@ def _export_excel(
     compressed: bool,
     include_google_maps: bool,
 ) -> None:
+    from eduescale.infrastructure.exports.excel import export_excel
+
     _ = password, compressed
     export_excel(database_path, output_path, include_google_maps)
 
@@ -28,6 +27,8 @@ def _export_eduescale(
     compressed: bool,
     include_google_maps: bool,
 ) -> None:
+    from eduescale.infrastructure.exports.eduescale import export_eduescale
+
     _ = include_google_maps
     export_eduescale(
         database_path,
@@ -44,6 +45,8 @@ def _export_pdf(
     compressed: bool,
     include_google_maps: bool,
 ) -> None:
+    from eduescale.infrastructure.exports.pdf import export_pdf
+
     _ = password, compressed
     export_pdf(database_path, output_path, include_google_maps)
 

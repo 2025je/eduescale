@@ -45,6 +45,7 @@ declare global {
     type MapFilter = import("maplibre-gl").ExpressionSpecification;
     type BoundaryLevel = "department" | "province" | "district";
     type MapStyleConfig =
+        | { type: "empty" }
         | { type: "style"; url: string }
         | { type: "raster"; tiles: string[]; attribution: string }
         | { type: "protomaps"; flavor: string };
@@ -71,7 +72,8 @@ declare global {
         setTravelOriginFromWeb(
             latitude: number,
             longitude: number,
-            districtName: string
+            districtName: string,
+            originRevision: number
         ): void;
         setTravelOriginDistrictFromWeb(districtName: string): void;
         reportTravelError(message: string): void;
@@ -156,6 +158,7 @@ declare global {
         readonly area: import("geojson").GeoJSON | null;
         readonly roadArea: import("geojson").GeoJSON | null;
         readonly roadCircle: import("geojson").GeoJSON | null;
+        readonly roadRadius: import("geojson").GeoJSON | null;
         readonly origin: import("maplibre-gl").LngLat | null;
         setOrigin(coordinates: number[], districtName?: string): void;
         findDistrictAtPoint(point: number[]): Promise<MapFeature | null | undefined>;
@@ -165,7 +168,8 @@ declare global {
         setTravelArea(
             area: import("geojson").GeoJSON | null,
             requestId?: number | null,
-            method?: string
+            method?: string,
+            originRevision?: number
         ): void;
         suggestDistrictsWithinTravelArea(
             includeStraight: boolean,
@@ -245,7 +249,8 @@ declare global {
         setTravelArea(
             area: import("geojson").GeoJSON | null,
             requestId?: number | null,
-            method?: string
+            method?: string,
+            originRevision?: number
         ): void;
         suggestDistrictsWithinTravelArea(
             includeStraight: boolean,

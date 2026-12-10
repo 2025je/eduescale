@@ -32,7 +32,6 @@ from eduescale.gui.adapters.download_output_parser import (
 )
 from eduescale.gui.contracts.ports import DownloadPurpose
 from eduescale.gui.services.progress import ProgressMetrics
-from eduescale.infrastructure.persistence.snapshot_import import import_snapshot
 from eduescale.infrastructure.runtime.downloader_process import downloader_command
 
 LOGGER = logging.getLogger(__name__)
@@ -613,6 +612,10 @@ class _SnapshotImportThread(QThread):
 
     def run(self) -> None:
         try:
+            from eduescale.infrastructure.persistence.snapshot_import import (
+                import_snapshot,
+            )
+
             self.result = import_snapshot(
                 self._snapshot_path,
                 self._database_path,

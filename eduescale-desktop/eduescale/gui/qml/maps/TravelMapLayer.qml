@@ -10,6 +10,7 @@ QtObject {
     required property var selectedSchoolTimer
     required property var straightControl
     required property var roadControl
+    required property var bandsControl
     required property var minutesControl
     required property var transportControl
     required property var speedControl
@@ -46,7 +47,8 @@ QtObject {
                 ? (roadControl.checked && roadReady ? "both" : "straight")
                 : "road",
             transportControl.currentIndex === 0 ? "auto" : "pedestrian",
-            speedControl.value
+            speedControl.value,
+            roadControl.checked && roadReady && bandsControl.checked
         )
     }
 

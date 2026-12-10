@@ -14,7 +14,10 @@ StyledComboBox {
     objectName: map.schoolMode ? "liveMapStyleSelector" : "mapStyleSelector"
     Layout.fillWidth: true
     implicitHeight: EduStyle.Style.mapStyleSelectorHeight
-    enabled: map.mapReady
+    enabled: map.mapReady && !map.offlineMode
+    displayText: map.offlineMode
+        ? (map.basemapController && map.basemapController.available ? "Mapa offline" : "Sin mapa base")
+        : currentText
     textRole: "label"
     valueRole: "styleKey"
     model: ListModel {

@@ -1,4 +1,7 @@
+import sqlite3
+from contextlib import closing
 from pathlib import Path
+from threading import Event
 from typing import cast
 
 import pytest
@@ -58,6 +61,177 @@ def test_create_view_model_accepts_injected_services(
             view_model._school_search_workflow._local_database_search_runner
             is local_database_search_runner
         )
+    finally:
+        view_model.shutdown()
+
+
+def test_offline_launch_uses_local_locations_and_preserves_preferences(
+    fake_location_service, fake_download_runner, tmp_path, mocker
+):
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    preferences = QSettingsDesktopPreferences(settings)
+    assert preferences.save_data_source("online")
+    assert preferences.save_theme_mode("light")
+    load = mocker.spy(fake_location_service, "load")
+    basemap_download = mocker.patch("eduescale.gui.adapters.basemap.download_basemap")
+    graph_download = mocker.patch("eduescale.gui.adapters.road_graph.download_graph")
+    view_model = create_view_model(
+        location_service=fake_location_service,
+        download_runner=fake_download_runner,
+        preferences=preferences,
+        offline_mode=True,
+        initial_theme="dark",
+    )
+    errors = []
+    view_model.errorRaised.connect(
+        lambda title, details: errors.append((title, details))
+    )
+    try:
+        assert view_model.dataSource == "offline"
+        assert view_model.themeMode == "dark"
+        assert view_model.darkTheme
+        assert preferences.data_source() == "online"
+        assert preferences.theme_mode() == "light"
+        load.assert_not_called()
+        view_model.setDataSource("online")
+        assert view_model.dataSource == "offline"
+        assert not view_model.updateOfflineDatabase("file:///unused.sqlite3")
+        assert len(errors) == 2
+        assert all("offline" in title.lower() for title, _ in errors)
+        assert fake_download_runner.started_requests == []
+        assert preferences.data_source() == "online"
+        view_model._basemap.download()
+        view_model._travel_times._graph.download()
+        view_model._updates.check()
+        assert "offline" in view_model._basemap.error
+        assert "offline" in view_model._travel_times._graph.error
+        assert "offline" in view_model._updates.status
+        basemap_download.assert_not_called()
+        graph_download.assert_not_called()
+    finally:
+        view_model.shutdown()
+
+
+def test_initial_database_metadata_does_not_block_and_ignores_stale_results(
+    fake_location_service, tmp_path, qtbot, mocker
+):
+    database_path = tmp_path / "offline.sqlite3"
+    database_path.touch()
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    settings.setValue("data/offlineDatabasePath", str(database_path))
+    use_cases = mocker.Mock(spec=OfflineDatabaseUseCases)
+    started, release = Event(), Event()
+    metadata = {
+        "unique_records": "1",
+        "total_records": "1",
+        "pages": "1",
+        "updated_at": "2026-01-01T00:00:00Z",
+    }
+
+    def read_metadata(path):
+        started.set()
+        assert release.wait(10)
+        return metadata
+
+    use_cases.read_metadata.side_effect = read_metadata
+    view_model = create_view_model(
+        location_service=fake_location_service,
+        preferences=QSettingsDesktopPreferences(settings),
+        offline_database_use_cases=use_cases,
+    )
+    try:
+        assert not started.is_set()
+        assert "Leyendo estadísticas" in view_model.offlineDatabaseStats
+        qtbot.waitUntil(started.is_set, timeout=5000)
+        newer = dict(metadata, unique_records="2", total_records="2")
+        view_model._database_published(database_path, newer)
+        release.set()
+        qtbot.waitUntil(
+            lambda: view_model._initial_database_metadata_worker is None, timeout=5000
+        )
+        assert "2 colegios" in view_model.offlineDatabaseStats
+    finally:
+        release.set()
+        view_model.shutdown()
+
+
+def test_initial_database_metadata_failure_is_visible(
+    fake_location_service, tmp_path, qtbot, mocker
+):
+    database_path = tmp_path / "offline.sqlite3"
+    database_path.touch()
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    settings.setValue("data/offlineDatabasePath", str(database_path))
+    use_cases = mocker.Mock(spec=OfflineDatabaseUseCases)
+    use_cases.read_metadata.side_effect = ValueError("Base dañada")
+    view_model = create_view_model(
+        location_service=fake_location_service,
+        preferences=QSettingsDesktopPreferences(settings),
+        offline_database_use_cases=use_cases,
+    )
+    try:
+        qtbot.waitUntil(
+            lambda: "No se pudieron leer" in view_model.offlineDatabaseStats,
+            timeout=5000,
+        )
+    finally:
+        view_model.shutdown()
+
+
+def test_initial_database_metadata_updates_stats(
+    fake_location_service, tmp_path, qtbot, mocker
+):
+    database_path = tmp_path / "offline.sqlite3"
+    database_path.touch()
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    settings.setValue("data/offlineDatabasePath", str(database_path))
+    use_cases = mocker.Mock(spec=OfflineDatabaseUseCases)
+    use_cases.read_metadata.return_value = {
+        "unique_records": "1",
+        "total_records": "1",
+        "pages": "1",
+        "updated_at": "2026-01-01T00:00:00Z",
+    }
+    view_model = create_view_model(
+        location_service=fake_location_service,
+        preferences=QSettingsDesktopPreferences(settings),
+        offline_database_use_cases=use_cases,
+    )
+    try:
+        qtbot.waitUntil(lambda: "1 colegio" in view_model.offlineDatabaseStats)
+        use_cases.read_metadata.assert_called_once_with(database_path)
+    finally:
+        view_model.shutdown()
+
+
+def test_initial_database_metadata_uses_real_offline_repository(
+    fake_location_service, tmp_path, qtbot
+):
+    database_path = tmp_path / "offline.sqlite3"
+    with closing(sqlite3.connect(database_path)) as database:
+        database.execute(
+            "CREATE TABLE records(region TEXT, province TEXT, district TEXT, payload TEXT)"
+        )
+        database.execute("INSERT INTO records VALUES ('Lima', 'Lima', 'Lima', '{}')")
+        database.execute("CREATE TABLE metadata(key TEXT, value TEXT)")
+        database.executemany(
+            "INSERT INTO metadata VALUES (?, ?)",
+            [
+                ("unique_records", "1"),
+                ("total_records", "1"),
+                ("pages", "1"),
+                ("updated_at", "2026-01-01T00:00:00Z"),
+            ],
+        )
+        database.commit()
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    settings.setValue("data/offlineDatabasePath", str(database_path))
+    view_model = create_view_model(
+        location_service=fake_location_service,
+        preferences=QSettingsDesktopPreferences(settings),
+    )
+    try:
+        qtbot.waitUntil(lambda: "1 colegio" in view_model.offlineDatabaseStats)
     finally:
         view_model.shutdown()
 

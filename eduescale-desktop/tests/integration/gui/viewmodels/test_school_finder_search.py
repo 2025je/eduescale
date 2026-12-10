@@ -1,8 +1,35 @@
 import logging
 
+import pytest
 from PySide6.QtCore import QUrl
 
 from eduescale.gui.services.progress import ProgressMetrics
+
+
+@pytest.mark.parametrize(
+    ("result", "outcome"),
+    [("success", "Completada"), ("failure", "Fallida"), ("cancel", "Cancelada")],
+)
+def test_search_records_final_outcome(
+    view_model_components, tmp_path, caplog, result, outcome
+):
+    view_model, runner, _ = view_model_components
+    with caplog.at_level(logging.INFO, logger="eduescale.task_timings"):
+        view_model.startSearch(
+            QUrl.fromLocalFile(str(tmp_path / "request.xlsx")).toString(),
+            [{"management": "publica", "level": "primaria"}],
+        )
+        if result == "success":
+            runner.completed.emit(str(tmp_path / "schools.sqlite3"), 1, 1, 1)
+        elif result == "failure":
+            runner.failed.emit("Error", "Sin conexión")
+        else:
+            view_model.cancelOperation()
+            runner.cancelled.emit()
+    records = [r for r in caplog.records if r.name == "eduescale.task_timings"]
+    assert len(records) == 1
+    assert records[0].task_name == "Búsqueda en ESCALE"
+    assert records[0].task_outcome == outcome
 
 
 def test_management_selection_is_required(view_model_components):

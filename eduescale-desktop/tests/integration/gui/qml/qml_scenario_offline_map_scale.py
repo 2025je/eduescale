@@ -6,7 +6,10 @@ import tracemalloc
 from pathlib import Path
 
 from PySide6.QtCore import Q_ARG, QMetaObject, QUrl
-from qml_smoke_common import (
+
+from eduescale.application.schools.school_map import school_id_for_record
+
+from .qml_smoke_common import (
     child,
     disable_map_travel_suggestions,
     district_map,
@@ -14,8 +17,6 @@ from qml_smoke_common import (
     view_model_errors,
     wait_for_web_check,
 )
-
-from eduescale.application.schools.school_map import school_id_for_record
 
 
 def _record(index):

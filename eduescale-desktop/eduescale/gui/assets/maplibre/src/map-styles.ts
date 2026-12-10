@@ -1,4 +1,5 @@
 const MAP_STYLES: Record<string, MapStyleConfig> = {
+    empty: {type: "empty"},
     liberty: {
         type: "style",
         url: "https://tiles.openfreemap.org/styles/liberty"
@@ -74,6 +75,12 @@ function protomapsStyle(flavor: string): import("maplibre-gl").StyleSpecificatio
 function mapStyleDefinition(
     styleConfig: MapStyleConfig
 ): string | import("maplibre-gl").StyleSpecification {
+    if (styleConfig.type === "empty")
+        return {
+            version: 8,
+            sources: {},
+            layers: [{id: "background", type: "background", paint: {"background-color": "#e8edf2"}}]
+        };
     if (styleConfig.type === "protomaps")
         return protomapsStyle(styleConfig.flavor);
     if (styleConfig.type === "style")

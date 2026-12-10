@@ -10,6 +10,7 @@ QtObject {
     required property var minutesControl
     required property var straightControl
     required property var roadControl
+    required property var bandsControl
     required property var transportControl
     required property var speedControl
 
@@ -34,6 +35,7 @@ QtObject {
             minutes: minutesControl.value,
             straight: straightControl.checked,
             road: roadControl.checked,
+            roadBands: bandsControl.checked,
             transport: transportControl.currentIndex,
             speed: speedControl.value
         }))
@@ -60,6 +62,8 @@ QtObject {
             straightControl.checked = state.straight
         if (typeof state.road === "boolean")
             roadControl.checked = state.road
+        if (typeof state.roadBands === "boolean")
+            bandsControl.checked = state.roadBands
         if (state.transport === 0 || state.transport === 1)
             transportControl.currentIndex = state.transport
         if (Number.isInteger(state.speed) && state.speed >= 1 && state.speed <= 200)

@@ -136,6 +136,7 @@ class TravelTimeController(QObject):
         self.stateChanged.emit()
 
     @Slot(float, float, int, str, str, int)
+    @Slot(float, float, int, str, str, int, bool)
     def calculate(
         self,
         latitude: float,
@@ -144,6 +145,7 @@ class TravelTimeController(QObject):
         method: str,
         transport: str,
         speed: int,
+        bands: bool = False,
     ) -> None:
         self.invalidate()
         if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
@@ -168,6 +170,7 @@ class TravelTimeController(QObject):
                 speed,
                 self._graph.path,
                 self._road_cache,
+                bands,
             )
             job.signals.areaReady.connect(self._area_ready)
             job.signals.completed.connect(self._completed)
@@ -497,9 +500,15 @@ class TravelTimeController(QObject):
 
 
 class TravelTimes(QObject):
-    def __init__(self, data_directory: Path, parent: QObject | None = None):
+    def __init__(
+        self,
+        data_directory: Path,
+        parent: QObject | None = None,
+        *,
+        offline: bool = False,
+    ):
         super().__init__(parent)
-        self._graph = RoadGraphManager(data_directory, self)
+        self._graph = RoadGraphManager(data_directory, self, offline=offline)
         self._offline = TravelTimeController(self._graph, self)
         self._results = TravelTimeController(self._graph, self)
 

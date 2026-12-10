@@ -1,5 +1,6 @@
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 from PySide6.QtCore import (
@@ -8,14 +9,15 @@ from PySide6.QtCore import (
     QPointF,
     Qt,
 )
-from qml_smoke_common import (
+from shiboken6 import delete
+
+from .qml_smoke_common import (
     child,
     qml_warnings,
     view_model,
     wait_for_frame,
     window,
 )
-from shiboken6 import delete
 
 
 def run(qtbot):
@@ -25,6 +27,42 @@ def run(qtbot):
     backup_log = log_directory / "eduescale.log.1"
     active_log.write_text("primer mensaje\n", encoding="utf-8")
     backup_log.write_text("mensaje anterior\n", encoding="utf-8")
+    timings_button = child("openTaskTimingsButton")
+    timings_dialog = child("taskTimingsDialog")
+    timings_content = child("taskTimingsContent")
+    window.resize(560, 600)
+    wait_for_frame(qtbot)
+    header = child("dashboardHeader")
+    assert (
+        timings_button.mapToItem(header, QPointF(timings_button.width(), 0)).x()
+        <= header.width()
+    )
+    theme = child("themeModeSelector")
+    assert theme.mapToItem(header, QPointF(theme.width(), 0)).x() <= header.width()
+    assert child("brandTitle").width() > 0
+    timings_button.click()
+    qtbot.waitUntil(lambda: timings_dialog.property("visible"))
+    assert timings_content.property("text") == ""
+    timing = json.dumps(
+        {
+            "logger": "eduescale.task_timings",
+            "timestamp": "2026-11-19T15:00:00Z",
+            "task_name": "Búsqueda",
+            "task_outcome": "Completada",
+            "task_duration_seconds": 1.234,
+        }
+    )
+    active_log.write_text(timing + "\n", encoding="utf-8")
+    qtbot.waitUntil(lambda: "1.234 s" in timings_content.property("text"), timeout=5000)
+    local_timestamp = datetime(2026, 11, 19, 15, tzinfo=timezone.utc).astimezone()
+    assert local_timestamp.isoformat(sep=" ") in timings_content.property("text")
+    child("closeTaskTimingsButton").click()
+    qtbot.waitUntil(lambda: not timings_dialog.property("visible"))
+    timings_button.click()
+    qtbot.waitUntil(lambda: "Búsqueda" in timings_content.property("text"))
+    child("closeTaskTimingsButton").click()
+    qtbot.waitUntil(lambda: not timings_dialog.property("visible"))
+    active_log.write_text("primer mensaje\n", encoding="utf-8")
     logs_button = child("openLogsButton")
     logs_dialog = child("logViewerDialog")
     log_selector = child("logFileSelector")
@@ -108,6 +146,7 @@ def run(qtbot):
     backup_log.write_text(structured_log, encoding="utf-8")
     view_model.logViewer.refresh()
     qtbot.waitUntil(lambda: "WARNING" in log_content.property("text"))
+    assert local_timestamp.isoformat(sep=" ") in log_content.property("text")
     assert "Mensaje estructurado" in log_content.property("text")
     assert "😀operation: search" in log_content.property("text")
     assert structured_log not in log_content.property("text")

@@ -7,6 +7,7 @@ from eduescale_contracts.eduescale import EDUESCALE_FORMAT_VERSION
 from PySide6.QtCore import (
     Property,
     QObject,
+    QTimer,
     QUrl,
     Signal,
     Slot,
@@ -21,6 +22,7 @@ from eduescale.application.export_policy import (
 from eduescale.application.models import OfflineDatabaseLocationSummary
 from eduescale.gui.adapters.about import load_about_info
 from eduescale.gui.adapters.basemap import BasemapManager
+from eduescale.gui.adapters.local_database import InitialDatabaseMetadataWorker
 from eduescale.gui.adapters.school_qr import school_navigation_qr_codes
 from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
@@ -49,6 +51,7 @@ from eduescale.gui.viewmodels.locations import LocationSelectionViewModel
 from eduescale.gui.viewmodels.log_viewer import LogViewerViewModel
 from eduescale.gui.viewmodels.offline_map import OfflineMapViewModel
 from eduescale.gui.viewmodels.search_operations import SearchOperationsViewModel
+from eduescale.gui.viewmodels.task_timings import TaskTimingsViewModel
 from eduescale.gui.viewmodels.travel_district_suggestion_model import (
     TravelDistrictSuggestionModel,
 )
@@ -97,8 +100,11 @@ class SchoolFinderViewModel(QObject):
         data_directory: Path,
         travel_times: TravelTimes,
         basemap: BasemapManager | None = None,
+        offline_mode: bool = False,
+        initial_theme: str | None = None,
     ):
         super().__init__(parent)
+        self._shutdown = False
         self._basemap = basemap or BasemapManager(data_directory, parent=self)
         if export_runner is None:
             raise ValueError("El runner de exportación es obligatorio.")
@@ -118,36 +124,35 @@ class SchoolFinderViewModel(QObject):
         self._district_map_catalog = district_map_catalog
         self._data_directory = data_directory
         self._log_viewer = LogViewerViewModel(data_directory / "logs", self)
-        self._updates = UpdateViewModel(self)
+        self._task_timings = TaskTimingsViewModel(data_directory / "logs", self)
+        self._offline_mode = offline_mode
+        self._updates = UpdateViewModel(self, offline=offline_mode)
         self._preferences = preferences
         self._saved_search_service = saved_search_service
-        self._appearance = AppearanceViewModel(preferences, self)
+        self._appearance = AppearanceViewModel(
+            preferences, self, initial_theme=initial_theme
+        )
         self._appearance.themeModeChanged.connect(self.themeModeChanged.emit)
         self._appearance.darkThemeChanged.connect(self.darkThemeChanged.emit)
         self._appearance.errorRaised.connect(self.errorRaised.emit)
-        self._data_source: DataSource = preferences.data_source()
+        self._data_source: DataSource = (
+            "offline" if offline_mode else preferences.data_source()
+        )
         self._offline_database_path = preferences.offline_database_path()
         self._offline_database_stats = self._database_stats_text(
             self._offline_database_path
         )
+        self._initial_database_metadata_worker: InitialDatabaseMetadataWorker | None = (
+            None
+        )
+        self._initial_database_metadata_pending = True
         self._offline_database_location_summary = OfflineDatabaseLocationSummary()
         if (
             self._offline_database_path is not None
             and self._offline_database_path.is_file()
         ):
-            try:
-                self._offline_database_stats = self._database_stats_text(
-                    self._offline_database_path,
-                    self._offline_database_use_cases.read_metadata(
-                        self._offline_database_path
-                    ),
-                )
-            except (DataAccessError, OSError, TypeError, ValueError) as error:
-                LOGGER.error(
-                    "Could not read offline database statistics for %s: %s",
-                    self._offline_database_path,
-                    error,
-                )
+            self._offline_database_stats = "Leyendo estadísticas de la base local..."
+            QTimer.singleShot(0, self._start_initial_database_metadata)
         self._locations = LocationSelectionViewModel(
             location_service, district_map_catalog, self._data_source, self
         )
@@ -204,9 +209,56 @@ class SchoolFinderViewModel(QObject):
         LOGGER.info("Loaded local district boundary data.")
         self._locations.reload(self._data_source)
 
+    def _start_initial_database_metadata(self) -> None:
+        path = self._offline_database_path
+        if not self._initial_database_metadata_pending or path is None:
+            return
+        worker = InitialDatabaseMetadataWorker(self._offline_database_use_cases, path)
+        worker.completed.connect(self._initial_database_metadata_loaded)
+        worker.failed.connect(self._initial_database_metadata_failed)
+        worker.finished.connect(self._initial_database_metadata_finished)
+        self._initial_database_metadata_worker = worker
+        worker.start()
+
+    @Slot(object, object)
+    def _initial_database_metadata_loaded(
+        self, path: Path, metadata: dict[str, str]
+    ) -> None:
+        if (
+            not self._initial_database_metadata_pending
+            or path != self._offline_database_path
+        ):
+            return
+        self._initial_database_metadata_pending = False
+        self._offline_database_stats = self._database_stats_text(path, metadata)
+        self.stateChanged.emit()
+
+    @Slot(object, str)
+    def _initial_database_metadata_failed(self, path: Path, error: str) -> None:
+        if (
+            self._initial_database_metadata_pending
+            and path == self._offline_database_path
+        ):
+            self._initial_database_metadata_pending = False
+            self._offline_database_stats = (
+                "No se pudieron leer las estadísticas de la base local."
+            )
+            self.stateChanged.emit()
+
+    @Slot()
+    def _initial_database_metadata_finished(self) -> None:
+        worker = self.sender()
+        if worker is self._initial_database_metadata_worker:
+            self._initial_database_metadata_worker = None
+            worker.deleteLater()
+
     @Property(QObject, constant=True)
     def logViewer(self) -> QObject:
         return self._log_viewer
+
+    @Property(QObject, constant=True)
+    def taskTimings(self) -> QObject:
+        return self._task_timings
 
     @Property(QObject, constant=True)
     def updates(self) -> QObject:
@@ -403,6 +455,10 @@ class SchoolFinderViewModel(QObject):
     def dataSource(self):
         return self._data_source
 
+    @Property(bool, constant=True)
+    def offlineMode(self) -> bool:
+        return self._offline_mode
+
     @Property(str, notify=stateChanged)
     def offlineDatabaseName(self):
         if self._offline_database_path is None:
@@ -483,6 +539,11 @@ class SchoolFinderViewModel(QObject):
 
     @Slot(str)
     def setDataSource(self, source: str):
+        if self._offline_mode and source == "online":
+            self.errorRaised.emit(
+                "Modo offline", "ESCALE en línea no está disponible en modo offline."
+            )
+            return
         if source not in {"online", "offline"}:
             self.errorRaised.emit(
                 "Fuente no válida",
@@ -503,6 +564,7 @@ class SchoolFinderViewModel(QObject):
         if not self._preferences.save_data_source(selected_source):
             LOGGER.error("No se pudo guardar la fuente de datos.")
         if selected_source == "offline":
+            self._initial_database_metadata_pending = False
             path = self._offline_database_path
             metadata = None
             stats_error = False
@@ -569,6 +631,7 @@ class SchoolFinderViewModel(QObject):
             return False
 
         self._offline_database_path = database_path
+        self._initial_database_metadata_pending = False
         self._offline_database_stats = self._database_stats_text(
             database_path,
             metadata,
@@ -703,6 +766,11 @@ class SchoolFinderViewModel(QObject):
 
     @Slot(str, result=bool)
     def updateOfflineDatabase(self, output_url: str) -> bool:
+        if self._offline_mode:
+            self.errorRaised.emit(
+                "Modo offline", "La actualización de la base requiere conexión."
+            )
+            return False
         return self._operations.update_database(output_url)
 
     @Slot()
@@ -711,6 +779,7 @@ class SchoolFinderViewModel(QObject):
 
     @Slot(object, object)
     def _database_published(self, target_path: Path, metadata: dict[str, str]) -> None:
+        self._initial_database_metadata_pending = False
         self._offline_database_path = target_path
         self._refresh_offline_map()
         self._offline_database_stats = self._database_stats_text(
@@ -750,9 +819,22 @@ class SchoolFinderViewModel(QObject):
 
     @Slot()
     def shutdown(self):
+        if self._shutdown:
+            return
+        self._shutdown = True
+        self._task_timings.shutdown()
+        self._updates.shutdown()
+        self._initial_database_metadata_pending = False
+        worker = self._initial_database_metadata_worker
+        if worker is not None:
+            worker.wait()
+            worker.deleteLater()
+            self._initial_database_metadata_worker = None
         self._offline_map_runner.shutdown()
         self._travel_times.shutdown()
         self._basemap.shutdown()
         self._export_runner.shutdown()
         self._school_search_workflow.shutdown()
+        self._exports.shutdown()
+        self._operations.shutdown()
         self._location_service.shutdown()

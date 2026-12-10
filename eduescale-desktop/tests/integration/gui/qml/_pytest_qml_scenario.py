@@ -15,8 +15,8 @@ def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
         "argv",
         ["pytest", "qrc:/eduescale/gui/qml/Main.qml", settings_path, str(assets_path)],
     )
-    common = importlib.import_module("qml_smoke_common")
-    module = importlib.import_module(f"qml_scenario_{scenario}")
+    common = importlib.import_module(".qml_smoke_common", package=__package__)
+    module = importlib.import_module(f".qml_scenario_{scenario}", package=__package__)
     try:
         cache_root = Path(
             QStandardPaths.writableLocation(
@@ -29,7 +29,12 @@ def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
             )
         )
         for name in ("districtMapWebView", "liveSchoolsMapWebView"):
-            profile = common.child(name).property("profile")
+            webview = common.window.findChild(common.QObject, name)
+            if name == "liveSchoolsMapWebView" and scenario == "startup":
+                assert webview is None
+                continue
+            assert webview is not None
+            profile = webview.property("profile")
             assert Path(profile.property("cachePath")).is_relative_to(cache_root)
             assert Path(profile.property("persistentStoragePath")).is_relative_to(
                 storage_root
@@ -40,6 +45,9 @@ def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
             common.view_model.shutdown()
 
     messages = "\n".join(record.message for record in qtlog.records)
+    if scenario == "offline_launch":
+        assert "AJAXError" not in messages
+        assert "TypeError" not in messages
     for warning in (
         'Binding loop detected for property "height"',
         'Binding loop detected for property "contentHeight"',

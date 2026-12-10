@@ -6,7 +6,10 @@ from PySide6.QtCore import (
     QPointF,
     QUrl,
 )
-from qml_smoke_common import (
+
+from eduescale.gui.services.progress import ProgressMetrics
+
+from .qml_smoke_common import (
     child,
     clear_saved_searches_button,
     download_runner,
@@ -22,8 +25,6 @@ from qml_smoke_common import (
     wait_for_frame,
     window,
 )
-
-from eduescale.gui.services.progress import ProgressMetrics
 
 
 def run(qtbot):

@@ -17,13 +17,15 @@ def _default_log_directory() -> Path:
     return application_data_directory() / "logs"
 
 
-def configure_logging(directory: Path | None = None) -> Path:
+def configure_logging(
+    directory: Path | None = None, *, level: int = logging.INFO
+) -> Path:
     log_directory = _default_log_directory() if directory is None else directory
     log_directory.mkdir(parents=True, exist_ok=True)
     log_path = log_directory / LOG_FILE_NAME
 
     logger = logging.getLogger("eduescale")
-    logger.setLevel(logging.INFO)
+    logger.setLevel(level)
     has_handler = any(
         isinstance(handler, RotatingFileHandler)
         and Path(handler.baseFilename) == log_path.resolve()

@@ -1,8 +1,12 @@
 import json
 import os
+import threading
 
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject
-from qml_smoke_common import (
+from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QTimer
+
+from eduescale.gui.adapters import travel_jobs
+
+from .qml_smoke_common import (
     child,
     district_map,
     district_webview,
@@ -21,6 +25,7 @@ def run(qtbot):
     primary = child("primaryLevel")
     cluster = child("selectionSchoolClusterCheckBox")
     minutes = child("travelMinutes")
+    bands = district_map.findChild(QObject, "travelBandsCheckBox")
     speed = child("travelSpeed")
     transport = child("travelTransport")
     style = child("mapStyleSelector")
@@ -31,8 +36,11 @@ def run(qtbot):
     district = child("districtCombo")
     results_map = child("liveSchoolsMap")
     results_minutes = results_map.findChild(QObject, "travelMinutes")
+    results_bands = results_map.findChild(QObject, "travelBandsCheckBox")
     results_cluster = child("liveSchoolClusterCheckBox")
     if phase == "write":
+        assert not bands.property("checked")
+        assert not results_bands.property("checked")
         qtbot.waitUntil(lambda: district_map.property("mapReady"), timeout=10000)
         window.setProperty("windowStateReady", True)
         window.resize(1030, 700)
@@ -65,9 +73,11 @@ def run(qtbot):
         )
         cluster.setProperty("checked", True)
         minutes.setProperty("value", 37)
+        bands.setProperty("checked", True)
         transport.setProperty("currentIndex", 1)
         speed.setProperty("value", 8)
         results_minutes.setProperty("value", 23)
+        results_bands.setProperty("checked", True)
         results_cluster.setProperty("checked", True)
         options.setProperty("compressed", True)
         child("eduEscalePasswordField").setProperty("text", "never-persist-this")
@@ -114,10 +124,12 @@ def run(qtbot):
         assert style.property("currentValue") == "dark"
         assert cluster.property("checked")
         assert minutes.property("value") == 37
+        assert bands.property("checked")
         assert transport.property("currentIndex") == 1
         assert speed.property("value") == 8
         assert options.property("compressed")
         assert results_minutes.property("value") == 23
+        assert results_bands.property("checked")
         assert results_cluster.property("checked")
         wait_for_web_condition(
             qtbot,
@@ -128,3 +140,38 @@ def run(qtbot):
             " && Math.abs(map.getCenter().lat + 10) < 0.01",
             "La cámara del mapa no se restauró",
         )
+        graph = view_model._travel_times._graph
+        if graph.supported:
+            graph.path.parent.mkdir(parents=True, exist_ok=True)
+            graph.path.touch()
+            started = threading.Event()
+            release = threading.Event()
+            original_road_area = travel_jobs.road_area
+
+            def slow_road_area(*args, **kwargs):
+                started.set()
+                if not release.wait(10):
+                    raise TimeoutError("El cálculo de prueba no fue liberado.")
+                return {
+                    "type": "FeatureCollection",
+                    "features": [
+                        travel_jobs.straight_line_area((-12.05, -77.03), 3600, 20)
+                    ],
+                }
+
+            travel_jobs.road_area = slow_road_area
+            try:
+                graph.stateChanged.emit()
+                assert QMetaObject.invokeMethod(
+                    district_webview,
+                    "runJavaScript",
+                    Q_ARG(str, "travelLayer.setOrigin([-77.03, -12.05])"),
+                )
+                qtbot.waitUntil(started.is_set, timeout=10000)
+                assert view_model._travel_times.offline_controller.busy
+                QTimer.singleShot(0, public.click)
+                qtbot.waitUntil(lambda: not public.property("checked"), timeout=2000)
+                assert view_model._travel_times.offline_controller.busy
+            finally:
+                release.set()
+                travel_jobs.road_area = original_road_area

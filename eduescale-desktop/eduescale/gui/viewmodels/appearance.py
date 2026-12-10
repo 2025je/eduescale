@@ -14,11 +14,23 @@ class AppearanceViewModel(QObject):
     errorRaised = Signal(str, str)
 
     def __init__(
-        self, preferences: DesktopPreferencesPort, parent: QObject | None = None
+        self,
+        preferences: DesktopPreferencesPort,
+        parent: QObject | None = None,
+        *,
+        initial_theme: str | None = None,
     ):
         super().__init__(parent)
         self._preferences = preferences
-        self.theme_mode = preferences.theme_mode()
+        if initial_theme is not None and initial_theme not in (
+            "system",
+            "light",
+            "dark",
+        ):
+            raise ValueError(f"Tema no válido: {initial_theme}")
+        self.theme_mode = (
+            initial_theme if initial_theme is not None else preferences.theme_mode()
+        )
         self.dark_theme = self._effective_dark_theme()
         application = QGuiApplication.instance()
         if isinstance(application, QGuiApplication):

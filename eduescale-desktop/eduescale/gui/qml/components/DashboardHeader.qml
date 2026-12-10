@@ -9,6 +9,7 @@ Frame {
 
     property var viewModel: null
     signal logsRequested()
+    signal timingsRequested()
     signal historyRequested()
     signal aboutRequested()
 
@@ -60,14 +61,26 @@ Frame {
 
         LogsButton {
             objectName: "openLogsButton"
+            text: root.width < 950 ? "" : "Registros"
             Layout.alignment: Qt.AlignVCenter
             onClicked: root.logsRequested()
         }
 
         StyledButton {
+            objectName: "openTaskTimingsButton"
+            iconName: "schedule"
+            text: root.width < 950 ? "" : "Tiempos"
+            Accessible.name: "Ver tiempos de tareas"
+            ToolTip.visible: hovered
+            ToolTip.text: "Ver tiempos de tareas"
+            Layout.alignment: Qt.AlignVCenter
+            onClicked: root.timingsRequested()
+        }
+
+        StyledButton {
             objectName: "exportHistoryButton"
             iconName: "assignment"
-            text: "Historial"
+            text: root.width < 950 ? "" : "Historial"
             Accessible.name: "Ver historial de exportaciones"
             Layout.alignment: Qt.AlignVCenter
             onClicked: root.historyRequested()
@@ -76,7 +89,7 @@ Frame {
         StyledButton {
             objectName: "aboutButton"
             iconName: "info"
-            text: "Acerca de"
+            text: root.width < 950 ? "" : "Acerca de"
             Accessible.name: "Ver información, licencia y componentes de terceros"
             Layout.alignment: Qt.AlignVCenter
             onClicked: root.aboutRequested()

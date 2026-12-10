@@ -1,11 +1,12 @@
 import json
+import logging
 import sys
 import threading
 
 import pytest
 
 from eduescale.application.errors import SearchCancelled
-from eduescale.domain.travel_time import straight_line_area
+from eduescale.domain.travel_time import straight_line_area, straight_line_seconds
 from eduescale.gui.adapters import travel_time
 from eduescale.gui.adapters.road_graph import DownloadJob, RoadGraphManager
 from eduescale.gui.adapters.travel_jobs import SchoolMetricsJob, TravelJob
@@ -31,6 +32,39 @@ def test_travel_jobs_are_not_reexported_from_controller_module():
         assert not hasattr(travel_time, name)
 
 
+@pytest.mark.parametrize(
+    ("mode", "outcome"),
+    [("success", "Completada"), ("failure", "Fallida"), ("cancel", "Cancelada")],
+)
+def test_travel_job_records_outcome_without_location_details(
+    tmp_path, mocker, caplog, mode, outcome
+):
+    if mode == "failure":
+        mocker.patch(
+            "eduescale.gui.adapters.travel_jobs.road_area",
+            side_effect=OSError("sensitive details"),
+        )
+    job = TravelJob(
+        1,
+        (-12, -77),
+        3600,
+        "road" if mode == "failure" else "straight",
+        "auto",
+        40,
+        tmp_path,
+    )
+    if mode == "cancel":
+        job.cancelled.set()
+    with caplog.at_level(logging.INFO, logger="eduescale.task_timings"):
+        job.run()
+    records = [r for r in caplog.records if r.name == "eduescale.task_timings"]
+    assert len(records) == 1
+    assert records[0].task_outcome == outcome
+    assert records[0].task_name == "Calcular área de alcance"
+    assert "-77" not in records[0].getMessage()
+    assert "sensitive details" not in records[0].getMessage()
+
+
 def test_travel_job_only_generates_area(tmp_path, mocker, qtbot):
     expected_area = {
         "type": "FeatureCollection",
@@ -53,6 +87,32 @@ def test_travel_job_only_generates_area(tmp_path, mocker, qtbot):
     assert [method for method, _area in areas] == ["road-circle", "road"]
     assert areas[1][1] == expected_area
     assert completed.args == [1]
+
+
+def test_banded_travel_job_emits_five_kilometer_radius(tmp_path, mocker, qtbot):
+    origin = (-12, -77)
+    area = {
+        "type": "FeatureCollection",
+        "features": [straight_line_area(origin, 3600, 20)],
+    }
+    road = mocker.patch(
+        "eduescale.gui.adapters.travel_jobs.road_area", return_value=area
+    )
+    job = TravelJob(1, origin, 3600, "road", "auto", 40, tmp_path, bands=True)
+    areas = []
+    job.signals.areaReady.connect(
+        lambda _request, method, data, _timings: areas.append(
+            (method, json.loads(data))
+        )
+    )
+
+    with qtbot.waitSignal(job.signals.completed, timeout=5000):
+        job.run()
+
+    assert road.call_args.kwargs["bands"] is True
+    assert [method for method, _ in areas] == ["road-radius", "road"]
+    point = areas[0][1]["geometry"]["coordinates"][0][0]
+    assert straight_line_seconds(origin, (point[1], point[0]), 5) == pytest.approx(3600)
 
 
 def test_controller_discards_outdated_area(controller, mocker, qtbot):
@@ -320,6 +380,16 @@ def test_district_metrics_keep_straight_values_when_road_graph_is_missing(
         else "requieren Python 3.12 o superior"
     )
     assert expected_error in metrics["road"]["error"]
+
+
+def test_offline_graph_manager_does_not_download(tmp_path, mocker):
+    manager = RoadGraphManager(tmp_path, offline=True)
+    download = mocker.patch("eduescale.gui.adapters.road_graph.download_graph")
+    manager.download()
+    download.assert_not_called()
+    assert not manager.busy
+    assert "offline" in manager.error
+    manager.shutdown()
 
 
 def test_graph_manager_download_reports_progress_and_completion(graph, mocker, qtbot):

@@ -14,7 +14,12 @@ from PySide6.QtCore import (
     Qt,
     QUrl,
 )
-from qml_smoke_common import (
+
+from eduescale.application.schools.school_map import SchoolMapAccumulator
+from eduescale.gui.adapters import travel_jobs as travel_time_adapter
+from eduescale.infrastructure.persistence import local_database
+
+from .qml_smoke_common import (
     assert_map_maximizes,
     child,
     disable_map_travel_suggestions,
@@ -33,10 +38,6 @@ from qml_smoke_common import (
     wait_for_web_condition,
     window,
 )
-
-from eduescale.application.schools.school_map import SchoolMapAccumulator
-from eduescale.gui.adapters import travel_jobs as travel_time_adapter
-from eduescale.infrastructure.persistence import local_database
 
 
 def run(qtbot):
@@ -284,6 +285,43 @@ def run(qtbot):
         "travelLayer.area && travelLayer.roadArea === null",
         "No se mostró la línea recta sin red vial",
     )
+    window.resize(560, 600)
+    wait_for_frame(qtbot)
+    district_map.findChild(QObject, "selectionTravelButton").click()
+    bands_checkbox = district_map.findChild(QObject, "travelBandsCheckBox")
+    bands_checkbox.click()
+    legend = district_map.findChild(QObject, "travelBandsLegend")
+    assert legend.property("visible"), "La leyenda debe aparecer sin red vial"
+    popup_legend = district_map.findChild(QObject, "travelBandsPopupLegend")
+    assert popup_legend.property("visible"), "El panel debe mostrar la leyenda"
+    assert popup_legend.height() >= 130 and popup_legend.width() >= 100
+    status = popup_legend.findChild(QObject, "travelBandsStatus")
+    assert status.property("visible")
+    assert "red vial" in status.property("text") or "Python 3.12" in status.property(
+        "text"
+    )
+    assert district_map.setProperty("travelHasOrigin", False)
+    assert "punto de partida" in status.property("text")
+    assert district_map.setProperty("travelHasOrigin", True)
+    popup = district_map.findChild(QObject, "travelTimePopup")
+    scroll = popup.property("contentItem")
+    qtbot.waitUntil(
+        lambda: (
+            popup_legend.mapToItem(scroll, QPointF(0, 0)).y() >= 0
+            and popup_legend.mapToItem(scroll, QPointF(0, popup_legend.height())).y()
+            <= scroll.height()
+        ),
+        timeout=5000,
+    )
+    assert QMetaObject.invokeMethod(popup, "close")
+    qtbot.waitUntil(lambda: not popup.property("visible"))
+    assert legend.property("visible")
+    assert legend.height() >= 70 and legend.width() >= 100
+    assert legend.y() + legend.height() <= map_surface.height() - 36
+    bands_checkbox.click()
+    assert not legend.property("visible")
+    window.resize(1280, 720)
+    wait_for_frame(qtbot)
     qtbot.waitUntil(
         lambda: (
             not (
@@ -485,10 +523,29 @@ def run(qtbot):
         road_requests = []
 
         def fake_road_area(
-            _graph, origin, minutes, transport, _cancelled, *, cache, timings
+            _graph,
+            origin,
+            minutes,
+            transport,
+            _cancelled,
+            *,
+            cache,
+            timings,
+            bands=False,
         ):
             road_requests.append((origin, minutes, transport))
+            if origin == (-12.4, -77.4):
+                raise ValueError("No se encontró una ruta de prueba")
             timings(0.25, 1.5)
+            if bands:
+                features = []
+                for band in (4, 3, 2, 1):
+                    feature = travel_time_adapter.straight_line_area(
+                        origin, minutes * 60 * band / 4, 40
+                    )
+                    feature["properties"]["travelBand"] = band
+                    features.append(feature)
+                return {"type": "FeatureCollection", "features": features}
             return {
                 "type": "FeatureCollection",
                 "features": [
@@ -530,7 +587,104 @@ def run(qtbot):
                 " && map.getLayer('travel-road-circle-outline')",
                 "Faltan áreas de alcance",
             )
+            bands_checkbox = district_map.findChild(QObject, "travelBandsCheckBox")
+            legend = district_map.findChild(QObject, "travelBandsLegend")
+            assert not bands_checkbox.property("checked")
+            assert not legend.property("visible")
+            bands_checkbox.click()
+            qtbot.waitUntil(
+                lambda: legend.property("visible") and not controller.busy,
+                timeout=10000,
+            )
+            wait_for_offline_condition(
+                "travelLayer.roadArea && travelLayer.roadArea.features.length === 4"
+                " && travelLayer.roadRadius && !travelLayer.roadCircle"
+                " && map.getLayer('travel-road-radius-outline')",
+                "No se mostraron las zonas por tiempo y el radio de 5 km",
+            )
+            previous_revision = district_map.property("travelOriginRevision")
+            assert QMetaObject.invokeMethod(
+                district_webview,
+                "runJavaScript",
+                Q_ARG(
+                    str,
+                    "travelLayer.setOrigin([-77.4, -12.4], 'Origen de prueba');",
+                ),
+            )
+            qtbot.waitUntil(
+                lambda: (
+                    not controller.busy
+                    and "No se encontró una ruta de prueba" in controller.status
+                ),
+                timeout=10000,
+            )
+            assert not district_map.property("travelBandsReady")
+            failure_status = legend.findChild(QObject, "travelBandsStatus")
+            assert failure_status.property("visible")
+            assert "No se encontró una ruta de prueba" in failure_status.property(
+                "text"
+            )
+            wait_for_offline_condition(
+                "travelLayer.area && travelLayer.area.geometry.coordinates[0][0][0] === -77.4"
+                " && !travelLayer.roadArea && !travelLayer.roadRadius",
+                "Se conservaron zonas del origen anterior tras fallar la ruta",
+            )
+            assert QMetaObject.invokeMethod(
+                district_webview,
+                "runJavaScript",
+                Q_ARG(
+                    str,
+                    "window.setTravelArea({type:'FeatureCollection',features:[]},"
+                    f"null,'road',{previous_revision});",
+                ),
+            )
+            wait_for_offline_condition(
+                "travelLayer.roadArea === null",
+                "Se aceptó un área atrasada del origen anterior",
+            )
+            set_origin_and_wait(
+                qtbot, district_webview, district_map, controller, -77.2, -12.1
+            )
+            qtbot.waitUntil(lambda: legend.property("visible"), timeout=10000)
+            assert not legend.findChild(QObject, "travelBandsStatus").property(
+                "visible"
+            )
             minutes = district_map.findChild(QObject, "travelMinutes")
+            assert minutes.setProperty("value", 61)
+            qtbot.waitUntil(
+                lambda: (
+                    legend.property("visible")
+                    and not controller.busy
+                    and road_requests[-1][1] == 61
+                ),
+                timeout=10000,
+            )
+
+            def visual_children(item):
+                for child_item in item.childItems():
+                    yield child_item
+                    yield from visual_children(child_item)
+
+            legend_labels = {
+                item.property("text")
+                for item in visual_children(legend)
+                if item.objectName() == "travelBandLegendItem"
+            }
+            assert legend_labels == {
+                "Hasta 15.25 min",
+                "Hasta 30.5 min",
+                "Hasta 45.75 min",
+                "Hasta 61 min",
+            }, legend_labels
+            bands_checkbox.click()
+            qtbot.waitUntil(
+                lambda: not legend.property("visible") and not controller.busy,
+                timeout=10000,
+            )
+            wait_for_offline_condition(
+                "travelLayer.roadArea && travelLayer.roadCircle && !travelLayer.roadRadius",
+                "No se restauró el área vial habitual",
+            )
             assert minutes.setProperty("value", 121)
             qtbot.waitUntil(
                 lambda: controller.hasArea and not controller.busy, timeout=5000
@@ -539,6 +693,11 @@ def run(qtbot):
             assert district_map.findChild(QObject, "travelRoadTimeWarning").property(
                 "visible"
             )
+            bands_checkbox.click()
+            status = legend.findChild(QObject, "travelBandsStatus")
+            assert status.property("visible")
+            assert "120 minutos" in status.property("text")
+            bands_checkbox.click()
             wait_for_offline_condition(
                 "travelLayer.area && travelLayer.roadArea === null && travelLayer.roadCircle === null",
                 "El límite vial debe conservar solo línea recta",

@@ -15,6 +15,7 @@ from eduescale.domain.travel_time import (
     straight_line_area,
     straight_line_seconds,
 )
+from eduescale.gui.services.task_timings import TaskTimer
 from eduescale.infrastructure.routing.roads import (
     RoadActorCache,
     road_area,
@@ -43,6 +44,7 @@ class TravelJob(QRunnable):
         speed: float,
         graph: Path,
         cache: RoadActorCache | None = None,
+        bands: bool = False,
     ):
         super().__init__()
         self.request_id = request_id
@@ -53,11 +55,13 @@ class TravelJob(QRunnable):
         self.speed = speed
         self.graph = graph
         self.cache = cache or RoadActorCache()
+        self.bands = bands
         self.queued_at = perf_counter()
         self.cancelled = threading.Event()
         self.signals = _TravelSignals()
 
     def run(self):
+        timer = TaskTimer("Calcular área de alcance")
         try:
             calculator = CalculateTravelArea(straight_line_area)
             if self.cancelled.is_set():
@@ -88,16 +92,24 @@ class TravelJob(QRunnable):
                         cancelled,
                         cache=self.cache,
                         timings=timings,
+                        **({"bands": True} if self.bands else {}),
                     ),
                 )
-                self._publish_area("road-circle", circle)
+                if self.bands:
+                    self._publish_area(
+                        "road-radius", straight_line_area(self.origin, 3600, 5)
+                    )
+                else:
+                    self._publish_area("road-circle", circle)
                 self._publish_area("road", area, measurements)
             if self.cancelled.is_set():
                 raise SearchCancelled
+            timer.finish("Completada")
             self.signals.completed.emit(self.request_id)
         except SearchCancelled:
-            pass
+            timer.finish("Cancelada")
         except Exception as error:
+            timer.finish("Fallida")
             LOGGER.exception("Could not calculate the school travel area.")
             self.signals.failed.emit(self.request_id, str(error))
         finally:
@@ -153,6 +165,8 @@ class SchoolMetricsJob(QRunnable):
         self.signals = _SchoolMetricsSignals()
 
     def run(self):
+        timer = TaskTimer("Calcular ruta al colegio")
+        failed = False
         try:
             calculator = CalculateSchoolTravel(straight_line_seconds)
             for method in self.methods:
@@ -188,6 +202,7 @@ class SchoolMetricsJob(QRunnable):
                 except SearchCancelled:
                     raise
                 except Exception as error:
+                    failed = True
                     LOGGER.exception(
                         "Could not calculate the selected school's %s travel metrics.",
                         method,
@@ -196,7 +211,12 @@ class SchoolMetricsJob(QRunnable):
                         self.request_id, self.school_id, method, str(error)
                     )
         except SearchCancelled:
-            pass
+            timer.finish("Cancelada")
+        except Exception:
+            timer.finish("Fallida")
+            raise
+        else:
+            timer.finish("Fallida" if failed else "Completada")
         finally:
             self.signals.finished.emit(self.request_id)
 
@@ -232,6 +252,8 @@ class DistrictMetricsJob(QRunnable):
         self.signals = _DistrictMetricsSignals()
 
     def run(self):
+        timer = TaskTimer("Calcular rutas a distritos")
+        failed = bool(self.road_error)
         metrics: dict[str, dict[str, dict[str, float | str]]] = {}
         try:
             calculator = CalculateSchoolTravel(straight_line_seconds)
@@ -249,6 +271,7 @@ class DistrictMetricsJob(QRunnable):
                         "seconds": seconds,
                     }
                 except Exception as error:
+                    failed = True
                     LOGGER.exception(
                         "Could not calculate straight-line metrics for district %s.",
                         code,
@@ -281,6 +304,7 @@ class DistrictMetricsJob(QRunnable):
                 except SearchCancelled:
                     raise
                 except Exception as error:
+                    failed = True
                     LOGGER.exception("Could not calculate district road metrics.")
                     for code, _ in self.destinations:
                         metrics[code]["road"] = {
@@ -291,6 +315,8 @@ class DistrictMetricsJob(QRunnable):
                     for (code, _), route in zip(
                         self.destinations, road_results, strict=True
                     ):
+                        if route is None:
+                            failed = True
                         metrics[code]["road"] = (
                             {
                                 "state": "error",
@@ -307,9 +333,12 @@ class DistrictMetricsJob(QRunnable):
                 raise SearchCancelled
             self.signals.completed.emit(self.request_id, metrics)
         except SearchCancelled:
-            pass
+            timer.finish("Cancelada")
         except Exception as error:
+            timer.finish("Fallida")
             LOGGER.exception("Could not calculate travel metrics for districts.")
             self.signals.failed.emit(self.request_id, str(error))
+        else:
+            timer.finish("Fallida" if failed else "Completada")
         finally:
             self.signals.finished.emit(self.request_id)

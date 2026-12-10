@@ -1,7 +1,8 @@
 (() => {
     let map: import("maplibre-gl").Map | null = null;
     let bridge: MapBridge | null = null;
-    let currentMapStyle = "osm";
+    const offlineMode = new URLSearchParams(location.search).get("offline") === "1";
+    let currentMapStyle = offlineMode ? "empty" : "osm";
     let mapStyleChangeId = 0;
     let pendingError = "";
     let popup: import("maplibre-gl").Popup | null = null;
@@ -55,6 +56,10 @@
         const styleConfig = MAP_STYLES[styleKey];
         if (!styleConfig) {
             reportError(new Error("El estilo de mapa seleccionado no es válido."));
+            return;
+        }
+        if (offlineMode && styleConfig.type !== "empty" && styleConfig.type !== "protomaps") {
+            reportError(new Error("Los estilos en línea no están disponibles en modo offline."));
             return;
         }
         if (!map || (!force && styleKey === currentMapStyle))

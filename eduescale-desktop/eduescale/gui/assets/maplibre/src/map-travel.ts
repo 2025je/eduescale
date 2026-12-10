@@ -7,6 +7,7 @@ window.createTravelLayer = function(
         travelArea: null as import("geojson").GeoJSON | null,
         travelRoadArea: null as import("geojson").GeoJSON | null,
         travelRoadCircle: null as import("geojson").GeoJSON | null,
+        travelRoadRadius: null as import("geojson").GeoJSON | null,
         travelRenderMeasurement: null as TravelRenderMeasurement | null,
         travelOriginMarker: null as import("maplibre-gl").Marker | null,
         travelOriginLookupId: 0,
@@ -19,6 +20,7 @@ window.createTravelLayer = function(
         districtName = ""
     ) {
         const lookupId = ++travelState.travelOriginLookupId;
+        clearTravelAreas();
         if (!travelState.travelOriginMarker) {
             travelState.travelOriginMarker = new maplibregl.Marker({color: "#D14333", draggable: true})
                 .setLngLat(coordinates).addTo(getMap());
@@ -30,7 +32,7 @@ window.createTravelLayer = function(
             travelState.travelOriginMarker.setLngLat(coordinates);
         }
         getBridge().setTravelOriginFromWeb(
-            coordinates[1], coordinates[0], districtName || ""
+            coordinates[1], coordinates[0], districtName || "", lookupId
         );
         if (!districtName) {
             findDistrictAtPoint(coordinates).then(feature => {
@@ -89,6 +91,7 @@ window.createTravelLayer = function(
         if (!travelState.travelEnabled) {
             pickTravelOrigin("");
             travelState.travelOriginLookupId++;
+            clearTravelAreas();
             if (travelState.travelOriginMarker) {
                 travelState.travelOriginMarker.remove();
                 travelState.travelOriginMarker = null;
@@ -108,14 +111,22 @@ window.createTravelLayer = function(
     function setTravelArea(
         area: import("geojson").GeoJSON | null,
         requestId?: number | null,
-        method = ""
+        method = "",
+        originRevision?: number
     ) {
+        if (originRevision !== undefined
+                && originRevision !== travelState.travelOriginLookupId)
+            return;
         const road = method === "road";
         const circle = method === "road-circle";
-        const sourceId = circle ? "travel-road-circle" : road ? "travel-road-area" : "travel-area";
+        const radius = method === "road-radius";
+        const sourceId = radius ? "travel-road-radius" : circle ? "travel-road-circle"
+            : road ? "travel-road-area" : "travel-area";
         if (requestId != null || !area)
             stopTravelRenderMeasurement();
-        if (circle)
+        if (radius)
+            travelState.travelRoadRadius = area;
+        else if (circle)
             travelState.travelRoadCircle = area;
         else if (road)
             travelState.travelRoadArea = area;
@@ -171,6 +182,13 @@ window.createTravelLayer = function(
         source.setData(area);
     };
 
+    function clearTravelAreas() {
+        setTravelArea(null);
+        setTravelArea(null, null, "road");
+        setTravelArea(null, null, "road-circle");
+        setTravelArea(null, null, "road-radius");
+    }
+
     function suggestDistrictsWithinTravelArea(
         includeStraight: boolean,
         includeRoad: boolean
@@ -207,6 +225,7 @@ window.createTravelLayer = function(
         get area() { return travelState.travelArea; },
         get roadArea() { return travelState.travelRoadArea; },
         get roadCircle() { return travelState.travelRoadCircle; },
+        get roadRadius() { return travelState.travelRoadRadius; },
         get origin() {
             return travelState.travelOriginMarker
                 ? travelState.travelOriginMarker.getLngLat() : null;

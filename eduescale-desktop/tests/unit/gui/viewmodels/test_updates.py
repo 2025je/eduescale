@@ -1,4 +1,5 @@
 import json
+import logging
 from types import SimpleNamespace
 
 import pytest
@@ -31,6 +32,15 @@ def update_model():
     return updates.UpdateViewModel(current_version="0.1.0")
 
 
+def test_offline_check_does_not_access_network(mocker):
+    model = updates.UpdateViewModel(current_version="0.1.0", offline=True)
+    get = mocker.patch.object(model._network, "get")
+    model.check()
+    get.assert_not_called()
+    assert not model.busy
+    assert "offline" in model.status
+
+
 def release(version, *, name=None, **extra):
     return {
         "tag_name": f"desktop-v{version}",
@@ -46,8 +56,9 @@ def release(version, *, name=None, **extra):
 
 
 def test_selects_highest_desktop_release_across_pages_and_opens_official_url(
-    update_model, mocker, qtbot
+    update_model, mocker, qtbot, caplog
 ):
+    caplog.set_level(logging.INFO, logger="eduescale.task_timings")
     first = FakeReply([{"tag_name": "vial-peru"}] * 99 + [release("0.2.0")])
     second = FakeReply(
         [
@@ -73,12 +84,15 @@ def test_selects_highest_desktop_release_across_pages_and_opens_official_url(
     assert get.call_count == 1
     with qtbot.assertNotEmitted(update_model.stateChanged):
         first.finished.emit()
+    assert not [r for r in caplog.records if r.name == "eduescale.task_timings"]
     assert update_model.busy
     assert get.call_count == 2
     with qtbot.waitSignal(update_model.stateChanged, timeout=5000):
         second.finished.emit()
 
     assert not update_model.busy
+    timing = [r for r in caplog.records if r.name == "eduescale.task_timings"]
+    assert len(timing) == 1 and timing[0].task_outcome == "Completada"
     assert update_model.available
     assert "0.10.0" in update_model.status
     assert update_model.notes == "Novedades de Desktop"

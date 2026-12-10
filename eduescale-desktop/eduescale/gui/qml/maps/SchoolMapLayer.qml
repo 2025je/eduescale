@@ -77,7 +77,7 @@ QtObject {
     }
 
     function fitSchoolLocationsIfReady() {
-        if (!schoolFitPending || pendingSchoolBatches.length)
+        if (!map.mapReady || !schoolFitPending || pendingSchoolBatches.length)
             return
         schoolFitPending = false
         mapView.runJavaScript("window.fitSchoolFeatures()")

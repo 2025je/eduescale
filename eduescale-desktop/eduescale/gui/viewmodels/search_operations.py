@@ -19,6 +19,7 @@ from eduescale.gui.services.school_search_workflow import (
     SchoolSearchWorkflowPort,
     SearchProgress,
 )
+from eduescale.gui.services.task_timings import TaskOutcome, TaskTimer
 from eduescale.gui.viewmodels.exports import ExportViewModel
 
 LOGGER = logging.getLogger(__name__)
@@ -62,6 +63,7 @@ class SearchOperationsViewModel(QObject):
         self._get_school_details = GetSchoolDetails(self._school_map)
         self.school_table = SchoolTableModel(self)
         self._database_update_target: Path | None = None
+        self._task_timer: TaskTimer | None = None
         workflow.started.connect(self._started)
         workflow.progressChanged.connect(self._progress)
         workflow.schoolsReceived.connect(self._receive_school_batch)
@@ -125,7 +127,16 @@ class SearchOperationsViewModel(QObject):
                 "filter_count": len(request.filter_sets),
             },
         )
-        self._workflow.start_search(request, data_source)
+        self._task_timer = TaskTimer(
+            "Búsqueda en base offline"
+            if data_source == "offline"
+            else "Búsqueda en ESCALE"
+        )
+        try:
+            self._workflow.start_search(request, data_source)
+        except Exception:
+            self._finish_task("Fallida")
+            raise
 
     def update_database(self, output_url: str) -> bool:
         if self.running or self._exports.running:
@@ -161,8 +172,18 @@ class SearchOperationsViewModel(QObject):
         self.status_text = "Consultando el total de registros de ESCALE..."
         self.stateChanged.emit()
         LOGGER.info("Updating offline database at %s.", database_path)
-        self._workflow.start_database_update(database_path)
+        self._task_timer = TaskTimer("Actualizar base offline")
+        try:
+            self._workflow.start_database_update(database_path)
+        except Exception:
+            self._finish_task("Fallida")
+            raise
         return True
+
+    def _finish_task(self, outcome: TaskOutcome) -> None:
+        if self._task_timer is not None:
+            self._task_timer.finish(outcome)
+            self._task_timer = None
 
     def cancel(self) -> None:
         if self.running and not self.cancel_requested:
@@ -170,6 +191,9 @@ class SearchOperationsViewModel(QObject):
             self.cancel_requested = True
             self.stateChanged.emit()
             self._workflow.cancel()
+
+    def shutdown(self) -> None:
+        self._finish_task("Cancelada")
 
     def export_started(self, message: str) -> None:
         self.progress_visible = True
@@ -258,6 +282,7 @@ class SearchOperationsViewModel(QObject):
     def _search_completed(
         self, database_path: str, total: int, records: int, pages: int, offline: bool
     ) -> None:
+        self._finish_task("Completada")
         LOGGER.info(
             "%s completed: %d unique records across %d pages; data=%s",
             "Offline search" if offline else "Extraction",
@@ -289,6 +314,7 @@ class SearchOperationsViewModel(QObject):
 
     @Slot(str)
     def _cancelled(self, operation: str) -> None:
+        self._finish_task("Cancelada")
         if operation == "database_update":
             LOGGER.info("Offline database update cancelled; existing data preserved.")
             self._database_update_target = None
@@ -321,6 +347,7 @@ class SearchOperationsViewModel(QObject):
 
     @Slot(str, str, str)
     def _failed(self, operation: str, title: str, details: str) -> None:
+        self._finish_task("Fallida")
         LOGGER.error("%s failed (%s): %s", operation, title, details)
         if operation == "database_update":
             self._database_update_target = None
@@ -364,6 +391,7 @@ class SearchOperationsViewModel(QObject):
                 pages=pages,
             )
         except (DataAccessError, OSError, TypeError, ValueError) as error:
+            self._finish_task("Fallida")
             LOGGER.exception("Could not publish offline database %s.", target_path)
             self._database_update_target = None
             self.running = False
@@ -377,6 +405,7 @@ class SearchOperationsViewModel(QObject):
             self.databasePublishFailed.emit()
             return
 
+        self._finish_task("Completada")
         LOGGER.info(
             "Offline database update completed: %d unique records across %d pages.",
             records,

@@ -4,7 +4,8 @@ from pathlib import Path
 
 import PySide6
 import pytest
-from qt_test_environment import isolate_qt_test_storage
+
+from .qt_test_environment import isolate_qt_test_storage
 
 _PYSIDE_DLL_SEARCH_HANDLES = []
 if os.name == "nt":

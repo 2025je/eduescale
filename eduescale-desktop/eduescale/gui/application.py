@@ -4,7 +4,10 @@ import logging
 import sqlite3
 import sys
 from collections.abc import Callable
+from enum import Enum
+from typing import Annotated
 
+import typer
 from dependency_injector import containers, providers
 from PySide6.QtCore import (
     QMetaObject,
@@ -20,6 +23,7 @@ from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from eduescale.application.export_policy import eduescale_application_version
 from eduescale.application.exports.export_eduescale import ExportEduEscale
 from eduescale.application.exports.export_excel import ExportExcel
 from eduescale.application.exports.export_pdf import ExportPdf
@@ -86,13 +90,14 @@ from eduescale.gui.services.school_search_workflow import (
     SchoolSearchWorkflow,
     SchoolSearchWorkflowPort,
 )
+from eduescale.gui.services.task_timings import TaskTimer
 from eduescale.gui.viewmodels import SchoolFinderViewModel
 from eduescale.infrastructure.exports.gateway import FilesystemExportGateway
 from eduescale.infrastructure.persistence.checkpoints import (
     DownloadCheckpointGateway,
 )
-from eduescale.infrastructure.persistence.local_database import (
-    SqliteOfflineDatabaseRepository,
+from eduescale.infrastructure.persistence.deferred_local_database import (
+    DeferredOfflineDatabaseRepository,
 )
 from eduescale.infrastructure.runtime.logging_config import configure_logging
 from eduescale.infrastructure.runtime.paths import (
@@ -118,6 +123,8 @@ def configure_source_app_id() -> None:
 
 
 class ApplicationContainer(containers.DeclarativeContainer):
+    offline_mode = providers.Object(False)
+    initial_theme: providers.Object[str | None] = providers.Object(None)
     settings = providers.Singleton(QSettings)
     location_gateway = providers.Singleton(ESCALELocationProvider)
     location_service = providers.Factory(
@@ -144,7 +151,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         ExportRunner,
         use_case=export_data,
     )
-    offline_database_repository = providers.Singleton(SqliteOfflineDatabaseRepository)
+    offline_database_repository = providers.Singleton(DeferredOfflineDatabaseRepository)
     inspect_database = providers.Singleton(
         InspectDatabase, repository=offline_database_repository
     )
@@ -178,8 +185,12 @@ class ApplicationContainer(containers.DeclarativeContainer):
     )
     data_directory = providers.Callable(application_data_directory)
     cache_directory = providers.Callable(application_cache_directory)
-    travel_times = providers.Factory(TravelTimes, data_directory=cache_directory)
-    basemap = providers.Factory(BasemapManager, data_directory=cache_directory)
+    travel_times = providers.Factory(
+        TravelTimes, data_directory=cache_directory, offline=offline_mode
+    )
+    basemap = providers.Factory(
+        BasemapManager, data_directory=cache_directory, offline=offline_mode
+    )
     export_history_store = providers.Factory(
         QSettingsExportHistoryStore,
         settings=settings,
@@ -221,6 +232,8 @@ class ApplicationContainer(containers.DeclarativeContainer):
         data_directory=data_directory,
         travel_times=travel_times,
         basemap=basemap,
+        offline_mode=offline_mode,
+        initial_theme=initial_theme,
     )
 
 
@@ -310,8 +323,13 @@ def create_view_model(
     export_request_service: ExportRequestServicePort | None = None,
     school_search_workflow: SchoolSearchWorkflowPort | None = None,
     offline_map_runner: OfflineMapRunnerPort | None = None,
+    *,
+    offline_mode: bool = False,
+    initial_theme: str | None = None,
 ) -> SchoolFinderViewModel:
     container = ApplicationContainer()
+    container.offline_mode.override(providers.Object(offline_mode))
+    container.initial_theme.override(providers.Object(initial_theme))
     if location_service is not None:
         container.location_service.override(providers.Object(location_service))
     if download_runner is not None:
@@ -356,8 +374,17 @@ def create_view_model(
 
 
 def main(
-    view_model_factory: Callable[[], SchoolFinderViewModel] = create_view_model,
+    view_model_factory: Callable[[], SchoolFinderViewModel] | None = None,
+    *,
+    tray_enabled: bool = False,
+    qt_arguments: list[str] | None = None,
+    log_level: int = logging.INFO,
+    start_minimized: bool = False,
+    restore_window: bool = True,
+    theme: str | None = None,
+    offline: bool = False,
 ) -> int:
+    startup_timer = TaskTimer("Iniciar interfaz")
     qSetMessagePattern(QT_MESSAGE_PATTERN)
     previous_qt_handler = qInstallMessageHandler(log_qt_message)
     try:
@@ -365,13 +392,14 @@ def main(
         register_basemap_scheme()
         QtWebEngineQuick.initialize()
         QQuickStyle.setStyle("Universal")
-        application = QApplication(sys.argv)
+        application = QApplication(sys.argv if qt_arguments is None else qt_arguments)
         application.setOrganizationName("2025je")
         application.setApplicationName("EduEscale")
         application.setApplicationDisplayName("Buscador de colegios - ESCALE")
         try:
             data_directory, cache_directory = prepare_standard_paths(QSettings())
         except (OSError, sqlite3.Error) as error:
+            startup_timer.finish("Fallida")
             LOGGER.exception("Could not migrate application data.")
             QMessageBox.critical(
                 None,
@@ -380,24 +408,32 @@ def main(
             )
             return 1
         set_application_directories(data_directory, cache_directory)
-        log_path = configure_logging()
+        log_path = configure_logging(level=log_level)
         LOGGER.info("Starting EduEscale; log file: %s", log_path)
         if not configure_application_font(application):
+            startup_timer.finish("Fallida")
             return 1
         if not configure_material_symbols_font():
+            startup_timer.finish("Fallida")
             return 1
         if not configure_application_icon(application):
+            startup_timer.finish("Fallida")
             return 1
         engine = QQmlApplicationEngine()
         engine.addImportPath(resource_url("qml").toString())
-        view_model = view_model_factory()
-        tray = create_system_tray(application, view_model)
+        view_model = (
+            view_model_factory()
+            if view_model_factory is not None
+            else create_view_model(offline_mode=offline, initial_theme=theme)
+        )
+        tray = create_system_tray(application, view_model) if tray_enabled else None
         engine.setInitialProperties(
             {"viewModel": view_model, "trayController": tray, "visible": False}
         )
         qml_url = resource_url("qml/Main.qml")
         engine.load(qml_url)
         if not engine.rootObjects():
+            startup_timer.finish("Fallida")
             LOGGER.error(
                 "Could not load the main QML interface from %s", qml_url.toString()
             )
@@ -406,17 +442,33 @@ def main(
         window = engine.rootObjects()[0]
         if not isinstance(window, QQuickWindow):
             raise TypeError("The main QML root must be a QQuickWindow.")
+
+        def first_frame() -> None:
+            startup_timer.finish("Completada")
+            window.frameSwapped.disconnect(first_frame)
+
+        window.frameSwapped.connect(first_frame)
         window.create()
         window.setIcon(application.windowIcon())
         if tray is not None:
             tray.set_window(window)
-        window_state = json.loads(view_model.loadUiState("window"))
-        restore_window_position(window, application, window_state)
+        window_state = (
+            json.loads(view_model.loadUiState("window")) if restore_window else {}
+        )
+        if restore_window:
+            restore_window_position(window, application, window_state)
+        else:
+            window.resize(1280, 760)
         if not window.setProperty(
             "windowNormalX", window.x()
         ) or not window.setProperty("windowNormalY", window.y()):
             raise RuntimeError("Could not initialize the normal window position.")
-        if window_state.get("maximized") is True:
+        if start_minimized and tray is not None and tray.hideToTray():
+            window.frameSwapped.disconnect(first_frame)
+            startup_timer.finish("Completada")
+        elif start_minimized:
+            window.showMinimized()
+        elif window_state.get("maximized") is True:
             window.showMaximized()
         else:
             window.show()
@@ -428,15 +480,108 @@ def main(
                 LOGGER.error("Could not save UI state before exiting.")
 
         application.aboutToQuit.connect(save_ui_state_on_exit)
+        application.aboutToQuit.connect(view_model.shutdown)
         exit_code = application.exec()
         LOGGER.info("EduEscale exited with code %d.", exit_code)
         return exit_code
     except Exception:
+        startup_timer.finish("Fallida")
         LOGGER.exception("EduEscale terminated unexpectedly.")
         raise
     finally:
+        startup_timer.finish("Cancelada")
         qInstallMessageHandler(previous_qt_handler)
 
 
+app = typer.Typer(
+    add_completion=False,
+    pretty_exceptions_enable=False,
+    context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
+)
+
+
+class LogLevel(str, Enum):
+    debug = "DEBUG"
+    info = "INFO"
+    warning = "WARNING"
+    error = "ERROR"
+    critical = "CRITICAL"
+
+
+class Theme(str, Enum):
+    system = "system"
+    light = "light"
+    dark = "dark"
+
+
+def _show_version(value: bool) -> None:
+    if value:
+        typer.echo(f"EduEscale {eduescale_application_version()}")
+        raise typer.Exit()
+
+
+@app.command()
+def launch(
+    ctx: typer.Context,
+    tray: Annotated[
+        bool,
+        typer.Option("--tray", help="Activar el icono de la bandeja del sistema."),
+    ] = False,
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            callback=_show_version,
+            is_eager=True,
+            help="Mostrar la versión y salir.",
+        ),
+    ] = False,
+    log_level: Annotated[
+        LogLevel,
+        typer.Option(
+            "--log-level", case_sensitive=False, help="Nivel de los registros."
+        ),
+    ] = LogLevel.info,
+    start_minimized: Annotated[
+        bool,
+        typer.Option("--start-minimized", help="Iniciar minimizada o en la bandeja."),
+    ] = False,
+    theme: Annotated[
+        Theme | None,
+        typer.Option(
+            "--theme", case_sensitive=False, help="Tema inicial de esta ejecución."
+        ),
+    ] = None,
+    no_restore_window: Annotated[
+        bool,
+        typer.Option(
+            "--no-restore-window",
+            help="No restaurar la posición ni el tamaño de la ventana.",
+        ),
+    ] = False,
+    offline: Annotated[
+        bool,
+        typer.Option(
+            "--offline", help="Desactivar las funciones de red de la aplicación."
+        ),
+    ] = False,
+) -> None:
+    raise typer.Exit(
+        code=main(
+            tray_enabled=tray,
+            qt_arguments=[sys.argv[0], *ctx.args],
+            log_level=getattr(logging, log_level.value),
+            start_minimized=start_minimized,
+            restore_window=not no_restore_window,
+            theme=theme.value if theme is not None else None,
+            offline=offline,
+        )
+    )
+
+
+def cli() -> None:
+    app()
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    cli()

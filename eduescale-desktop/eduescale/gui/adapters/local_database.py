@@ -11,9 +11,40 @@ from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
 from eduescale.domain.offline_search import LocalSearchFilter
+from eduescale.gui.contracts.ports import OfflineDatabaseUseCasesPort
 from eduescale.gui.services.progress import ProgressMetrics
+from eduescale.gui.services.task_timings import TaskTimer
 
 LOGGER = logging.getLogger(__name__)
+
+
+class InitialDatabaseMetadataWorker(QThread):
+    completed = Signal(object, object)
+    failed = Signal(object, str)
+
+    def __init__(self, use_cases: OfflineDatabaseUseCasesPort, database_path: Path):
+        super().__init__()
+        self._use_cases = use_cases
+        self._database_path = database_path
+
+    def run(self):
+        timer = TaskTimer("Comprobar estadísticas de la base offline")
+        try:
+            metadata = self._use_cases.read_metadata(self._database_path)
+        except (DataAccessError, OSError, TypeError, ValueError) as error:
+            timer.finish("Fallida")
+            LOGGER.error(
+                "Could not read offline database statistics for %s: %s",
+                self._database_path,
+                error,
+            )
+            self.failed.emit(self._database_path, str(error))
+        except Exception:
+            timer.finish("Fallida")
+            raise
+        else:
+            timer.finish("Completada")
+            self.completed.emit(self._database_path, metadata)
 
 
 class _LocalSearchWorker(QThread):

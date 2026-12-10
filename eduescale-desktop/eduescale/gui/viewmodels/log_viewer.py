@@ -11,6 +11,7 @@ from PySide6.QtCore import Property, QObject, Signal, Slot
 from PySide6.QtQuick import QQuickTextDocument
 
 from eduescale.gui.adapters.log_highlighter import LogHighlighter
+from eduescale.gui.services.log_timestamps import local_log_timestamp
 from eduescale.infrastructure.runtime.logging_config import (
     LOG_BACKUP_COUNT,
     LOG_FILE_NAME,
@@ -117,6 +118,8 @@ def _format_log_text(content: str) -> str:
         for key in ("timestamp", "level", "logger"):
             if key in record:
                 value = str(record[key])
+                if key == "timestamp":
+                    value = local_log_timestamp(value)
                 header.append(value.upper() if key == "level" else value)
         event = record["event"]
         details = [

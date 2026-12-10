@@ -10,6 +10,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from eduescale.application.export_policy import eduescale_application_version
+from eduescale.gui.services.task_timings import TaskTimer
 
 LOGGER = logging.getLogger(__name__)
 RELEASES_API = "https://api.github.com/repos/2025je/eduescale/releases"
@@ -72,9 +73,11 @@ class UpdateViewModel(QObject):
         *,
         network: QNetworkAccessManager | None = None,
         current_version: str | None = None,
+        offline: bool = False,
     ) -> None:
         super().__init__(parent)
         self._network = network or QNetworkAccessManager(self)
+        self._offline = offline
         self._current_version = Version(
             current_version
             if current_version is not None
@@ -85,6 +88,7 @@ class UpdateViewModel(QObject):
         self._release: DesktopRelease | None = None
         self._latest: DesktopRelease | None = None
         self._page = 0
+        self._task_timer: TaskTimer | None = None
 
     @Property(bool, notify=stateChanged)
     def busy(self) -> bool:
@@ -109,13 +113,25 @@ class UpdateViewModel(QObject):
     def check(self) -> None:
         if self._busy:
             return
+        if self._offline:
+            self._status = "Las actualizaciones no están disponibles en modo offline."
+            self.stateChanged.emit()
+            return
+        self._task_timer = TaskTimer("Buscar actualizaciones")
         self._busy = True
         self._status = "Consultando GitHub…"
         self._release = None
         self._latest = None
         self._page = 0
         self.stateChanged.emit()
-        self._request_page()
+        try:
+            self._request_page()
+        except Exception:
+            self._task_timer.finish("Fallida")
+            self._task_timer = None
+            self._busy = False
+            self.stateChanged.emit()
+            raise
 
     def _request_page(self) -> None:
         self._page += 1
@@ -155,12 +171,24 @@ class UpdateViewModel(QObject):
             else:
                 self._status = "Ya tienes la última versión publicada de Desktop."
         except (TypeError, ValueError, UnicodeDecodeError) as error:
+            if self._task_timer is not None:
+                self._task_timer.finish("Fallida")
+                self._task_timer = None
             LOGGER.warning("Could not check desktop updates: %s", error)
             self._status = str(error)
+        else:
+            if self._task_timer is not None:
+                self._task_timer.finish("Completada")
+                self._task_timer = None
         finally:
             reply.deleteLater()
         self._busy = False
         self.stateChanged.emit()
+
+    def shutdown(self) -> None:
+        if self._task_timer is not None:
+            self._task_timer.finish("Cancelada")
+            self._task_timer = None
 
     @Slot()
     def openRelease(self) -> None:

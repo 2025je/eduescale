@@ -7,9 +7,11 @@ from PySide6.QtCore import (
     QMetaObject,
     QObject,
     QPointF,
+    Qt,
 )
 from PySide6.QtGui import QImageReader, QRawFont
-from qml_smoke_common import (
+
+from .qml_smoke_common import (
     action_bar,
     action_buttons,
     action_surface,
@@ -25,6 +27,7 @@ from qml_smoke_common import (
     dashboard_header,
     dashboard_shell,
     department_combo,
+    disable_map_travel_suggestions,
     district_combo,
     district_map,
     district_webview,
@@ -70,11 +73,13 @@ from qml_smoke_common import (
     view_model,
     wait_for_frame,
     wait_for_map_count,
+    wait_for_web_condition,
     window,
 )
 
 
 def run(qtbot):
+    disable_map_travel_suggestions(district_map)
     history_button.click()
     qtbot.waitUntil(lambda: history_dialog.property("visible"))
     assert child("exportHistoryWarning").property("visible") is False
@@ -192,6 +197,13 @@ def run(qtbot):
     assert download_button_label.property("color").name() == "#68736c"
     assert department_combo.property("enabled")
     assert department_combo.property("count") == 3
+    clear_map_button = district_map.findChild(QObject, "clearMapDistrictsButton")
+    assert clear_map_button.property("visible")
+    assert not clear_map_button.property("enabled")
+    results_clear_button = child("liveSchoolsMap").findChild(
+        QObject, "clearMapDistrictsButton"
+    )
+    assert not results_clear_button.property("visible")
 
     combo_location_tab.click()
     qtbot.waitUntil(lambda: location_tabs.property("currentIndex") == 1)
@@ -220,6 +232,99 @@ def run(qtbot):
     assert qml_value(window, "selectedProvinceCodes") == []
     assert qml_value(window, "selectedDistrictCodes") == ["150101", "130112"]
     assert qml_value(district_map, "selectedCodes") == ["150101", "130112"]
+    assert clear_map_button.property("enabled")
+    qtbot.waitUntil(
+        lambda: (
+            json.loads(view_model.loadUiState("search")).get("districts")
+            == ["150101", "130112"]
+        ),
+        timeout=5000,
+    )
+    assert QMetaObject.invokeMethod(
+        district_webview,
+        "runJavaScript",
+        Q_ARG(str, "map.jumpTo({center: [-76.5, -10], zoom: 5})"),
+    )
+    wait_for_web_condition(
+        qtbot,
+        district_webview,
+        district_map,
+        "Math.abs(map.getZoom() - 5) < 0.01"
+        " && Math.abs(map.getCenter().lng + 76.5) < 0.01",
+        "No se aplicó la cámara de prueba",
+    )
+    window.resize(560, 600)
+    wait_for_frame(qtbot)
+    page_flickable = scroll_view.property("contentItem")
+    assert page_flickable.setProperty(
+        "contentY",
+        min(
+            page_flickable.property("contentHeight") - page_flickable.height(),
+            page_flickable.property("contentY") + 80,
+        ),
+    )
+    wait_for_frame(qtbot)
+    control_scroll = district_map.findChild(QObject, "mapControlScroll")
+    assert control_scroll.setProperty("contentY", 0)
+    wait_for_frame(qtbot)
+    button_top = clear_map_button.mapToItem(control_scroll, QPointF(0, 0)).y()
+    assert button_top >= 0
+    assert button_top + clear_map_button.height() <= control_scroll.height()
+    saved_search_count = filter_sets.property("count")
+    button_center = clear_map_button.mapToItem(
+        window.contentItem(),
+        QPointF(clear_map_button.width() / 2, clear_map_button.height() / 2),
+    ).toPoint()
+    qtbot.mouseMove(window, button_center)
+    qtbot.mousePress(window, Qt.LeftButton, Qt.NoModifier, button_center)
+    assert clear_map_button.property("pressed"), (
+        button_center,
+        window.width(),
+        window.height(),
+        district_map.property("visible"),
+        clear_map_button.property("visible"),
+        clear_map_button.property("enabled"),
+        scroll_view.mapToItem(window.contentItem(), QPointF(0, 0)),
+        scroll_view.height(),
+        action_surface.mapToItem(window.contentItem(), QPointF(0, 0)),
+        child("travelDistrictSuggestionsDialog").property("visible"),
+    )
+    qtbot.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, button_center)
+    qtbot.waitUntil(lambda: qml_value(window, "selectedDistrictCodes") == [])
+    assert qml_value(district_map, "selectedCodes") == []
+    assert not clear_map_button.property("enabled")
+    assert department_combo.property("currentValue") == "15"
+    assert province_combo.property("currentValue") == "1501"
+    assert district_combo.property("currentValue") == "150101"
+    assert filter_sets.property("count") == saved_search_count
+    qtbot.waitUntil(
+        lambda: json.loads(view_model.loadUiState("search")).get("districts") == [],
+        timeout=5000,
+    )
+    wait_for_web_condition(
+        qtbot,
+        district_webview,
+        district_map,
+        "!map.getFeatureState({source: 'boundaries', sourceLayer: 'boundaries', id: '150101'}).selected"
+        " && !map.getFeatureState({source: 'boundaries', sourceLayer: 'boundaries', id: '130112'}).selected"
+        " && Math.abs(map.getZoom() - 5) < 0.01"
+        " && Math.abs(map.getCenter().lng + 76.5) < 0.01",
+        "La selección no se limpió o la cámara cambió",
+    )
+    window.resize(1280, 720)
+    wait_for_frame(qtbot)
+    select_map_codes(qtbot, district_webview, district_map, ("150101", "130112"))
+    maximize = district_map.findChild(QObject, "selectionMapMaximizeButton")
+    maximize.click()
+    qtbot.waitUntil(lambda: district_map.property("maximized"))
+    assert clear_map_button.property("visible")
+    assert clear_map_button.property("enabled")
+    clear_map_button.click()
+    qtbot.waitUntil(lambda: qml_value(window, "selectedDistrictCodes") == [])
+    assert not clear_map_button.property("enabled")
+    maximize.click()
+    qtbot.waitUntil(lambda: not district_map.property("maximized"))
+    select_map_codes(qtbot, district_webview, district_map, ("150101", "130112"))
     assert QMetaObject.invokeMethod(
         window,
         "updateMapSelection",

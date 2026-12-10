@@ -21,6 +21,7 @@
     <file alias="qml/EduEscale/Gui/Dialogs/ExportConfirmationDialog.qml">qml/dialogs/ExportConfirmationDialog.qml</file>
     <file alias="qml/EduEscale/Gui/Dialogs/ExportHistoryDialog.qml">qml/dialogs/ExportHistoryDialog.qml</file>
     <file alias="qml/EduEscale/Gui/Dialogs/LogViewerDialog.qml">qml/dialogs/LogViewerDialog.qml</file>
+    <file alias="qml/EduEscale/Gui/Dialogs/TaskTimingsDialog.qml">qml/dialogs/TaskTimingsDialog.qml</file>
     <file alias="qml/EduEscale/Gui/Dialogs/OfflineDatabaseSummaryDialog.qml">qml/dialogs/OfflineDatabaseSummaryDialog.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/qmldir">qml/maps/qmldir</file>
     <file alias="qml/EduEscale/Gui/Maps/DistrictMap.qml">qml/maps/DistrictMap.qml</file>

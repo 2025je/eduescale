@@ -4,7 +4,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from qt_test_environment import WEBENGINE_CACHE_ERRORS
+from tests.qt_test_environment import WEBENGINE_CACHE_ERRORS
 
 
 def test_qml_with_qt_quick_test(tmp_path):

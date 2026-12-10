@@ -3,6 +3,10 @@ import threading
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QRunnable, QThreadPool, Signal, Slot
+from PySide6.QtWebEngineCore import (
+    QWebEngineUrlRequestInfo,
+    QWebEngineUrlRequestInterceptor,
+)
 
 from eduescale.application.errors import SearchCancelled
 from eduescale.gui.adapters.basemap_scheme import (
@@ -10,6 +14,7 @@ from eduescale.gui.adapters.basemap_scheme import (
     SCHEME,
     BasemapSchemeHandler,
 )
+from eduescale.gui.services.task_timings import TaskTimer
 from eduescale.infrastructure.basemap.downloader import (
     DEFAULT_MAX_ZOOM,
     MAX_MAX_ZOOM,
@@ -19,6 +24,19 @@ from eduescale.infrastructure.basemap.downloader import (
 )
 
 LOGGER = logging.getLogger(__name__)
+
+
+class _OfflineRequestInterceptor(QWebEngineUrlRequestInterceptor):
+    def interceptRequest(self, info: QWebEngineUrlRequestInfo) -> None:
+        if info.requestUrl().scheme().lower() not in {
+            "qrc",
+            "file",
+            "data",
+            "blob",
+            "about",
+            SCHEME,
+        }:
+            info.block(True)
 
 
 class _DownloadSignals(QObject):
@@ -37,6 +55,7 @@ class _DownloadJob(QRunnable):
         self.signals = _DownloadSignals()
 
     def run(self) -> None:
+        timer = TaskTimer("Descargar mapa base offline")
         try:
             download_basemap(
                 self.files,
@@ -45,11 +64,13 @@ class _DownloadJob(QRunnable):
                 max_zoom=self.max_zoom,
             )
         except SearchCancelled:
-            pass
+            timer.finish("Cancelada")
         except Exception as error:
+            timer.finish("Fallida")
             LOGGER.exception("Could not download the offline basemap.")
             self.signals.failed.emit(str(error))
         else:
+            timer.finish("Completada")
             self.signals.completed.emit()
         finally:
             self.signals.finished.emit()
@@ -59,8 +80,16 @@ class BasemapManager(QObject):
     stateChanged = Signal()
     downloadCompleted = Signal()
 
-    def __init__(self, data_directory: Path, parent: QObject | None = None):
+    def __init__(
+        self,
+        data_directory: Path,
+        parent: QObject | None = None,
+        *,
+        offline: bool = False,
+    ):
         super().__init__(parent)
+        self._offline = offline
+        self._interceptors: list[_OfflineRequestInterceptor] = []
         self._files = BasemapFiles(data_directory / "basemap")
         self._handlers: list[BasemapSchemeHandler] = []
         self._pool = QThreadPool(self)
@@ -73,6 +102,10 @@ class BasemapManager(QObject):
     @Property(bool, notify=stateChanged)
     def available(self) -> bool:
         return self._files.is_complete()
+
+    @Property(bool, constant=True)
+    def offlineMode(self) -> bool:
+        return self._offline
 
     @Property(int, notify=stateChanged)
     def downloadedMaxZoom(self) -> int:
@@ -115,10 +148,18 @@ class BasemapManager(QObject):
         handler = BasemapSchemeHandler(self._files.directory, self)
         profile.installUrlSchemeHandler(SCHEME.encode(), handler)  # type: ignore[attr-defined]
         self._handlers.append(handler)
+        if self._offline:
+            interceptor = _OfflineRequestInterceptor(self)
+            profile.setUrlRequestInterceptor(interceptor)  # type: ignore[attr-defined]
+            self._interceptors.append(interceptor)
 
     @Slot(int)
     def download(self, max_zoom: int = DEFAULT_MAX_ZOOM) -> None:
         if self._busy:
+            return
+        if self._offline:
+            self._error = "La descarga no está disponible en modo offline."
+            self.stateChanged.emit()
             return
         job = _DownloadJob(self._files, min(max(max_zoom, MIN_MAX_ZOOM), MAX_MAX_ZOOM))
         job.signals.progress.connect(self._set_progress)

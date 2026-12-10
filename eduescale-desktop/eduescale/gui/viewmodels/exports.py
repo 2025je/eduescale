@@ -19,6 +19,7 @@ from eduescale.gui.services.export_request_service import (
     ExportRequestServicePort,
 )
 from eduescale.gui.services.preferences import DesktopPreferencesPort
+from eduescale.gui.services.task_timings import TaskTimer
 
 LOGGER = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ class ExportViewModel(QObject):
         self.output_path: Path | None = None
         self.dataset_path: Path | None = None
         self._search_summary = ""
+        self._task_timer: TaskTimer | None = None
         runner.completed.connect(self._completed)
         runner.failed.connect(self._failed)
 
@@ -63,6 +65,11 @@ class ExportViewModel(QObject):
     def invalidate_search(self) -> None:
         self.dataset_path = None
         self.available = False
+
+    def shutdown(self) -> None:
+        if self._task_timer is not None:
+            self._task_timer.finish("Cancelada")
+            self._task_timer = None
 
     def complete_search(self, database_path: Path, available: bool) -> None:
         self.dataset_path = database_path
@@ -160,33 +167,44 @@ class ExportViewModel(QObject):
             LOGGER.error("No se pudo guardar la carpeta de exportación.")
 
         self.running = True
+        self._task_timer = TaskTimer(f"Exportar {export_type}")
         self.started.emit(request.format.progress_message)
         LOGGER.info(
             "Starting export.",
             extra={"export_type": export_type, "compressed": compressed},
         )
-        if include_google_maps:
-            self._runner.start(
-                export_type,
-                self.dataset_path,
-                output_path,
-                password=password,
-                compressed=compressed,
-                include_google_maps=True,
-            )
-        elif password is not None or compressed:
-            self._runner.start(
-                export_type,
-                self.dataset_path,
-                output_path,
-                password=password,
-                compressed=compressed,
-            )
-        else:
-            self._runner.start(export_type, self.dataset_path, output_path)
+        try:
+            if include_google_maps:
+                self._runner.start(
+                    export_type,
+                    self.dataset_path,
+                    output_path,
+                    password=password,
+                    compressed=compressed,
+                    include_google_maps=True,
+                )
+            elif password is not None or compressed:
+                self._runner.start(
+                    export_type,
+                    self.dataset_path,
+                    output_path,
+                    password=password,
+                    compressed=compressed,
+                )
+            else:
+                self._runner.start(export_type, self.dataset_path, output_path)
+        except Exception:
+            if self._task_timer is not None:
+                self._task_timer.finish("Fallida")
+                self._task_timer = None
+            self.running = False
+            raise
 
     @Slot(str, str)
     def _completed(self, export_type: str, output_path: str) -> None:
+        if self._task_timer is not None:
+            self._task_timer.finish("Completada")
+            self._task_timer = None
         self.running = False
         path = Path(output_path)
         LOGGER.info("Exported %s to %s.", export_type, path)
@@ -196,6 +214,9 @@ class ExportViewModel(QObject):
 
     @Slot(str, str, str)
     def _failed(self, export_type: str, details: str, file_name: str) -> None:
+        if self._task_timer is not None:
+            self._task_timer.finish("Fallida")
+            self._task_timer = None
         self.running = False
         self._record_history(export_type, file_name, "Fallida")
         export_format = export_format_for_signal(export_type)

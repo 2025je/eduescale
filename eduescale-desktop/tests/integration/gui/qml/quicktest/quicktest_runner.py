@@ -11,14 +11,13 @@ from PySide6.QtWebEngineQuick import QtWebEngineQuick
 
 from eduescale.gui.adapters.basemap_scheme import register_basemap_scheme
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-importlib.import_module("qt_test_environment").isolate_qt_test_storage()
+sys.path.insert(0, str(Path(__file__).resolve().parents[5]))
+importlib.import_module("tests.qt_test_environment").isolate_qt_test_storage()
 importlib.import_module("eduescale.gui.adapters.resources")
 register_basemap_scheme()
 QtWebEngineQuick.initialize()
 QQuickStyle.setStyle("Universal")
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 settings_path = Path(sys.argv[1])
 sys.argv = ["quicktest", "qrc:/eduescale/gui/qml/Main.qml", str(settings_path)]
 
@@ -31,7 +30,9 @@ class QuickTestSetup(QObject):
     @Slot(QQmlEngine)
     def qmlEngineAvailable(self, engine):
         engine.addImportPath("qrc:/eduescale/gui/qml")
-        self.common = importlib.import_module("qml_smoke_common")
+        self.common = importlib.import_module(
+            "tests.integration.gui.qml.qml_smoke_common"
+        )
         engine.rootContext().setContextProperty("schoolWindow", self.common.window)
         engine.rootContext().setContextProperty("testSetup", self)
 

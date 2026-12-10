@@ -1,5 +1,7 @@
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 from packaging.version import Version
@@ -23,6 +25,7 @@ from PySide6.QtWebEngineQuick import QtWebEngineQuick
 from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
+from eduescale.gui.adapters.basemap import BasemapManager
 from eduescale.gui.adapters.local_database import LocalDatabaseSearchRunner
 from eduescale.gui.adapters.offline_map import OfflineMapRunner
 from eduescale.gui.adapters.travel_time import TravelTimes
@@ -139,6 +142,7 @@ export_runner = FakeExportRunner()
 offline_database_use_cases = OfflineDatabaseUseCases(SqliteOfflineDatabaseRepository())
 district_map_catalog = DistrictMapCatalog()
 local_database_search_runner = LocalDatabaseSearchRunner(offline_database_use_cases)
+offline_mode = os.environ.get("EDUESCALE_QML_SCENARIO") == "offline_launch"
 view_model = SchoolFinderViewModel(
     FakeLocationService(),
     school_search_workflow=SchoolSearchWorkflow(
@@ -162,7 +166,9 @@ view_model = SchoolFinderViewModel(
     offline_database_use_cases=offline_database_use_cases,
     offline_map_runner=OfflineMapRunner(offline_database_use_cases),
     data_directory=Path(sys.argv[2]).parent,
-    travel_times=TravelTimes(Path(sys.argv[2]).parent),
+    travel_times=TravelTimes(Path(sys.argv[2]).parent, offline=offline_mode),
+    basemap=BasemapManager(Path(sys.argv[2]).parent, offline=offline_mode),
+    offline_mode=offline_mode,
 )
 school_locations = []
 view_model.schoolLocationsReceived.connect(school_locations.extend)
@@ -175,7 +181,9 @@ engine.addImportPath("qrc:/eduescale/gui/qml")
 qml_warnings = []
 engine.warnings.connect(lambda warnings: qml_warnings.extend(warnings))
 engine.setInitialProperties({"viewModel": view_model})
+qml_load_started = time.perf_counter()
 engine.load(QUrl(sys.argv[1]))
+qml_load_seconds = time.perf_counter() - qml_load_started
 assert engine.rootObjects(), (
     "\n".join(warning.toString() for warning in qml_warnings) or "Main.qml did not load"
 )
@@ -210,7 +218,10 @@ def instrument_map(webview):
 
 
 instrument_map(child("districtMapWebView"))
-instrument_map(child("liveSchoolsMapWebView"))
+assert window.findChild(QObject, "liveSchoolsMapWebView") is None
+if os.environ.get("EDUESCALE_QML_SCENARIO") != "startup":
+    assert QMetaObject.invokeMethod(child("liveSchoolsMap"), "ensureWebView")
+    instrument_map(child("liveSchoolsMapWebView"))
 
 
 def qml_value(item, name):

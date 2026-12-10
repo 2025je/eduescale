@@ -144,8 +144,7 @@ def test_tray_exit_requests_quit_and_cleans_up_once(qapp, qtbot, monkeypatch):
 
 
 def test_qml_clipboard_and_close_to_tray(qapp, qtbot, qtlog, monkeypatch, tmp_path):
-    qml_tests = Path(__file__).parents[1] / "qml"
-    monkeypatch.syspath_prepend(str(qml_tests))
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[4]))
     monkeypatch.setattr(
         sys,
         "argv",
@@ -155,7 +154,7 @@ def test_qml_clipboard_and_close_to_tray(qapp, qtbot, qtlog, monkeypatch, tmp_pa
             str(tmp_path / "settings.ini"),
         ],
     )
-    common = importlib.import_module("qml_smoke_common")
+    common = importlib.import_module("tests.integration.gui.qml.qml_smoke_common")
     window = common.window
     view_model = common.view_model
     monkeypatch.setattr(system_tray, "QSystemTrayIcon", FakeTray)

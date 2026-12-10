@@ -13,9 +13,11 @@ Popup {
     required property var controls
     required property var toggle
     required property var recalculateTimer
+    required property Component legendComponent
     property alias minutesControl: travelMinutes
     property alias straightControl: travelStraightCheckBox
     property alias roadControl: travelRoadCheckBox
+    property alias bandsControl: travelBandsCheckBox
     property alias transportControl: travelTransport
     property alias speedControl: travelSpeed
     objectName: "travelTimePopup"
@@ -33,6 +35,7 @@ Popup {
         border.color: EduStyle.Style.borderColor
     }
     contentItem: ScrollView {
+        id: travelScroll
         clip: true
         contentWidth: availableWidth
         ColumnLayout {
@@ -118,6 +121,36 @@ Popup {
                         travelPopup.map.scheduleStateSave()
                     }
                 }
+                StyledCheckBox {
+                    id: travelBandsCheckBox
+                    objectName: "travelBandsCheckBox"
+                    text: "Mostrar zonas de tiempo y radio de 5 km"
+                    enabled: travelRoadCheckBox.checked
+                    checked: false
+                    onClicked: {
+                        travelPopup.map.scheduleTravel()
+                        travelPopup.map.scheduleStateSave()
+                        if (checked) {
+                            Qt.callLater(function() {
+                                if (!travelBandsCheckBox.checked || !travelPopup.visible)
+                                    return
+                                let flickable = travelScroll.contentItem
+                                if (flickable.contentHeight > flickable.height)
+                                    flickable.contentY = Math.min(
+                                        flickable.contentHeight - flickable.height,
+                                        Math.max(0, popupLegend.y + popupLegend.height - flickable.height))
+                            })
+                        }
+                    }
+                }
+                Loader {
+                    id: popupLegend
+                    objectName: "travelBandsPopupLegend"
+                    visible: travelRoadCheckBox.checked && travelBandsCheckBox.checked
+                    Layout.fillWidth: true
+                    active: visible
+                    sourceComponent: travelPopup.legendComponent
+                }
                 Label { text: "Medio de transporte" }
                 StyledComboBox {
                     id: travelTransport
@@ -152,7 +185,7 @@ Popup {
                 Label {
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
-                    text: "La línea recta no sigue calles ni obstáculos. El círculo morado marca la distancia al punto más lejano del área por carretera. El área por carretera es aproximada, hasta 120 minutos, sin tráfico en tiempo real ni accesos a la red vial."
+                    text: "La línea recta no sigue calles ni obstáculos. El círculo morado marca la distancia al punto más lejano del área por carretera; en la vista por zonas se muestra en su lugar un radio de 5 km. El área por carretera es aproximada, hasta 120 minutos, sin tráfico en tiempo real ni accesos a la red vial."
                 }
                 Label {
                     Layout.fillWidth: true

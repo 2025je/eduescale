@@ -10,8 +10,6 @@ from sqlalchemy import insert
 from sqlalchemy.engine import Connection, Engine, Transaction
 
 from eduescale.application.export_policy import android_data_path
-from eduescale.infrastructure.exports.eduescale import export_eduescale
-from eduescale.infrastructure.exports.excel import export_excel
 from eduescale.infrastructure.exports.files import replace_export_pair
 from eduescale.infrastructure.persistence.offline_database import (
     create_database_engine,
@@ -180,6 +178,9 @@ class SchoolDataWriter:
                 os.replace(spool_path, self.output_path)
                 self._spool_path = None
                 return
+
+            from eduescale.infrastructure.exports.eduescale import export_eduescale
+            from eduescale.infrastructure.exports.excel import export_excel
 
             self._temporary_output_path = self._create_temporary_path(".xlsx")
             self._temporary_android_path = self._create_temporary_path(".eduescale")

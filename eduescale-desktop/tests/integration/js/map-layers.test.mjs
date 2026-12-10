@@ -9,6 +9,7 @@ test("rebuilding layers preserves travel areas, clustering and visibility", () =
     const area = { type: "Feature", id: "area" };
     const road = { type: "Feature", id: "road" };
     const circle = { type: "Feature", id: "circle" };
+    const radius = { type: "Feature", id: "radius" };
     const sources = new Map();
     const layers = [];
     const hidden = [];
@@ -27,6 +28,7 @@ test("rebuilding layers preserves travel areas, clustering and visibility", () =
     context.setTravelArea(area);
     context.setTravelArea(road, null, "road");
     context.setTravelArea(circle, null, "road-circle");
+    context.setTravelArea(radius, null, "road-radius");
     context.setSchoolClustering(true);
     context.setSchoolOverlay(true);
     context.addBoundaryLayers(
@@ -36,6 +38,12 @@ test("rebuilding layers preserves travel areas, clustering and visibility", () =
     assert.equal(sources.get("travel-area").data, area);
     assert.equal(sources.get("travel-road-area").data, road);
     assert.equal(sources.get("travel-road-circle").data, circle);
+    assert.equal(sources.get("travel-road-radius").data, radius);
+    assert.equal(layers.find(layer => layer.id === "travel-road-radius-outline").paint["line-color"], "#222222");
+    assert.deepEqual(
+        Array.from(layers.find(layer => layer.id === "travel-road-area-fill").paint["fill-color"].slice(2, 10)),
+        [1, "#1A9850", 2, "#B6DB6C", 3, "#FDAE61", 4, "#D7191C"]
+    );
     assert.equal(sources.get("schools-live").cluster, true);
     const schoolLayers = layers.filter(layer => layer.id.startsWith("school-"));
     assert.equal(schoolLayers.length, 4);

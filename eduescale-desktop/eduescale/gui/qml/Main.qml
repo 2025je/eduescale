@@ -450,6 +450,7 @@ ApplicationWindow {
             Layout.bottomMargin: 0
             viewModel: window.viewModel
             onLogsRequested: logViewerDialog.open()
+            onTimingsRequested: taskTimingsDialog.open()
             onHistoryRequested: exportHistoryDialog.open()
             onAboutRequested: aboutDialog.open()
         }
@@ -1061,6 +1062,11 @@ ApplicationWindow {
     LogViewerDialog {
         id: logViewerDialog
         viewModel: window.viewModel ? window.viewModel.logViewer : null
+    }
+
+    TaskTimingsDialog {
+        id: taskTimingsDialog
+        viewModel: window.viewModel ? window.viewModel.taskTimings : null
     }
 
     ExportHistoryDialog {

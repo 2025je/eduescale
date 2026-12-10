@@ -2,7 +2,8 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import Q_ARG, QMetaObject
-from qml_smoke_common import (
+
+from .qml_smoke_common import (
     child,
     download_runner,
     export_runner,

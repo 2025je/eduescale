@@ -8,6 +8,7 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
 from eduescale.application.errors import DataAccessError, SearchCancelled
 from eduescale.application.use_cases.offline_database import OfflineDatabaseUseCases
+from eduescale.gui.services.task_timings import TaskTimer
 from eduescale.infrastructure.persistence.school_spatial_index import SchoolSpatialIndex
 
 LOGGER = logging.getLogger(__name__)
@@ -34,11 +35,17 @@ class _MapJob(QRunnable):
         raise NotImplementedError
 
     def run(self) -> None:
+        timer = TaskTimer(
+            "Indexar colegios para el mapa"
+            if isinstance(self, _IndexJob)
+            else "Consultar colegios visibles en el mapa"
+        )
         try:
             if not self.cancelled.is_set():
                 self.execute()
+            timer.finish("Cancelada" if self.cancelled.is_set() else "Completada")
         except SearchCancelled:
-            pass
+            timer.finish("Cancelada")
         except (
             DataAccessError,
             OSError,
@@ -46,9 +53,13 @@ class _MapJob(QRunnable):
             TypeError,
             ValueError,
         ) as error:
+            timer.finish("Cancelada" if self.cancelled.is_set() else "Fallida")
             LOGGER.exception("Could not load offline schools.")
             if not self.cancelled.is_set():
                 self.signals.failed.emit(self.session, self.job_id, str(error))
+        except Exception:
+            timer.finish("Fallida")
+            raise
         finally:
             self.signals.finished.emit(self.job_id)
 

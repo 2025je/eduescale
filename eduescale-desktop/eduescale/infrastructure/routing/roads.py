@@ -299,6 +299,7 @@ def road_area(
     *,
     cache: RoadActorCache | None = None,
     timings: Callable[[float, float], None] | None = None,
+    bands: bool = False,
 ) -> dict[str, object]:
     if not 1 <= minutes <= MAX_ROAD_AREA_MINUTES:
         raise ValueError("El área por carretera admite entre 1 y 120 minutos.")
@@ -307,11 +308,14 @@ def road_area(
     started = perf_counter()
     actor = cache.actor(graph, transport) if cache else _road_actor(graph, transport)
     prepared = perf_counter()
+    contour_times = (
+        [minutes * index / 4 for index in range(1, 5)] if bands else [minutes]
+    )
     response = actor.isochrone(
         {
             "locations": [{"lat": origin[0], "lon": origin[1]}],
             "costing": transport,
-            "contours": [{"time": minutes}],
+            "contours": [{"time": time} for time in contour_times],
             "polygons": True,
             "denoise": 0,
             "generalize": 0,
@@ -329,11 +333,32 @@ def road_area(
             feature.get("geometry"), dict
         ):
             raise TypeError("El motor no devolvió un área de alcance válida.")
-        filled_features.append(
-            {
-                **feature,
-                "geometry": _filled_polygon_geometry(feature["geometry"]),
-            }
+        filled = {
+            **feature,
+            "geometry": _filled_polygon_geometry(feature["geometry"]),
+        }
+        if bands:
+            properties = feature.get("properties")
+            if not isinstance(properties, dict):
+                raise ValueError("El motor no identificó el tiempo de una zona.")
+            contour = properties.get("contour")
+            if isinstance(contour, bool) or not isinstance(contour, (int, float)):
+                raise ValueError("El motor no identificó el tiempo de una zona.")
+            band = next(
+                (
+                    index
+                    for index, value in enumerate(contour_times, 1)
+                    if math.isclose(contour, value, rel_tol=1e-6, abs_tol=1e-6)
+                ),
+                None,
+            )
+            if band is None:
+                raise ValueError("El motor devolvió un tiempo de zona inesperado.")
+            filled["properties"] = {**properties, "travelBand": band}
+        filled_features.append(filled)
+    if bands:
+        filled_features.sort(
+            key=lambda feature: feature["properties"]["travelBand"], reverse=True
         )
     if timings is not None:
         timings(prepared - started, computed - prepared)

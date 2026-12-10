@@ -29,7 +29,9 @@ gestión y nivel educativo. La ubicación se puede seleccionar desde la pestaña
 provincia y distrito. El mapa muestra todos los distritos y añade sus geometrías
 progresivamente en lotes para quedar interactivo antes de completar la carga.
 Haz clic en los que quieras incluir. Arrastra el mapa para moverlo y usa la rueda
-del ratón para acercar o alejar. La búsqueda usa la
+del ratón para acercar o alejar. En los controles del mapa, **Limpiar distritos**
+quita toda la selección del mapa sin modificar la pestaña «Por ubicación» ni las
+búsquedas guardadas. La búsqueda usa la
 pestaña activa; si no seleccionas una ubicación, cubre todo el país. Cada distrito
 seleccionado se consulta por separado y los colegios repetidos se guardan una
 sola vez. La extracción se ejecuta en
@@ -41,11 +43,31 @@ La ventana se organiza como un panel de control: el encabezado y la franja de
 estado y acciones permanecen visibles mientras el área central se desplaza.
 En pantallas amplias, los criterios de ubicación y «Mis búsquedas» aparecen
 como paneles contiguos; en ventanas estrechas se apilan para conservar espacio.
-Si el sistema dispone de bandeja, cerrar la ventana la oculta y mantiene las
-búsquedas en curso. El icono permite volver a mostrarla o salir completamente;
-también informa del progreso y avisa al terminar o fallar una búsqueda mientras
-la ventana está oculta o minimizada, si el sistema admite notificaciones. Sin
-bandeja disponible, cerrar la ventana termina la aplicación normalmente.
+Para activar el icono de la bandeja del sistema, inicia con:
+
+```powershell
+uv run eduescale-gui --tray
+```
+
+En la versión instalada, usa `eduescale-gui.exe --tray`. Si la bandeja está
+disponible, cerrar la ventana la oculta y mantiene las búsquedas en curso.
+El icono permite volver a mostrarla o salir completamente; también informa del
+progreso y avisa al terminar o fallar una búsqueda mientras la ventana está
+oculta o minimizada, si el sistema admite notificaciones. Sin `--tray` o si la
+bandeja no está disponible, cerrar la ventana termina la aplicación.
+
+Opciones de inicio (también disponibles con `eduescale-gui.exe`):
+
+| Opción | Función |
+| --- | --- |
+| `--version` | Muestra la versión y termina sin abrir la aplicación. |
+| `--log-level DEBUG` | Configura el nivel de los registros para esta ejecución: `DEBUG`, `INFO`, `WARNING`, `ERROR` o `CRITICAL` (por defecto, `INFO`). Los niveles superiores a `INFO` también excluyen los registros informativos de tiempos. |
+| `--start-minimized` | Inicia minimizada; con `--tray`, se oculta en la bandeja si está disponible. Si no está disponible, se minimiza normalmente. |
+| `--theme dark` | Inicia con `dark`, `light` o `system`, sin cambiar la preferencia guardada. Un cambio posterior desde la interfaz sí se guarda. |
+| `--no-restore-window` | Ignora la posición, tamaño y maximización guardados al iniciar. Los cambios posteriores se guardan normalmente. |
+| `--offline` | Usa la base y las ubicaciones locales y bloquea las búsquedas y descargas en línea, las actualizaciones y las solicitudes remotas del mapa. La fuente de datos guardada no cambia. Los estilos de mapa en línea no estarán disponibles; usa un mapa offline descargado previamente. Los enlaces que abras en un navegador externo quedan fuera del control de la aplicación. |
+
+Ejemplo: `uv run eduescale-gui --tray --start-minimized --log-level DEBUG`.
 
 En Windows, la ejecución desde el código usa una identidad propia en la barra
 de tareas, separada de la aplicación instalada.
@@ -232,11 +254,24 @@ No se registran las contraseñas de exportación en los eventos de inicio.
 El botón **Registros**, disponible en todos los pasos, abre un visor de solo lectura que se
 actualiza automáticamente; permite seleccionar el archivo activo o cualquiera
 de sus copias rotadas. Los eventos JSON y los registros antiguos se muestran
-con fecha, nivel y detalles resaltados por color según el tema;
-también se puede consultar el texto original. Los archivos grandes se muestran
+con fecha, nivel y detalles resaltados por color según el tema. Las fechas con
+zona horaria se muestran en la hora local del equipo; las fechas sin zona se
+conservan tal como están. Los eventos actuales se almacenan en UTC y el texto
+original no se modifica. Los archivos grandes se muestran
 en bloques navegables, con acceso directo a cualquier bloque; al llegar al
 último bloque se siguen los nuevos registros automáticamente. Los fragmentos
 de eventos excepcionalmente largos se muestran como texto original.
+
+El botón **Tiempos** muestra las últimas 500 tareas terminadas con su resultado,
+duración en segundos y fecha en la hora local del equipo. Incluye inicio desde `main` hasta el primer cuadro,
+búsquedas, exportaciones, consultas de ubicación y actualización de la base,
+además de cargas, descargas y cálculos de mapas y rutas. Algunas subtareas
+están incluidas dentro del tiempo de una operación mayor, por lo que no deben
+sumarse. Las tareas en curso aparecen solo al finalizar; no se pueden reconstruir
+los tiempos anteriores a esta función. El historial persiste entre sesiones
+en los mismos archivos rotativos: al rotarlos o borrar los registros, sus
+tiempos también se pierden. Los eventos de tiempo no incluyen rutas,
+contraseñas, coordenadas ni identificadores de colegios.
 
 ## Uso
 
@@ -250,6 +285,8 @@ ubicación, gestión y nivel. Las bases antiguas siguen siendo compatibles para
 los filtros anteriores; para los niveles nuevos, CETPRO completo y los subtipos
 de gestión pública se debe descargar una base actualizada. Antes de aceptarla, la aplicación comprueba
 `quick_check` y contrasta el número de colegios con sus estadísticas guardadas.
+Al abrir la aplicación, la comprobación de la base recordada se realiza en
+segundo plano y las estadísticas se actualizan cuando termina.
 
 Usa **Actualizar base** para descargar los datos de ESCALE sin filtros y crear
 o reemplazar la base local. La aplicación muestra el progreso y permite
@@ -309,12 +346,20 @@ ocultan ni filtran los colegios del mapa.
 En el cálculo por carretera, se rellenan los huecos interiores del contorno.
 Un círculo morado discontinuo, centrado en el origen, llega hasta el vértice más
 lejano del área por carretera y se muestra junto a ella.
+La casilla **Mostrar zonas de tiempo y radio de 5 km** sustituye esa vista vial
+por cuatro zonas aproximadas de color, en intervalos iguales hasta el tiempo
+máximo, y un círculo de 5 km en línea recta. La leyenda indica los tiempos.
+La casilla comienza desactivada y recuerda su último estado al reiniciar.
+La leyenda aparece también en la configuración e informa si falta elegir un
+origen o descargar la red vial. Esta opción no cambia la selección de colegios.
 Al seleccionar un colegio con un origen elegido, su ficha muestra la distancia y
 el tiempo estimado de cada método habilitado en las casillas de área, sin
 calcularlos para los demás colegios. Si la red vial no está disponible, se informa
 en la ficha sin impedir el resultado en línea recta.
 Las áreas se calculan automáticamente al elegir o mover el origen y al cambiar
-el tiempo, las casillas, el transporte o la velocidad. Usa **Maximizar mapa**
+el tiempo, las casillas, el transporte o la velocidad. Al cambiar el origen se
+eliminan las áreas anteriores; si falla el cálculo por carretera, solo permanece
+el área de línea recta del nuevo origen, si está activada. Usa **Maximizar mapa**
 para ocupar la ventana y **Restaurar mapa** o Escape para volver a la vista
 anterior.
 Al terminar el cálculo, el mapa propone los distritos que intersectan las áreas

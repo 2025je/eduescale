@@ -64,7 +64,7 @@ StyledDialog {
 
         Label {
             Layout.fillWidth: true
-            text: "Los registros se actualizan automáticamente y pueden contener rutas y detalles de errores."
+            text: "Las fechas con zona horaria se muestran en hora local. Los registros pueden contener rutas y detalles de errores."
             color: EduStyle.Style.mutedTextColor
             wrapMode: Text.WordWrap
         }

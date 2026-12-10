@@ -5,12 +5,22 @@ import sys
 from pathlib import Path
 
 import pytest
-from qt_test_environment import WEBENGINE_CACHE_ERRORS
+
+from tests.qt_test_environment import WEBENGINE_CACHE_ERRORS
 
 
 @pytest.mark.parametrize(
     "scenario",
-    ("end_to_end", "logs", "layout", "search", "offline_controls", "offline_map"),
+    (
+        "startup",
+        "end_to_end",
+        "logs",
+        "layout",
+        "search",
+        "offline_controls",
+        "offline_map",
+        "offline_launch",
+    ),
 )
 def test_main_qml_scenarios(tmp_path, scenario):
     run_scenario(tmp_path, scenario)
@@ -82,12 +92,26 @@ def test_state_is_restored_after_restart(tmp_path):
     run_scenario(tmp_path, "state", "restore")
 
 
+def test_restoring_many_districts_does_not_block_startup(tmp_path):
+    from PySide6.QtCore import QSettings
+
+    assets = Path(__file__).parents[4] / "eduescale" / "gui" / "assets"
+    districts = json.loads((assets / "districts_map.json").read_bytes())["features"]
+    codes = sorted(feature["properties"]["ubigeo"] for feature in districts)
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    settings.setValue(
+        "uiState/search", json.dumps({"districts": codes + ["invalid", codes[0]]})
+    )
+    settings.sync()
+    run_scenario(tmp_path, "many_districts")
+
+
 def test_webengine_profile_storage_is_unique_per_process():
     script = """
 import json
 import sys
 sys.path.insert(0, sys.argv[1])
-from qt_test_environment import isolate_qt_test_storage
+from tests.qt_test_environment import isolate_qt_test_storage
 from PySide6.QtWebEngineCore import QWebEngineProfile
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
 from PySide6.QtWidgets import QApplication
@@ -98,7 +122,7 @@ app = QApplication([])
 profile = QWebEngineProfile("eduescale-map")
 print(json.dumps([profile.cachePath(), profile.persistentStoragePath()]))
 """
-    tests_directory = Path(__file__).resolve().parents[3]
+    tests_directory = Path(__file__).resolve().parents[4]
     paths = []
     for _ in range(2):
         result = subprocess.run(

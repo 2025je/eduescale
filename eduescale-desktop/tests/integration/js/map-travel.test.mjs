@@ -15,6 +15,7 @@ function setup() {
         ["travel-area", { setData(value) { data.push(value); } }],
         ["travel-road-area", { setData(value) { data.push(value); } }],
         ["travel-road-circle", { setData(value) { data.push(value); } }],
+        ["travel-road-radius", { setData(value) { data.push(value); } }],
     ]);
     let timerId = 0;
     let repaints = 0;
@@ -54,6 +55,51 @@ test("travel area reports a missing map source and clears existing data", () => 
     context.setTravelArea(null, null, "road-circle");
     assert.equal(data[1].type, "FeatureCollection");
     assert.equal(data[1].features.length, 0);
+});
+
+test("the five-kilometer radius is independent and can be cleared", () => {
+    const { context, travel, data } = setup();
+    const radius = { type: "Feature", geometry: null };
+    context.setTravelArea(radius, null, "road-radius");
+    assert.equal(travel.roadRadius, radius);
+    assert.equal(data.at(-1), radius);
+    context.setTravelArea(null, null, "road-radius");
+    assert.equal(travel.roadRadius, null);
+    assert.equal(data.at(-1).features.length, 0);
+});
+
+test("moving the origin clears old areas and rejects delayed updates", () => {
+    const { context, travel, data } = setup();
+    const origins = [];
+    context.maplibregl = {
+        Marker: class {
+            setLngLat(coordinates) { this.coordinates = coordinates; return this; }
+            addTo() { return this; }
+            on() { return this; }
+        },
+    };
+    context.fixture.bridge.setTravelOriginFromWeb = (...args) => origins.push(args);
+    travel.setOrigin([-77, -12], "A");
+    const first = origins[0][3];
+    context.setTravelArea({ id: "A-straight" }, null, "", first);
+    context.setTravelArea({ id: "A" }, null, "road", first);
+    context.setTravelArea({ id: "A-circle" }, null, "road-circle", first);
+    context.setTravelArea({ id: "A-radius" }, null, "road-radius", first);
+    travel.setOrigin([-73, -4], "B");
+    const second = origins[1][3];
+    assert.equal(travel.area, null);
+    assert.equal(travel.roadArea, null);
+    assert.equal(travel.roadCircle, null);
+    assert.equal(travel.roadRadius, null);
+    assert.notEqual(first, second);
+    const afterClear = data.length;
+    context.setTravelArea({ id: "stale" }, null, "road", first);
+    context.setTravelArea(null, null, "road", first);
+    assert.equal(travel.roadArea, null);
+    assert.equal(data.length, afterClear);
+    context.setTravelArea({ id: "B" }, null, "road", second);
+    context.setTravelArea(null, null, "road", first);
+    assert.equal(travel.roadArea.id, "B");
 });
 
 test("travel rendering reports only after the requested source and render", () => {
@@ -169,7 +215,7 @@ test("only the latest origin lookup can update the district", async () => {
     await new Promise(resolve => setImmediate(resolve));
     lookups[0].reject(new Error("obsolete"));
     await new Promise(resolve => setImmediate(resolve));
-    assert.deepEqual(origins, [[-12, -77, ""], [-13, -78, ""]]);
+    assert.deepEqual(origins, [[-12, -77, "", 1], [-13, -78, "", 2]]);
     assert.deepEqual(districts, ["B · P · D"]);
     assert.deepEqual(errors, []);
 

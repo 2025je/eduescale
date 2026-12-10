@@ -513,6 +513,55 @@ def test_road_area_passes_transport_and_rejects_bad_response(tmp_path, mocker):
         roads.road_area(tmp_path, (-12, -77), 60, "auto", lambda: True)
 
 
+@pytest.mark.parametrize("minutes", [1, 61, 120])
+def test_road_area_requests_four_relative_bands(tmp_path, mocker, minutes):
+    contour_times = [minutes * index / 4 for index in range(1, 5)]
+    geometry = {
+        "type": "Polygon",
+        "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]],
+    }
+    actor = mocker.Mock()
+    actor.isochrone.return_value = {
+        "features": [
+            {"geometry": geometry, "properties": {"contour": value}}
+            for value in contour_times
+        ]
+    }
+    mocker.patch.object(roads, "_road_actor", return_value=actor)
+
+    result = roads.road_area(
+        tmp_path, (0, 0), minutes, "auto", lambda: False, bands=True
+    )
+
+    assert actor.isochrone.call_args.args[0]["contours"] == [
+        {"time": value} for value in contour_times
+    ]
+    assert [feature["properties"]["travelBand"] for feature in result["features"]] == [
+        4,
+        3,
+        2,
+        1,
+    ]
+
+
+def test_road_bands_reject_unidentified_contours(tmp_path, mocker):
+    actor = mocker.Mock()
+    actor.isochrone.return_value = {
+        "features": [
+            {
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 0]]],
+                },
+                "properties": {"contour": 10},
+            }
+        ]
+    }
+    mocker.patch.object(roads, "_road_actor", return_value=actor)
+    with pytest.raises(ValueError, match="tiempo de zona inesperado"):
+        roads.road_area(tmp_path, (0, 0), 60, "auto", lambda: False, bands=True)
+
+
 def test_road_area_measures_preparation_and_native_calculation(tmp_path, mocker):
     actor = mocker.Mock()
     actor.isochrone.return_value = {

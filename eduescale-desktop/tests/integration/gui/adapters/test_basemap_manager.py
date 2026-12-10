@@ -1,7 +1,9 @@
 import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, QUrl
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
 
 from eduescale.application.errors import SearchCancelled
 from eduescale.gui.adapters.basemap import BasemapManager
@@ -20,6 +22,83 @@ def test_manager_installs_scheme_handler(tmp_path):
     assert profile.scheme == SCHEME.encode()
     assert profile.handler.parent() is manager
     manager.shutdown()
+
+
+def test_offline_manager_blocks_remote_requests_and_downloads(tmp_path, mocker):
+    class Profile(QObject):
+        def installUrlSchemeHandler(self, scheme, handler):
+            self.handler = handler
+
+        def setUrlRequestInterceptor(self, interceptor):
+            self.interceptor = interceptor
+
+    manager = BasemapManager(tmp_path, offline=True)
+    profile = Profile()
+    manager.installOn(profile)
+    for url, blocked in [
+        ("https://example.invalid/map", True),
+        ("http://127.0.0.1/map", True),
+        ("wss://example.invalid/socket", True),
+        ("qrc:/eduescale/map.html", False),
+        (BASE_URL + "/peru.pmtiles", False),
+    ]:
+        info = mocker.Mock()
+        info.requestUrl.return_value = QUrl(url)
+        profile.interceptor.interceptRequest(info)
+        if blocked:
+            info.block.assert_called_once_with(True)
+        else:
+            info.block.assert_not_called()
+    download = mocker.patch("eduescale.gui.adapters.basemap.download_basemap")
+    manager.download()
+    download.assert_not_called()
+    assert not manager.busy
+    assert "offline" in manager.error
+    manager.shutdown()
+
+
+def test_offline_interceptor_blocks_real_webengine_requests(tmp_path, qtbot):
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            self.send_response(200)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+        def log_message(self, *_args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    url = f"http://127.0.0.1:{server.server_port}/map"
+    try:
+        for offline in (False, True):
+            profile = QWebEngineProfile()
+            manager = BasemapManager(tmp_path, offline=offline)
+            manager.installOn(profile)
+            page = QWebEnginePage(profile)
+            before = requests.count("/map")
+            page.setHtml(
+                f"<script>fetch('{url}').then(() => document.title = 'allowed')"
+                ".catch(() => document.title = 'blocked')</script>",
+                QUrl(url),
+            )
+            qtbot.waitUntil(
+                lambda page=page: page.title() in {"allowed", "blocked"}, timeout=10000
+            )
+            assert page.title() == ("blocked" if offline else "allowed")
+            assert requests.count("/map") == before + (0 if offline else 1)
+            page.deleteLater()
+            profile.deleteLater()
+            manager.shutdown()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
 
 
 def test_manager_downloads_map_and_reports_progress(tmp_path, mocker, qtbot):

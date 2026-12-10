@@ -9,6 +9,9 @@ from eduescale.application.use_cases.offline_database import (
     OfflineDatabaseUseCases,
 )
 from eduescale.infrastructure.persistence import offline_database
+from eduescale.infrastructure.persistence.deferred_local_database import (
+    DeferredOfflineDatabaseRepository,
+)
 from eduescale.infrastructure.persistence.local_database import (
     LocalSearchFilter,
     SearchCancelled,
@@ -43,13 +46,17 @@ def _create_database(path, records):
         database.commit()
 
 
-def test_stream_schools_uses_batches_and_can_be_cancelled(tmp_path):
+@pytest.mark.parametrize(
+    "repository_type",
+    (SqliteOfflineDatabaseRepository, DeferredOfflineDatabaseRepository),
+)
+def test_stream_schools_uses_batches_and_can_be_cancelled(tmp_path, repository_type):
     source = tmp_path / "offline.sqlite3"
     _create_database(
         source,
         [("Lima", "Lima", "Lima", {"nombre": str(index)}) for index in range(501)],
     )
-    use_cases = OfflineDatabaseUseCases(SqliteOfflineDatabaseRepository())
+    use_cases = OfflineDatabaseUseCases(repository_type())
     batches = []
     use_cases.stream_schools(source, lambda: False, batches.append)
     assert [len(batch) for batch in batches] == [500, 1]
