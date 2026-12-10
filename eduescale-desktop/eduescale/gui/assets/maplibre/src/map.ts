@@ -4,6 +4,7 @@
     const offlineMode = new URLSearchParams(location.search).get("offline") === "1";
     let currentMapStyle = offlineMode ? "empty" : "osm";
     let mapStyleChangeId = 0;
+    let lastCursorReport = 0;
     let pendingError = "";
     let popup: import("maplibre-gl").Popup | null = null;
 
@@ -259,6 +260,42 @@
                         boundaryController.selectBoundary(code);
                 }
             }
+        });
+
+        map.on("mousemove", event => {
+            const now = performance.now();
+            if (!bridge || now - lastCursorReport < 50)
+                return;
+            lastCursorReport = now;
+            let area = "";
+            if (!schoolLayer.mode && map.getLayer("boundary-fill")) {
+                const properties = map.queryRenderedFeatures(event.point, {
+                    layers: ["boundary-fill"]
+                })[0]?.properties;
+                if (properties) {
+                    area = boundaryController.level === "department"
+                        ? properties.name
+                        : boundaryController.level === "province"
+                        ? properties.name + " · " + properties.department
+                        : properties.district + " · " + properties.province;
+                }
+            }
+            let school = "";
+            if ((schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible
+                    && map.getLayer("school-points")) {
+                const tolerance = 6;
+                const hit = map.queryRenderedFeatures([
+                    [event.point.x - tolerance, event.point.y - tolerance],
+                    [event.point.x + tolerance, event.point.y + tolerance]
+                ], {layers: ["school-points"]})[0]?.properties;
+                if (hit)
+                    school = String(hit.nombre ?? "");
+            }
+            bridge.reportCursor(event.lngLat.lng, event.lngLat.lat, area, school);
+        });
+        map.getCanvas().addEventListener("mouseleave", () => {
+            if (bridge)
+                bridge.clearCursor();
         });
 
         map.on("mouseenter", "school-clusters", () => {

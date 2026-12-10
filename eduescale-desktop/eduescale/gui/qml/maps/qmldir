@@ -14,3 +14,9 @@ SourcePanel 1.0 SourcePanel.qml
 LayerManagerSection 1.0 LayerManagerSection.qml
 MapControlSection 1.0 MapControlSection.qml
 MapSelectionState 1.0 MapSelectionState.qml
+MapStyleState 1.0 MapStyleState.qml
+SuggestionsChip 1.0 SuggestionsChip.qml
+TravelBandsLegend 1.0 TravelBandsLegend.qml
+PlaceSearchBox 1.0 PlaceSearchBox.qml
+OfflineMapPopup 1.0 OfflineMapPopup.qml
+MapStatusBar 1.0 MapStatusBar.qml

@@ -7,3 +7,4 @@ TaskTimingsDialog 1.0 TaskTimingsDialog.qml
 OfflineDatabaseSummaryDialog 1.0 OfflineDatabaseSummaryDialog.qml
 AboutDialog 1.0 AboutDialog.qml
 ErrorDialog 1.0 ErrorDialog.qml
+TravelDistrictSuggestionsDialog 1.0 TravelDistrictSuggestionsDialog.qml

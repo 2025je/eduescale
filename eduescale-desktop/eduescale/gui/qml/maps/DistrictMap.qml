@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Layouts
 import QtWebChannel
 import QtWebEngine
 import EduEscale.Gui.Components 1.0
@@ -24,7 +23,7 @@ Rectangle {
     property bool schoolOverlay: false
     property bool schoolOverlayControl: false
     property bool schoolLocationsVisible: true
-    property alias mapStyleSelector: mapStyleState
+    property QtObject mapStyleSelector: mapStyleState
     property alias schoolClusterCheckBox: schoolClusterState
     property alias travelMinutes: travelMinutesState
     property alias travelStraightCheckBox: travelStraightState
@@ -85,6 +84,11 @@ Rectangle {
     property int mapLoadTimingId: 0
     property int renderedFeatureCount: 0
     property real mapZoom: 0
+    property bool cursorValid: false
+    property real cursorLatitude: 0
+    property real cursorLongitude: 0
+    property string cursorArea: ""
+    property string cursorSchool: ""
     property string mapBoundsJson: ""
     property real mapMinimumZoom: 0
     readonly property int featureCount: districtCodes.length
@@ -132,39 +136,23 @@ Rectangle {
             return Boolean(stateStore.mapDistrictProperties(code))
         return districtCodes.indexOf(code) >= 0
     }
-    // Estado del estilo base: lo edita el selector de la capa «Mapa base».
-    QtObject {
+    MapStyleState {
         id: mapStyleState
-        property ListModel styleModel: ListModel {
-            ListElement { label: "Estándar OSM"; styleKey: "osm" }
-            ListElement { label: "Liberty"; styleKey: "liberty" }
-            ListElement { label: "Bright"; styleKey: "bright" }
-            ListElement { label: "Positron"; styleKey: "positron" }
-            ListElement { label: "Dark"; styleKey: "dark" }
-            ListElement { label: "Fiord"; styleKey: "fiord" }
-            ListElement { label: "Topográfico"; styleKey: "topographic" }
-            ListElement { label: "Satélite"; styleKey: "satellite" }
-        }
-        property int currentIndex: 0
-        readonly property int count: styleModel.count
-        readonly property string currentValue:
-            currentIndex >= 0 && currentIndex < styleModel.count
-                ? styleModel.get(currentIndex).styleKey : ""
-        readonly property string currentText:
-            currentIndex >= 0 && currentIndex < styleModel.count
-                ? styleModel.get(currentIndex).label : ""
-        readonly property bool enabled: root.mapReady && !root.offlineMode
-        readonly property string displayText: root.offlineMode
-            ? (root.basemapController && root.basemapController.available
-                ? "Mapa offline" : "Sin mapa base")
-            : currentText
-        function indexOfValue(key) {
-            for (let i = 0; i < styleModel.count; ++i) {
-                if (styleModel.get(i).styleKey === key)
-                    return i
-            }
-            return -1
-        }
+        map: root
+    }
+
+    Shortcut {
+        objectName: "mapFocusSearchShortcut"
+        sequences: [StandardKey.Find]
+        enabled: root.visible && root.mapReady
+        onActivated: placeSearch.focusSearch()
+    }
+
+    Shortcut {
+        objectName: "mapResetViewShortcut"
+        sequence: "Ctrl+0"
+        enabled: root.visible && root.mapReady
+        onActivated: root.syncMapView(true)
     }
 
     MapStateManager {
@@ -284,10 +272,10 @@ Rectangle {
     ]
 
     function selectMapStyle(styleKey) {
-        var index = mapStyleSelector.indexOfValue(styleKey)
+        var index = mapStyleState.indexOfValue(styleKey)
         if (index < 0)
             return
-        mapStyleSelector.currentIndex = index
+        mapStyleState.currentIndex = index
         savedStyle = ""
         webView.runJavaScript("window.setMapStyle(" + JSON.stringify(styleKey) + ")")
         scheduleStateSave()
@@ -298,13 +286,13 @@ Rectangle {
         if (!mapReady || baseUrl === appliedBasemapUrl)
             return
         appliedBasemapUrl = baseUrl
-        var hasOffline = mapStyleSelector.styleModel.count > baseMapStyleCount
+        var hasOffline = mapStyleState.styleModel.count > baseMapStyleCount
         if (baseUrl && !hasOffline) {
             for (let i = 0; i < offlineStyles.length; ++i)
-                mapStyleSelector.styleModel.append(offlineStyles[i])
+                mapStyleState.styleModel.append(offlineStyles[i])
         } else if (!baseUrl && hasOffline) {
-            let wasOffline = String(mapStyleSelector.currentValue).indexOf("pm-") === 0
-            mapStyleSelector.styleModel.remove(baseMapStyleCount, offlineStyles.length)
+            let wasOffline = String(mapStyleState.currentValue).indexOf("pm-") === 0
+            mapStyleState.styleModel.remove(baseMapStyleCount, offlineStyles.length)
             if (wasOffline)
                 selectMapStyle("liberty")
         }
@@ -313,7 +301,7 @@ Rectangle {
             webView.runJavaScript("window.setMapStyle(" + JSON.stringify(baseUrl ? "pm-light" : "empty") + ")")
             return
         }
-        if (baseUrl && savedStyle && mapStyleSelector.indexOfValue(savedStyle) >= 0) {
+        if (baseUrl && savedStyle && mapStyleState.indexOfValue(savedStyle) >= 0) {
             selectMapStyle(savedStyle)
             savedStyle = ""
         }
@@ -404,7 +392,7 @@ Rectangle {
         scheduleTravelDistrictSuggestions()
         if (mapReady && stateReady && !cameraRestored) {
             if (savedStyle && !offlineMode) {
-                if (mapStyleSelector.indexOfValue(savedStyle) >= 0) {
+                if (mapStyleState.indexOfValue(savedStyle) >= 0) {
                     selectMapStyle(savedStyle)
                     savedStyle = ""
                 } else
@@ -659,6 +647,18 @@ Rectangle {
             root.scheduleStateSave()
         }
 
+        function reportCursor(longitude, latitude, area, school) {
+            root.cursorLongitude = Number(longitude)
+            root.cursorLatitude = Number(latitude)
+            root.cursorArea = String(area || "")
+            root.cursorSchool = String(school || "")
+            root.cursorValid = true
+        }
+
+        function clearCursor() {
+            root.cursorValid = false
+        }
+
         function reportSchoolViewport(west, south, east, north) {
             if (!root.schoolMode)
                 root.offlineSchoolViewportChanged(
@@ -825,56 +825,14 @@ Rectangle {
         onWidthChanged: if (root.maximized) mapResizeTimer.restart()
         onHeightChanged: if (root.maximized) mapResizeTimer.restart()
 
-        // El listado de distritos del alcance queda minimizado como aviso sobre el mapa.
-        Rectangle {
+        SuggestionsChip {
             id: suggestionsChip
-            objectName: "travelDistrictSuggestionsChip"
             visible: root.suggestionsAlert
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 36
-            z: 50
-            width: chipRow.implicitWidth + 28
-            height: 40
-            radius: 20
-            color: "#D97706"
-            border.color: "#FFFFFF"
-            border.width: 2
-            Accessible.role: Accessible.Button
-            Accessible.name: "Ver distritos dentro del área de alcance"
-
-            SequentialAnimation on opacity {
-                running: suggestionsChip.visible
-                loops: Animation.Infinite
-                NumberAnimation { to: 0.65; duration: 700 }
-                NumberAnimation { to: 1; duration: 700 }
-            }
-
-            Row {
-                id: chipRow
-                anchors.centerIn: parent
-                spacing: 8
-                Label {
-                    text: "⚠"
-                    color: "#FFFFFF"
-                    font.bold: true
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Label {
-                    text: root.suggestionsCount > 0
-                        ? root.suggestionsCount + " distritos en el alcance"
-                        : "Distritos del alcance"
-                    color: "#FFFFFF"
-                    font.bold: true
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.suggestionsRequested()
-            }
+            count: root.suggestionsCount
+            onRequested: root.suggestionsRequested()
         }
 
         Loader {
@@ -928,103 +886,24 @@ Rectangle {
             }
         }
 
-        ScrollView {
+        MapStatusBar {
+            map: root
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.leftMargin: 8
+            anchors.bottomMargin: 8
+        }
+
+        TravelBandsLegend {
             id: mapLegend
-            objectName: "travelBandsLegend"
+            map: root
+            layerStyles: mapLayerStyles
             anchors.right: parent.right
             anchors.top: maximizeButton.bottom
             anchors.rightMargin: 12
             anchors.topMargin: 8
             width: Math.min(205, parent.width - 24)
-            height: Math.min(mapLegendContent.implicitHeight, Math.max(0, parent.height - y - 36))
-            contentWidth: availableWidth
-            clip: true
-            visible: root.travelEnabled
-                && root.travelRoadCheckBox.checked && root.travelBandsCheckBox.checked
-            z: 5
-            Loader {
-                id: mapLegendContent
-                width: mapLegend.availableWidth
-                active: mapLegend.visible
-                sourceComponent: bandLegendComponent
-            }
-        }
-
-        Component {
-            id: bandLegendComponent
-            Rectangle {
-                implicitWidth: 205
-                implicitHeight: legendContents.implicitHeight + 20
-                radius: EduStyle.Style.cardRadius
-                color: EduStyle.Style.surfaceColor
-                border.color: EduStyle.Style.borderColor
-
-                ColumnLayout {
-                    id: legendContents
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 4
-                    Label {
-                        text: "Tiempo por carretera"
-                        font.bold: true
-                        Layout.fillWidth: true
-                    }
-                    Repeater {
-                        model: [
-                            mapLayerStyles.styles.reach.band1 || "#1A9850",
-                            mapLayerStyles.styles.reach.band2 || "#B6DB6C",
-                            mapLayerStyles.styles.reach.band3 || "#FDAE61",
-                            mapLayerStyles.styles.reach.band4 || "#D7191C"
-                        ]
-                        delegate: RowLayout {
-                                            id: legendItem
-                            required property int index
-                            required property string modelData
-                            spacing: 6
-                                            Rectangle { width: 18; height: 12; color: legendItem.modelData }
-                            Label {
-                                objectName: "travelBandLegendItem"
-                                                text: "Hasta " + (root.travelMinutes.value * (legendItem.index + 1) / 4) + " min"
-                                Layout.fillWidth: true
-                            }
-                        }
-                    }
-                    Label {
-                        text: "○  Radio de " + (mapLayerStyles.styles.reach.radiusKm || 5) + " km"
-                        Layout.fillWidth: true
-                    }
-                    Label {
-                        text: "Alcance aproximado"
-                        color: EduStyle.Style.mutedTextColor
-                        font.pixelSize: 11
-                        Layout.fillWidth: true
-                    }
-                    Label {
-                        objectName: "travelBandsStatus"
-                        visible: !root.travelBandsReady
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        color: EduStyle.Style.mutedTextColor
-                        text: {
-                            if (!root.travelHasOrigin)
-                                return "Elige un punto de partida."
-                            if (!root.travelController)
-                                return "El cálculo vial no está disponible."
-                            if (!root.travelController.roadGraph.supported)
-                                return "Las rutas requieren Python 3.12 o superior."
-                            if (!root.travelController.roadGraph.available)
-                                return "Descarga la red vial para calcular las zonas."
-                            if (root.travelMinutes.value > root.travelController.maxRoadAreaMinutes)
-                                return "El máximo por carretera es 120 minutos."
-                            if (root.travelController.busy)
-                                return "Calculando zonas..."
-                            if (root.travelController.status.startsWith("No se pudo"))
-                                return root.travelController.status
-                            return "Esperando cálculo de las zonas..."
-                        }
-                    }
-                }
-            }
+            height: Math.min(contentImplicitHeight, Math.max(0, parent.height - y - 36))
         }
 
         Label {
@@ -1069,126 +948,14 @@ Rectangle {
             }
         }
 
-        Item {
+        PlaceSearchBox {
             id: placeSearch
-            property var results: []
+            map: root
             anchors.top: parent.top
             anchors.left: controlPanelToggle.right
             anchors.leftMargin: 8
             anchors.topMargin: 12
-            width: Math.max(0, Math.min(
-                320, maximizeButton.x - x - 8))
-            height: EduStyle.Style.mapStyleSelectorHeight
-            visible: width >= 160
-            z: 5
-
-            function runSearch() {
-                var query = placeSearchField.text
-                if (!root.mapReady || !query.trim().length) {
-                    results = []
-                    return
-                }
-                root.webView.runJavaScript(
-                    "window.searchPlaces(" + JSON.stringify(query) + ")",
-                    function(json) {
-                        if (placeSearchField.text !== query)
-                            return
-                        try {
-                            results = JSON.parse(json)
-                        } catch (error) {
-                            results = []
-                        }
-                    }
-                )
-            }
-
-            function choose(place) {
-                root.webView.runJavaScript(
-                    "window.focusPlace(" + JSON.stringify(place.level) + ","
-                        + JSON.stringify(place.code) + ")"
-                )
-                placeSearchField.text = place.label
-                results = []
-                placeSearchField.focus = false
-            }
-
-            function clear() {
-                placeSearchField.text = ""
-                results = []
-                if (root.mapReady)
-                    root.webView.runJavaScript("window.clearPlaceHighlight()")
-            }
-
-            StyledTextField {
-                id: placeSearchField
-                objectName: root.schoolMode ? "liveMapPlaceSearch" : "mapPlaceSearch"
-                anchors.fill: parent
-                enabled: root.mapReady
-                placeholderText: "Buscar departamento, provincia o distrito"
-                rightPadding: clearSearchButton.visible ? 36 : 8
-                Accessible.name: "Buscar lugar en el mapa"
-                onTextChanged: if (activeFocus) placeSearch.runSearch()
-                Keys.onEscapePressed: function(event) {
-                    if (text.length === 0) {
-                        event.accepted = false
-                        return
-                    }
-                    placeSearch.clear()
-                }
-                Keys.onReturnPressed: {
-                    if (placeSearch.results.length)
-                        placeSearch.choose(placeSearch.results[0])
-                }
-
-                MouseArea {
-                    id: clearSearchButton
-                    objectName: "mapPlaceSearchClear"
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 32
-                    height: 32
-                    visible: placeSearchField.text.length > 0
-                    cursorShape: Qt.PointingHandCursor
-                    Accessible.role: Accessible.Button
-                    Accessible.name: "Limpiar búsqueda"
-                    onClicked: placeSearch.clear()
-
-                    MaterialSymbol {
-                        anchors.centerIn: parent
-                        symbolName: "cancel"
-                        symbolColor: EduStyle.Style.mutedTextColor
-                    }
-                }
-            }
-
-            Rectangle {
-                objectName: "mapPlaceSearchResults"
-                anchors.top: placeSearchField.bottom
-                anchors.topMargin: 4
-                anchors.left: parent.left
-                anchors.right: parent.right
-                height: Math.min(resultsList.contentHeight, 280) + 2
-                visible: placeSearch.results.length > 0 && placeSearchField.activeFocus
-                radius: EduStyle.Style.controlRadius
-                color: EduStyle.Style.surfaceColor
-                border.color: EduStyle.Style.borderColor
-
-                ListView {
-                    id: resultsList
-                    anchors.fill: parent
-                    anchors.margins: 1
-                    clip: true
-                    model: placeSearch.results
-                    delegate: ItemDelegate {
-                        required property var modelData
-                        width: resultsList.width
-                        text: modelData.label + "\n" + modelData.subtitle
-                        font.pixelSize: EduStyle.Style.bodyFontSize
-                        Accessible.name: modelData.label + ", " + modelData.subtitle
-                        onClicked: placeSearch.choose(modelData)
-                    }
-                }
-            }
+            width: Math.max(0, Math.min(320, maximizeButton.x - x - 8))
         }
 
         StyledButton {
@@ -1217,86 +984,13 @@ Rectangle {
             layerStyles: mapLayerStyles
         }
 
-        Popup {
+        OfflineMapPopup {
             id: offlineMapPopup
-            objectName: root.schoolMode ? "liveOfflineMapPopup" : "selectionOfflineMapPopup"
+            map: root
             x: mapSurface.width >= controlPanel.width + 12 + 8 + width + 12
                 ? controlPanel.x + controlPanel.width + 8 : 12
             y: controlPanelToggle.y + controlPanelToggle.height + 8
             width: Math.min(380, mapSurface.width - 24)
-            padding: 12
-            closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-            background: Rectangle {
-                radius: EduStyle.Style.cardRadius
-                color: EduStyle.Style.surfaceColor
-                border.color: EduStyle.Style.borderColor
-            }
-            contentItem: ColumnLayout {
-                spacing: 8
-                Label {
-                    text: "Mapa offline de Perú"
-                    font.bold: true
-                    Layout.fillWidth: true
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    text: "Descarga el mapa base de Perú (Protomaps / OpenStreetMap) en un solo archivo para usarlo sin internet. Aparecerán los estilos «Offline». OSM, Liberty, Topográfico y Satélite siguen requiriendo conexión."
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    visible: root.basemapController !== null && !root.basemapController.busy
-                    Label {
-                        text: "Zoom máximo"
-                        Layout.fillWidth: true
-                    }
-                    SpinBox {
-                        id: offlineMaxZoom
-                        objectName: "offlineMapMaxZoomSpinBox"
-                        from: root.basemapController ? root.basemapController.minMaxZoom : 4
-                        to: root.basemapController ? root.basemapController.maxMaxZoom : 14
-                        value: root.basemapController ? root.basemapController.defaultMaxZoom : 10
-                        editable: true
-                    }
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    visible: root.basemapController !== null && !root.basemapController.busy
-                    text: "Tamaño aproximado: zoom 8 ≈ 5 MB, 10 ≈ 25 MB, 12 ≈ 110 MB, 14 ≈ 450 MB. Por encima del zoom elegido el mapa solo se amplía."
-                }
-                StyledButton {
-                    objectName: "downloadOfflineMapButton"
-                    Layout.fillWidth: true
-                    visible: root.basemapController !== null
-                    enabled: root.basemapController !== null && !root.basemapController.busy
-                    text: root.basemapController && root.basemapController.busy
-                        ? "Descargando mapa..."
-                        : root.basemapController && root.basemapController.available
-                            ? "Descargar de nuevo con este zoom" : "Descargar mapa de Perú"
-                    onClicked: root.basemapController.download(offlineMaxZoom.value)
-                }
-                StyledButton {
-                    objectName: "cancelOfflineMapDownloadButton"
-                    Layout.fillWidth: true
-                    visible: root.basemapController !== null && root.basemapController.busy
-                    text: "Cancelar descarga"
-                    onClicked: root.basemapController.cancel()
-                }
-                ProgressBar {
-                    Layout.fillWidth: true
-                    visible: root.basemapController !== null && root.basemapController.busy
-                    indeterminate: root.basemapController !== null && root.basemapController.indeterminate
-                    value: root.basemapController ? root.basemapController.progress : 0
-                }
-                Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    visible: root.basemapController !== null && root.basemapController.error.length > 0
-                    text: root.basemapController ? root.basemapController.error : ""
-                    color: EduStyle.Style.dangerColor
-                }
-            }
         }
 
         Timer {

@@ -8,11 +8,15 @@ from __future__ import annotations
 
 import json
 import logging
+import time
+import zlib
+from collections.abc import Callable
 from datetime import datetime, timezone
 from functools import partial
 from typing import Any
 
 from PySide6.QtCore import Property, QObject, QTimer, Signal, Slot
+from PySide6.QtGui import QUndoCommand, QUndoStack
 
 from eduescale.domain.layers import (
     Layer,
@@ -28,6 +32,7 @@ from eduescale.gui.adapters.maplibre_layers import (
     SOURCE_FIELDS,
     MapLibreEngine,
     add_missing_builtin_layers,
+    default_layout,
     is_builtin,
     register_builtin_sources,
     seed_default_layers,
@@ -35,6 +40,9 @@ from eduescale.gui.adapters.maplibre_layers import (
 from eduescale.gui.services.preferences import DesktopPreferencesPort
 
 LOGGER = logging.getLogger(__name__)
+_HISTORY_LIMIT = 100
+# Cambios seguidos sobre lo mismo (p. ej. arrastrar un deslizador) forman un paso.
+_COALESCE_SECONDS = 0.6
 _DERIVED_RENDERERS = {
     "point": ["marker"],
     "line": ["line"],
@@ -48,12 +56,56 @@ def schools_limit_message(limit: int) -> str:
     ).replace(",", " ")
 
 
+class _StateCommand(QUndoCommand):
+    """Paso del historial: alterna entre dos instantáneas del árbol de capas."""
+
+    def __init__(
+        self,
+        label: str,
+        before: dict[str, Any],
+        after: dict[str, Any],
+        restore: Callable[[dict[str, Any]], None],
+        key: str,
+    ) -> None:
+        super().__init__(label)
+        self._before = before
+        self._after = after
+        self._restore = restore
+        self._key = key
+        self._stamp = time.monotonic()
+        self._pushed = False
+
+    def id(self) -> int:
+        return zlib.crc32(self._key.encode()) & 0x7FFFFFFF if self._key else -1
+
+    def redo(self) -> None:
+        if not self._pushed:  # el cambio ya está aplicado al empujar el comando
+            self._pushed = True
+            return
+        self._restore(self._after)
+
+    def undo(self) -> None:
+        self._restore(self._before)
+
+    def mergeWith(self, other: QUndoCommand) -> bool:
+        if (
+            not isinstance(other, _StateCommand)
+            or other._key != self._key
+            or other._stamp - self._stamp > _COALESCE_SECONDS
+        ):
+            return False
+        self._after = other._after
+        self._stamp = other._stamp
+        return True
+
+
 class LayerManagerController(QObject):
     activeChanged = Signal()
     sourcesChanged = Signal()
     scriptReady = Signal(str)
     schoolsVisibleChanged = Signal()
     errorOccurred = Signal(str)
+    historyChanged = Signal()
 
     def __init__(
         self, preferences: DesktopPreferencesPort, parent: QObject | None = None
@@ -64,6 +116,11 @@ class LayerManagerController(QObject):
         self._model = LayerTreeModel(self._manager, self)
         self._map_ready = False
         self._schools_visible = True
+        self._undo = QUndoStack(self)
+        self._undo.setUndoLimit(_HISTORY_LIMIT)
+        self._undo.indexChanged.connect(self.historyChanged)
+        self._undo.canUndoChanged.connect(self.historyChanged)
+        self._undo.canRedoChanged.connect(self.historyChanged)
         self._engine = MapLibreEngine(self._manager, self._emit_ops)
         self._sync = LayerEngineSync(self._manager, self._engine, self._engine_error)
         self._restore()
@@ -84,6 +141,31 @@ class LayerManagerController(QObject):
     @Property(bool, notify=schoolsVisibleChanged)  # type: ignore[arg-type]
     def schoolsVisible(self) -> bool:
         return self._schools_visible
+
+    @Property(bool, notify=historyChanged)  # type: ignore[arg-type]
+    def canUndo(self) -> bool:
+        return self._undo.canUndo()
+
+    @Property(bool, notify=historyChanged)  # type: ignore[arg-type]
+    def canRedo(self) -> bool:
+        return self._undo.canRedo()
+
+    @Property("QVariantList", notify=historyChanged)  # type: ignore[arg-type]
+    def history(self) -> list[dict[str, Any]]:
+        """Pasos del más antiguo al más reciente; ``done`` marca los aplicados."""
+        applied = self._undo.index()
+        return [
+            {"label": self._undo.text(row), "done": row < applied}
+            for row in range(self._undo.count())
+        ]
+
+    @Property(str, notify=historyChanged)  # type: ignore[arg-type]
+    def undoLabel(self) -> str:
+        return self._undo.undoText()
+
+    @Property(str, notify=historyChanged)  # type: ignore[arg-type]
+    def redoLabel(self) -> str:
+        return self._undo.redoText()
 
     @Property("QVariantMap", notify=activeChanged)  # type: ignore[arg-type]
     def active(self) -> dict[str, Any]:
@@ -144,7 +226,10 @@ class LayerManagerController(QObject):
 
     @Slot(str, str)
     def createGroup(self, name: str, parent_id: str = "") -> None:
-        self._run(lambda: self._model.create_group(name, self._parent_for(parent_id)))
+        self._run(
+            lambda: self._model.create_group(name, self._parent_for(parent_id)),
+            label=f"Crear grupo «{name}»",
+        )
 
     @Slot(str, str, str, str)
     def createLayer(
@@ -169,7 +254,7 @@ class LayerManagerController(QObject):
             )
             self._manager.select(layer.id)
 
-        self._run(create)
+        self._run(create, label=f"Crear capa «{name}»")
 
     @Slot(str)
     def duplicate(self, layer_id: str) -> None:
@@ -179,7 +264,7 @@ class LayerManagerController(QObject):
                 raise LayerError("Las capas integradas no se duplican")
             self._model.reset(lambda: self._manager.duplicate_layer(layer_id))
 
-        self._run(duplicate)
+        self._run(duplicate, label=f"Duplicar «{self._name(layer_id)}»")
 
     @Slot(str, str)
     def remove(self, node_id: str, policy: str = "delete_children") -> None:
@@ -200,31 +285,48 @@ class LayerManagerController(QObject):
                 )
             self._model.remove_node(node_id, policy)
 
-        self._run(remove)
+        self._run(remove, label=f"Eliminar «{self._name(node_id)}»")
 
     @Slot(str, str)
     def rename(self, node_id: str, name: str) -> None:
-        self._run(lambda: self._manager.rename(node_id, name))
+        self._run(
+            lambda: self._manager.rename(node_id, name),
+            label=f"Renombrar «{self._name(node_id)}» a «{name}»",
+        )
 
     @Slot(str, bool)
     def setVisible(self, node_id: str, visible: bool) -> None:
-        self._run(lambda: self._manager.set_visible(node_id, visible))
+        self._run(
+            lambda: self._manager.set_visible(node_id, visible),
+            label=f"{'Mostrar' if visible else 'Ocultar'} «{self._name(node_id)}»",
+        )
 
     @Slot(str, bool)
     def setExpanded(self, group_id: str, expanded: bool) -> None:
-        self._run(lambda: self._manager.set_expanded(group_id, expanded))
+        self._run(lambda: self._manager.set_expanded(group_id, expanded), record=False)
 
     @Slot(str, float)
     def setOpacity(self, layer_id: str, opacity: float) -> None:
-        self._run(lambda: self._manager.set_opacity(layer_id, opacity))
+        self._run(
+            lambda: self._manager.set_opacity(layer_id, opacity),
+            key=f"opacity:{layer_id}",
+            label=f"Opacidad de «{self._name(layer_id)}»",
+        )
 
     @Slot(str, bool)
     def setLocked(self, layer_id: str, locked: bool) -> None:
-        self._run(lambda: self._manager.set_locked(layer_id, locked))
+        self._run(
+            lambda: self._manager.set_locked(layer_id, locked),
+            label=f"{'Bloquear' if locked else 'Desbloquear'} «{self._name(layer_id)}»",
+        )
 
     @Slot(str, str, "QVariant")
     def setStyle(self, layer_id: str, key: str, value: Any) -> None:
-        self._run(lambda: self._manager.set_style(layer_id, key, value))
+        self._run(
+            lambda: self._manager.set_style(layer_id, key, value),
+            key=f"style:{layer_id}:{key}",
+            label=f"Estilo de «{self._name(layer_id)}»",
+        )
 
     @Slot(str, str)
     def setFilters(self, layer_id: str, filters_json: str) -> None:
@@ -237,14 +339,15 @@ class LayerManagerController(QObject):
                 raise LayerError("Los filtros deben ser una lista")
             self._manager.set_filters(layer_id, filters)
 
-        self._run(apply)
+        self._run(apply, label=f"Filtros de «{self._name(layer_id)}»")
 
     @Slot(str, bool)
     def setLabels(self, layer_id: str, enabled: bool) -> None:
         self._run(
             lambda: self._manager.set_labels(
                 layer_id, {"enabled": enabled, "field": "nombre"}
-            )
+            ),
+            label=f"Etiquetas de «{self._name(layer_id)}»",
         )
 
     @Slot(str, str, int)
@@ -253,7 +356,7 @@ class LayerManagerController(QObject):
             if not self._model.move_node(node_id, self._parent_for(parent_id), row):
                 raise LayerError("Movimiento no permitido")
 
-        self._run(move)
+        self._run(move, label=f"Mover «{self._name(node_id)}»")
 
     @Slot(str, str)
     def moveBefore(self, node_id: str, target_id: str) -> None:
@@ -262,7 +365,7 @@ class LayerManagerController(QObject):
             row = parent.children.index(self._manager.find(target_id))
             self._model.move_node(node_id, parent.id, row)
 
-        self._run(move)
+        self._run(move, label=f"Mover «{self._name(node_id)}»")
 
     @Slot(str, str)
     def moveInto(self, node_id: str, group_id: str) -> None:
@@ -278,30 +381,69 @@ class LayerManagerController(QObject):
         parent = self._manager.parent_of(node_id)
         row = parent.children.index(self._manager.find(node_id))
         target = row + offset + (1 if offset > 0 else 0)
-        self._run(lambda: self._model.move_node(node_id, parent.id, target))
+        self._run(
+            lambda: self._model.move_node(node_id, parent.id, target),
+            label=f"Mover «{self._name(node_id)}»",
+        )
 
     @Slot(str)
     def select(self, node_id: str) -> None:
-        self._run(lambda: self._manager.select(node_id or None))
+        self._run(lambda: self._manager.select(node_id or None), record=False)
 
     @Slot(str)
     def selectBuiltin(self, key: str) -> None:
         for layer in self._manager.layers():
             if layer.metadata.get("builtin") == key:
-                self._run(partial(self._manager.select, layer.id))
+                self._run(partial(self._manager.select, layer.id), record=False)
                 return
+
+    @Slot()
+    def undo(self) -> None:
+        self._undo.undo()
+
+    @Slot()
+    def redo(self) -> None:
+        self._undo.redo()
+
+    @Slot(int)
+    def goToHistory(self, applied: int) -> None:
+        """Deja aplicados exactamente los ``applied`` primeros pasos."""
+        self._undo.setIndex(applied)
+
+    @Slot()
+    def clearHistory(self) -> None:
+        self._undo.clear()
+
+    @Slot()
+    def resetLayout(self) -> None:
+        """Devuelve grupos y capas integradas a su ubicación inicial."""
+        before = self._manager.to_dict()
+        try:
+            self._apply_state(default_layout(before))
+        except LayerError as error:
+            self._fail(error)
+            return
+        self._record("Restablecer ubicación", before)
 
     @Slot(str, str)
     def associateSource(self, layer_id: str, source_id: str) -> None:
-        self._run(lambda: self._manager.associate_source(layer_id, source_id))
+        self._run(
+            lambda: self._manager.associate_source(layer_id, source_id),
+            label=f"Asociar fuente a «{self._name(layer_id)}»",
+        )
 
     @Slot(str, str)
     def dissociateSource(self, layer_id: str, source_id: str) -> None:
-        self._run(lambda: self._manager.dissociate_source(layer_id, source_id))
+        self._run(
+            lambda: self._manager.dissociate_source(layer_id, source_id),
+            label=f"Quitar fuente de «{self._name(layer_id)}»",
+        )
 
     @Slot(str)
     def removeSource(self, source_id: str) -> None:
-        self._run(lambda: self._manager.sources.remove(source_id))
+        self._run(
+            lambda: self._manager.sources.remove(source_id), label="Eliminar fuente"
+        )
 
     @Slot()
     def save(self) -> None:
@@ -320,11 +462,48 @@ class LayerManagerController(QObject):
                 pass
         return self._manager.root.id
 
-    def _run(self, action: Any) -> None:
+    def _name(self, node_id: str) -> str:
+        try:
+            return self._manager.find(node_id).name
+        except LayerError:
+            return ""
+
+    def _run(
+        self, action: Any, *, label: str = "Cambio", key: str = "", record: bool = True
+    ) -> None:
+        before = self._manager.to_dict() if record else None
         try:
             action()
         except LayerError as error:
             self._fail(error)
+            return
+        if before is None:
+            return
+        self._record(label, before, key)
+
+    def _record(self, label: str, before: dict[str, Any], key: str = "") -> None:
+        after = self._manager.to_dict()
+        if after != before:
+            self._undo.push(
+                _StateCommand(label, before, after, self._restore_state, key)
+            )
+
+    def _restore_state(self, state: dict[str, Any]) -> None:
+        try:
+            self._apply_state(state)
+        except LayerError as error:
+            self._fail(error)
+
+    def _apply_state(self, state: dict[str, Any]) -> None:
+        """Sustituye el árbol y reconstruye el mapa, incluidas las capas propias."""
+        for layer in self._manager.layers():
+            if not is_builtin(layer):
+                for renderer in layer.renderers:
+                    self._engine.remove_layer(layer.id, renderer)
+        self._model.reset(lambda: self._manager.load(state))
+        self._sync.rebuild()
+        self.activeChanged.emit()
+        self.sourcesChanged.emit()
 
     def _fail(self, error: Exception) -> None:
         LOGGER.warning("Capas: %s", error)

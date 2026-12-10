@@ -58,6 +58,8 @@ declare global {
     type MapBridge = {
         initializeMapView(): void;
         reportCamera(longitude: number, latitude: number, zoom: number): void;
+        reportCursor(longitude: number, latitude: number, area: string, school: string): void;
+        clearCursor(): void;
         reportSchoolViewport(west: number, south: number, east: number, north: number): void;
         reportMapError(message: string): void;
         reportMapReady(

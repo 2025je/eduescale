@@ -14,6 +14,13 @@ ColumnLayout {
 
     signal searchRequested()
 
+    Shortcut {
+        objectName: "reviewSearchShortcut"
+        sequences: ["Ctrl+Return", "Ctrl+Enter"]
+        enabled: reviewButton.visible && reviewButton.enabled
+        onActivated: root.searchRequested()
+    }
+
     spacing: 0
 
     Rectangle {

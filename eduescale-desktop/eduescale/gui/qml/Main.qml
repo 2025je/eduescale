@@ -474,88 +474,14 @@ ApplicationWindow {
             onAboutRequested: aboutDialog.open()
         }
 
-        Frame {
+        WorkflowStepper {
             id: wizardStepHeader
-            objectName: "wizardStepHeader"
             Layout.fillWidth: true
             Layout.leftMargin: 12
             Layout.rightMargin: 12
             Layout.topMargin: 4
             Layout.bottomMargin: 4
-            visible: true
-            padding: 4
-            background: Rectangle {
-                radius: window.cardRadius
-                color: window.surfaceColor
-                border.color: window.borderColor
-            }
-
-            RowLayout {
-                id: workflowNavigation
-                objectName: "workflowNavigation"
-                anchors.fill: parent
-                spacing: 4
-
-                Repeater {
-                    model: [
-                        { label: "Configurar", icon: "tune" },
-                        { label: "Revisar", icon: "checklist" },
-                        { label: "En curso", icon: "sync" },
-                        { label: "Resultados", icon: "map" }
-                    ]
-
-                    delegate: Rectangle {
-                        id: workflowStepDelegate
-                        required property int index
-                        required property var modelData
-
-                        objectName: "workflowStep" + index
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        implicitHeight: 36
-                        radius: height / 2
-                        color: index === window.workflowStep
-                            ? window.primarySubtleColor : "transparent"
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            spacing: 6
-
-                            MaterialSymbol {
-                                objectName: "workflowStepIcon" + workflowStepDelegate.index
-                                visible: workflowStepDelegate.index >= window.workflowStep
-                                symbolName: workflowStepDelegate.modelData.icon
-                                symbolSize: 18
-                                symbolColor: workflowStepDelegate.index <= window.workflowStep
-                                    ? window.primaryColor
-                                    : window.mutedTextColor
-                            }
-
-                            Label {
-                                visible: workflowStepDelegate.index < window.workflowStep
-                                text: "✓"
-                                color: window.primaryColor
-                                font.pixelSize: 18
-                                font.weight: Font.DemiBold
-                            }
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: workflowStepDelegate.modelData.label
-                                elide: Text.ElideRight
-                                color: workflowStepDelegate.index <= window.workflowStep
-                                    ? window.primaryEmphasisColor
-                                    : window.mutedTextColor
-                                font.pixelSize: window.smallFontSize
-                                font.weight: workflowStepDelegate.index === window.workflowStep
-                                    ? Font.DemiBold : Font.Normal
-                            }
-                        }
-                    }
-                }
-            }
+            workflowStep: window.workflowStep
         }
 
         SearchConfigurationPage {
@@ -583,396 +509,14 @@ ApplicationWindow {
         }
     }
 
-    StyledDialog {
+    TravelDistrictSuggestionsDialog {
         id: travelDistrictSuggestionsDialog
-        objectName: "travelDistrictSuggestionsDialog"
-        property string errorMessage: ""
-        property string metricsError: ""
-        property bool minimized: false
-        property var metricsController: null
-        property point dragStartGlobal: Qt.point(0, 0)
-        property real dragStartX: 0
-        property real dragStartY: 0
-        readonly property int selectedDistrictCount: window.travelDistrictSuggestionModel.selectedCount
-        title: "Distritos dentro del área de alcance"
-        modal: true
-        width: Math.min(window.width - 40, 760)
-        height: Math.min(window.height - 40, 620)
-        x: Math.max(0, (parent.width - width) / 2)
-        y: Math.max(0, (parent.height - height) / 2)
-        standardButtons: Dialog.NoButton
-        header: Rectangle {
-            objectName: "travelDistrictSuggestionsDialogDragHeader"
-            implicitHeight: 48
-            color: window.subtleSurfaceColor
-
-            Label {
-                anchors.fill: parent
-                anchors.leftMargin: 16
-                text: travelDistrictSuggestionsDialog.title
-                color: window.textColor
-                font.pixelSize: window.sectionTitleFontSize
-                font.weight: Font.DemiBold
-                verticalAlignment: Text.AlignVCenter
-            }
-
-            Rectangle {
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 1
-                color: window.borderColor
-            }
-
-            MouseArea {
-                id: travelDistrictDialogDragHandle
-                anchors.fill: parent
-                cursorShape: pressed
-                    ? Qt.ClosedHandCursor
-                    : containsMouse ? Qt.OpenHandCursor : Qt.ArrowCursor
-                onPressed: function(mouse) {
-                    travelDistrictSuggestionsDialog.dragStartX =
-                        travelDistrictSuggestionsDialog.x;
-                    travelDistrictSuggestionsDialog.dragStartY =
-                        travelDistrictSuggestionsDialog.y;
-                    travelDistrictSuggestionsDialog.dragStartGlobal =
-                        mapToGlobal(Qt.point(mouse.x, mouse.y));
-                }
-                onPositionChanged: function(mouse) {
-                    if (!pressed)
-                        return;
-                    var pointer = mapToGlobal(Qt.point(mouse.x, mouse.y));
-                    var maximumX = Math.max(
-                        0,
-                        travelDistrictSuggestionsDialog.parent.width
-                            - travelDistrictSuggestionsDialog.width
-                    );
-                    var maximumY = Math.max(
-                        0,
-                        travelDistrictSuggestionsDialog.parent.height
-                            - travelDistrictSuggestionsDialog.height
-                    );
-                    travelDistrictSuggestionsDialog.x = Math.max(
-                        0,
-                        Math.min(
-                            maximumX,
-                            travelDistrictSuggestionsDialog.dragStartX
-                                + pointer.x
-                                - travelDistrictSuggestionsDialog.dragStartGlobal.x
-                        )
-                    );
-                    travelDistrictSuggestionsDialog.y = Math.max(
-                        0,
-                        Math.min(
-                            maximumY,
-                            travelDistrictSuggestionsDialog.dragStartY
-                                + pointer.y
-                                - travelDistrictSuggestionsDialog.dragStartGlobal.y
-                        )
-                    );
-                }
-            }
-
-            StyledButton {
-                objectName: "minimizeTravelDistrictSuggestionsButton"
-                variant: "secondary"
-                text: "–"
-                anchors.right: parent.right
-                anchors.rightMargin: 8
-                anchors.verticalCenter: parent.verticalCenter
-                Accessible.name: "Minimizar listado de distritos"
-                onClicked: window.minimizeTravelDistrictSuggestions()
-            }
-        }
-        onClosed: {
-            if (minimized)
+        host: window
+        onApplyRequested: function(codes) {
+            if (!searchConfiguration.applySuggestedDistricts(codes))
                 return;
-            if (metricsController)
-                metricsController.cancelDistrictMetrics();
-            metricsController = null;
-        }
-
-        Connections {
-            target: travelDistrictSuggestionsDialog.metricsController
-            function onStateChanged() {
-                window.syncTravelDistrictMetrics();
-            }
-        }
-
-        contentItem: ColumnLayout {
-            spacing: 10
-
-            Label {
-                objectName: "travelDistrictSuggestionMessage"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: travelDistrictSuggestionsDialog.errorMessage.length
-                    ? travelDistrictSuggestionsDialog.errorMessage
-                    : "Se encontraron " + window.travelDistrictSuggestionModel.count
-                        + " distritos. Desmarca los que no quieras incluir."
-                color: window.textColor
-            }
-
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                text: "Distancia y tiempo estimados desde el origen hasta un punto "
-                    + "interior representativo de cada distrito."
-                color: window.mutedTextColor
-                font.pixelSize: window.smallFontSize
-            }
-
-            Label {
-                objectName: "travelDistrictMetricsInfo"
-                Layout.fillWidth: true
-                wrapMode: Text.WordWrap
-                visible: travelDistrictSuggestionsDialog.metricsError.length > 0
-                    || (travelDistrictSuggestionsDialog.metricsController
-                        && (!travelDistrictSuggestionsDialog.metricsController.roadGraph.supported
-                            || !travelDistrictSuggestionsDialog.metricsController.roadGraph.available))
-                text: travelDistrictSuggestionsDialog.metricsError.length
-                    ? travelDistrictSuggestionsDialog.metricsError
-                    : !travelDistrictSuggestionsDialog.metricsController
-                    ? ""
-                    : !travelDistrictSuggestionsDialog.metricsController.roadGraph.supported
-                    ? "El cálculo por carretera requiere Python 3.12 o superior."
-                    : !travelDistrictSuggestionsDialog.metricsController.roadGraph.available
-                    ? "Descarga la red vial para obtener las métricas por carretera."
-                    : ""
-                color: window.mutedTextColor
-                font.pixelSize: window.smallFontSize
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                visible: window.travelDistrictSuggestionModel.count > 0
-
-                StyledButton {
-                    variant: "secondary"
-                    text: "Seleccionar todos"
-                    onClicked: {
-                        for (let index = 0; index < window.travelDistrictSuggestionModel.count; index++)
-                            window.travelDistrictSuggestionModel.setRoleData(index, "selected", true);
-                    }
-                }
-
-                StyledButton {
-                    variant: "secondary"
-                    text: "Deseleccionar todos"
-                    onClicked: {
-                        for (let index = 0; index < window.travelDistrictSuggestionModel.count; index++)
-                            window.travelDistrictSuggestionModel.setRoleData(index, "selected", false);
-                    }
-                }
-
-                Item { Layout.fillWidth: true }
-                Label {
-                    text: travelDistrictSuggestionsDialog.selectedDistrictCount
-                        + " seleccionados"
-                    color: window.mutedTextColor
-                }
-            }
-
-            RowLayout {
-                objectName: "travelDistrictSuggestionTableHeader"
-                Layout.fillWidth: true
-                visible: window.travelDistrictSuggestionModel.count > 0
-                spacing: 6
-
-                Label {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 180
-                    Layout.preferredWidth: 240
-                    text: "Distrito"
-                    font.weight: Font.DemiBold
-                    color: window.mutedTextColor
-                }
-                Button {
-                    id: straightDistanceSortButton
-                    objectName: "travelDistrictSortStraightDistance"
-                    Layout.minimumWidth: 58
-                    Layout.preferredWidth: 72
-                    flat: true
-                    padding: 0
-                    text: window.travelDistrictSortHeaderText(
-                        "Recta\nkm", "straightDistanceSortValue"
-                    )
-                    Accessible.name: "Ordenar por distancia en línea recta"
-                    contentItem: Label {
-                        text: straightDistanceSortButton.text
-                        color: window.mutedTextColor
-                        font.pixelSize: window.bodyFontSize
-                        font.weight: Font.DemiBold
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        wrapMode: Text.WordWrap
-                    }
-                    onClicked: window.sortTravelDistrictSuggestions(
-                        "straightDistanceSortValue"
-                    )
-                }
-                Button {
-                    id: straightDurationSortButton
-                    objectName: "travelDistrictSortStraightDuration"
-                    Layout.minimumWidth: 58
-                    Layout.preferredWidth: 72
-                    flat: true
-                    padding: 0
-                    text: window.travelDistrictSortHeaderText(
-                        "Recta\ntiempo", "straightDurationSortValue"
-                    )
-                    Accessible.name: "Ordenar por tiempo en línea recta"
-                    contentItem: Label {
-                        text: straightDurationSortButton.text
-                        color: window.mutedTextColor
-                        font.pixelSize: window.bodyFontSize
-                        font.weight: Font.DemiBold
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        wrapMode: Text.WordWrap
-                    }
-                    onClicked: window.sortTravelDistrictSuggestions(
-                        "straightDurationSortValue"
-                    )
-                }
-                Button {
-                    id: roadDistanceSortButton
-                    objectName: "travelDistrictSortRoadDistance"
-                    Layout.minimumWidth: 58
-                    Layout.preferredWidth: 82
-                    flat: true
-                    padding: 0
-                    text: window.travelDistrictSortHeaderText(
-                        "Carretera\nkm", "roadDistanceSortValue"
-                    )
-                    Accessible.name: "Ordenar por distancia por carretera"
-                    contentItem: Label {
-                        text: roadDistanceSortButton.text
-                        color: window.mutedTextColor
-                        font.pixelSize: window.bodyFontSize
-                        font.weight: Font.DemiBold
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        wrapMode: Text.WordWrap
-                    }
-                    onClicked: window.sortTravelDistrictSuggestions(
-                        "roadDistanceSortValue"
-                    )
-                }
-                Button {
-                    id: roadDurationSortButton
-                    objectName: "travelDistrictSortRoadDuration"
-                    Layout.minimumWidth: 58
-                    Layout.preferredWidth: 82
-                    flat: true
-                    padding: 0
-                    text: window.travelDistrictSortHeaderText(
-                        "Carretera\ntiempo", "roadDurationSortValue"
-                    )
-                    Accessible.name: "Ordenar por tiempo por carretera"
-                    contentItem: Label {
-                        text: roadDurationSortButton.text
-                        color: window.mutedTextColor
-                        font.pixelSize: window.bodyFontSize
-                        font.weight: Font.DemiBold
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        wrapMode: Text.WordWrap
-                    }
-                    onClicked: window.sortTravelDistrictSuggestions(
-                        "roadDurationSortValue"
-                    )
-                }
-            }
-
-            ListView {
-                objectName: "travelDistrictSuggestionList"
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                Layout.minimumHeight: 160
-                Layout.preferredHeight: 360
-                clip: true
-                visible: window.travelDistrictSuggestionModel.count > 0
-                model: window.travelDistrictSuggestionModel
-                spacing: 2
-                delegate: RowLayout {
-                    id: suggestionDelegate
-                    required property int index
-                    required property var model
-                    width: ListView.view.width
-                    spacing: 6
-
-                    StyledCheckBox {
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 180
-                        Layout.preferredWidth: 240
-                        text: suggestionDelegate.model.label
-                        checked: suggestionDelegate.model.selected
-                        onToggled: window.travelDistrictSuggestionModel.setRoleData(
-                            suggestionDelegate.index, "selected", checked
-                        )
-                    }
-                    Label {
-                        objectName: "travelDistrictSuggestionStraightDistance"
-                        Layout.minimumWidth: 58
-                        Layout.preferredWidth: 72
-                        text: suggestionDelegate.model.straightDistanceText
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    Label {
-                        Layout.minimumWidth: 58
-                        Layout.preferredWidth: 72
-                        text: suggestionDelegate.model.straightDurationText
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    Label {
-                        Layout.minimumWidth: 58
-                        Layout.preferredWidth: 82
-                        text: suggestionDelegate.model.roadDistanceText
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    Label {
-                        Layout.minimumWidth: 58
-                        Layout.preferredWidth: 82
-                        text: suggestionDelegate.model.roadDurationText
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                Item { Layout.fillWidth: true }
-                StyledButton {
-                    objectName: "travelDistrictSuggestionDismissButton"
-                    variant: "secondary"
-                    text: "Ahora no"
-                    onClicked: window.minimizeTravelDistrictSuggestions()
-                }
-                StyledButton {
-                    objectName: "applyTravelDistrictSuggestionsButton"
-                    variant: "primary"
-                    text: "Usar distritos seleccionados"
-                    enabled: travelDistrictSuggestionsDialog.selectedDistrictCount > 0
-                        && !travelDistrictSuggestionsDialog.errorMessage.length
-                    onClicked: {
-                        var codes = [];
-                        for (let index = 0; index < window.travelDistrictSuggestionModel.count; index++) {
-                            let item = window.travelDistrictSuggestionModel.get(index);
-                            if (item.selected)
-                                codes.push(item.code);
-                        }
-                        if (!searchConfiguration.applySuggestedDistricts(codes))
-                            return;
-                        window.returnToSearchConfiguration();
-                        travelDistrictSuggestionsDialog.close();
-                    }
-                }
-            }
+            window.returnToSearchConfiguration();
+            close();
         }
     }
 
@@ -1115,6 +659,43 @@ ApplicationWindow {
     ErrorDialog {
         id: errorDialog
         hostWindow: window
+    }
+
+    readonly property bool dialogOpen: logViewerDialog.visible
+        || taskTimingsDialog.visible || exportHistoryDialog.visible
+        || aboutDialog.visible || errorDialog.visible
+        || exportConfirmationDialog.visible || eduEscaleOptionsDialog.visible
+        || travelDistrictSuggestionsDialog.visible
+
+    Shortcut {
+        objectName: "logsShortcut"
+        sequence: "Ctrl+L"
+        enabled: !window.dialogOpen
+        onActivated: logViewerDialog.open()
+    }
+
+    Shortcut {
+        objectName: "aboutShortcut"
+        sequence: "F1"
+        enabled: !window.dialogOpen
+        onActivated: aboutDialog.open()
+    }
+
+    Shortcut {
+        objectName: "exportShortcut"
+        sequence: "Ctrl+E"
+        enabled: !window.dialogOpen && window.workflowStep === 3
+            && window.viewModel.exportsAvailable && !window.viewModel.exportRunning
+        onActivated: excelSaveDialog.open()
+    }
+
+    Shortcut {
+        objectName: "previousStepShortcut"
+        sequence: "Alt+Left"
+        enabled: !window.dialogOpen
+            && (window.workflowStep === 1 || window.workflowStep === 3)
+            && !window.viewModel.operationRunning
+        onActivated: window.returnToSearchConfiguration()
     }
 
     Connections {

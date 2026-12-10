@@ -661,6 +661,41 @@ base offline; no infiere el modo a partir de la extensión del archivo. Un parse
 separado interpreta la salida del extractor y emite métricas estructuradas que el
 ViewModel convierte en mensajes localizados para la interfaz.
 
+Los componentes grandes de QML se dividen en archivos propios: `maps/` contiene
+`MapStyleState`, `SuggestionsChip`, `TravelBandsLegend`, `PlaceSearchBox` y
+`OfflineMapPopup` y `MapStatusBar` (coordenadas, distrito y colegio bajo el
+cursor, esquina inferior izquierda del mapa), y `dialogs/TravelDistrictSuggestionsDialog.qml` aloja el
+diálogo de distritos sugeridos. Cada componente nuevo se registra en su `qmldir`
+y en `gui/resources.qrc`.
+
+### Deshacer, rehacer e historial de capas
+
+El gestor de capas usa `QUndoStack` y un `QUndoCommand` que guarda instantáneas
+del árbol antes y después de cada cambio. Los cambios repetidos sobre la misma
+capa (opacidad, estilo) se fusionan si ocurren en menos de 0,6 s. El panel de
+capas muestra el historial (clic en un paso para volver a él) y un botón para
+restablecer la ubicación de grupos y capas a la predeterminada.
+
+### Atajos de teclado
+
+| Atajo | Acción |
+|---|---|
+| Ctrl+Z / Ctrl+Y (Ctrl+Mayús+Z) | Deshacer / rehacer cambios de capas |
+| Ctrl+Mayús+N / Ctrl+Mayús+L | Nuevo grupo / agregar capa |
+| Ctrl+H | Mostrar u ocultar el historial |
+| Supr / F2 | Eliminar / renombrar la capa o grupo seleccionado |
+| Alt+↑ / Alt+↓ | Mover la selección |
+| Espacio | Mostrar u ocultar la capa seleccionada |
+| Ctrl+F / Ctrl+0 | Buscar lugar en el mapa / restablecer la vista |
+| Ctrl+Mayús+A | Marcar o desmarcar todos los distritos sugeridos |
+| Esc | Minimizar el listado de distritos sugeridos |
+| Ctrl+Enter | Revisar la búsqueda |
+| Alt+← | Volver a Configurar desde Revisar o Resultados |
+| Ctrl+E | Exportar a Excel (en Resultados) |
+| Ctrl+L / F1 | Registros / Acerca de |
+
+Los atajos de capas no actúan mientras se escribe en un campo de texto.
+
 ## Pruebas
 
 Desde la raíz del repositorio:

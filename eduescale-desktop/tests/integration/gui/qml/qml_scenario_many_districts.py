@@ -15,5 +15,13 @@ def run(qtbot):
     bridge.setSelectionFromWeb("district", json.dumps(codes))
     assert time.perf_counter() - start < 10
     assert qml_value(window, "selectedDistrictCodes") == codes
+    status_bar = child("mapStatusBar")
+    assert not status_bar.property("visible")
+    bridge.reportCursor(-77.03, -12.04, "Lima · Lima", "Colegio X")
+    assert status_bar.property("visible")
+    assert "-12.04000, -77.03000" in child("mapStatusText").property("text")
+    assert "Colegio: Colegio X" in child("mapStatusText").property("text")
+    bridge.clearCursor()
+    assert not status_bar.property("visible")
     bridge.setSelectionFromWeb("district", json.dumps(["invalid"]))
     assert "código desconocido" in child("districtMap").property("loadingError")

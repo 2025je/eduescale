@@ -13,3 +13,4 @@ StyledScrollBar 1.0 StyledScrollBar.qml
 StyledTabButton 1.0 StyledTabButton.qml
 StyledTextArea 1.0 StyledTextArea.qml
 StyledTextField 1.0 StyledTextField.qml
+WorkflowStepper 1.0 WorkflowStepper.qml

@@ -14,8 +14,10 @@
     <file alias="qml/EduEscale/Gui/Components/StyledProgressBar.qml">qml/components/StyledProgressBar.qml</file>
     <file alias="qml/EduEscale/Gui/Components/StyledScrollBar.qml">qml/components/StyledScrollBar.qml</file>
     <file alias="qml/EduEscale/Gui/Components/StyledTabButton.qml">qml/components/StyledTabButton.qml</file>
+    <file alias="qml/EduEscale/Gui/Components/WorkflowStepper.qml">qml/components/WorkflowStepper.qml</file>
     <file alias="qml/EduEscale/Gui/Components/StyledTextArea.qml">qml/components/StyledTextArea.qml</file>
     <file alias="qml/EduEscale/Gui/Components/StyledTextField.qml">qml/components/StyledTextField.qml</file>
+    <file alias="qml/EduEscale/Gui/Dialogs/TravelDistrictSuggestionsDialog.qml">qml/dialogs/TravelDistrictSuggestionsDialog.qml</file>
     <file alias="qml/EduEscale/Gui/Dialogs/qmldir">qml/dialogs/qmldir</file>
     <file alias="qml/EduEscale/Gui/Dialogs/EduEscaleOptionsDialog.qml">qml/dialogs/EduEscaleOptionsDialog.qml</file>
     <file alias="qml/EduEscale/Gui/Dialogs/ExportConfirmationDialog.qml">qml/dialogs/ExportConfirmationDialog.qml</file>
@@ -39,6 +41,12 @@
     <file alias="qml/EduEscale/Gui/Maps/MapControlSection.qml">qml/maps/MapControlSection.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/TravelLayerSettings.qml">qml/maps/TravelLayerSettings.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/MapSelectionState.qml">qml/maps/MapSelectionState.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/MapStyleState.qml">qml/maps/MapStyleState.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/SuggestionsChip.qml">qml/maps/SuggestionsChip.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/TravelBandsLegend.qml">qml/maps/TravelBandsLegend.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/PlaceSearchBox.qml">qml/maps/PlaceSearchBox.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/OfflineMapPopup.qml">qml/maps/OfflineMapPopup.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/MapStatusBar.qml">qml/maps/MapStatusBar.qml</file>
     <file alias="qml/EduEscale/Gui/Pages/qmldir">qml/pages/qmldir</file>
     <file alias="qml/EduEscale/Gui/Pages/SearchConfigurationPage.qml">qml/pages/SearchConfigurationPage.qml</file>
     <file alias="qml/EduEscale/Gui/Pages/SchoolSearchReviewPage.qml">qml/pages/SchoolSearchReviewPage.qml</file>

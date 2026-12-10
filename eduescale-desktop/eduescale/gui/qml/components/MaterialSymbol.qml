@@ -35,6 +35,9 @@ Text {
         case "checklist": return "\uE85D"
         case "map": return "\uE55F"
         case "delete": return "\uE872"
+        case "undo": return "\uE166"
+        case "redo": return "\uE15A"
+        case "restart_alt": return "\uF053"
         default: return ""
         }
     }

@@ -10,12 +10,93 @@ ColumnLayout {
     required property var manager
     readonly property string activeId: manager.active.id ? manager.active.id : ""
     property string draggedId: ""
+    property bool historyVisible: false
     readonly property string activeKind: manager.active.kind ? manager.active.kind : ""
     readonly property var kindGlyphs: ({
         group: "▣", point: "●", line: "╱", polygon: "▰", raster: "▦"
     })
+    readonly property var focusedItem: Window.window ? Window.window.activeFocusItem : null
+    readonly property bool shortcutsEnabled:
+        visible && !(focusedItem && focusedItem.selectedText !== undefined)
     objectName: "layersPanel"
     spacing: 6
+
+    Shortcut {
+        objectName: "layersUndoShortcut"
+        sequences: [StandardKey.Undo]
+        enabled: panel.shortcutsEnabled && panel.manager.canUndo
+        onActivated: panel.manager.undo()
+    }
+
+    Shortcut {
+        objectName: "layersRedoShortcut"
+        sequences: [StandardKey.Redo, "Ctrl+Y"]
+        enabled: panel.shortcutsEnabled && panel.manager.canRedo
+        onActivated: panel.manager.redo()
+    }
+
+    Shortcut {
+        objectName: "layersNewGroupShortcut"
+        sequence: "Ctrl+Shift+N"
+        enabled: panel.shortcutsEnabled
+        onActivated: panel.manager.createGroup(
+            "Nuevo grupo", panel.activeKind === "group" ? panel.activeId : "")
+    }
+
+    Shortcut {
+        objectName: "layersAddLayerShortcut"
+        sequence: "Ctrl+Shift+L"
+        enabled: panel.shortcutsEnabled
+        onActivated: addMenu.popup()
+    }
+
+    Shortcut {
+        objectName: "layersHistoryShortcut"
+        sequence: "Ctrl+H"
+        enabled: panel.shortcutsEnabled
+        onActivated: panel.historyVisible = !panel.historyVisible
+    }
+
+    Shortcut {
+        objectName: "layersDeleteShortcut"
+        sequences: [StandardKey.Delete]
+        enabled: panel.shortcutsEnabled && panel.activeId.length > 0
+        onActivated: panel.manager.remove(panel.activeId, "delete_children")
+    }
+
+    Shortcut {
+        objectName: "layersRenameShortcut"
+        sequence: "F2"
+        enabled: panel.shortcutsEnabled && panel.activeId.length > 0
+        onActivated: {
+            renameField.text = panel.manager.active.name
+            renameDialog.targetId = panel.activeId
+            renameDialog.open()
+        }
+    }
+
+    Shortcut {
+        objectName: "layersMoveUpShortcut"
+        sequence: "Alt+Up"
+        enabled: panel.shortcutsEnabled && panel.activeId.length > 0
+        onActivated: panel.manager.moveWithinParent(panel.activeId, -1)
+    }
+
+    Shortcut {
+        objectName: "layersMoveDownShortcut"
+        sequence: "Alt+Down"
+        enabled: panel.shortcutsEnabled && panel.activeId.length > 0
+        onActivated: panel.manager.moveWithinParent(panel.activeId, 1)
+    }
+
+    Shortcut {
+        objectName: "layersToggleVisibleShortcut"
+        sequence: "Space"
+        enabled: panel.shortcutsEnabled && panel.activeId.length > 0
+            && !(panel.focusedItem && panel.focusedItem.checkable !== undefined)
+        onActivated: panel.manager.setVisible(
+            panel.activeId, !panel.manager.active.visible)
+    }
 
     RowLayout {
         Layout.fillWidth: true
@@ -38,6 +119,102 @@ ColumnLayout {
             variant: "map"
             Accessible.name: text
             onClicked: addMenu.popup()
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: 6
+
+        StyledButton {
+            objectName: "layersUndoButton"
+            variant: "map"
+            text: ""
+            iconName: "undo"
+            enabled: panel.manager.canUndo
+            Accessible.name: panel.manager.undoLabel
+                ? "Deshacer: " + panel.manager.undoLabel : "Deshacer"
+            ToolTip.visible: hovered
+            ToolTip.text: Accessible.name + " (Ctrl+Z)"
+            onClicked: panel.manager.undo()
+        }
+
+        StyledButton {
+            objectName: "layersRedoButton"
+            variant: "map"
+            text: ""
+            iconName: "redo"
+            enabled: panel.manager.canRedo
+            Accessible.name: panel.manager.redoLabel
+                ? "Rehacer: " + panel.manager.redoLabel : "Rehacer"
+            ToolTip.visible: hovered
+            ToolTip.text: Accessible.name + " (Ctrl+Y)"
+            onClicked: panel.manager.redo()
+        }
+
+        StyledButton {
+            objectName: "layersHistoryButton"
+            variant: "map"
+            text: ""
+            iconName: "history"
+            checkable: true
+            Accessible.name: "Historial de cambios"
+            ToolTip.visible: hovered
+            ToolTip.text: Accessible.name
+            onClicked: panel.historyVisible = checked
+        }
+
+        StyledButton {
+            objectName: "layersResetLayoutButton"
+            variant: "map"
+            text: ""
+            iconName: "restart_alt"
+            Accessible.name: "Restablecer la ubicación de grupos y capas"
+            ToolTip.visible: hovered
+            ToolTip.text: Accessible.name
+            onClicked: panel.manager.resetLayout()
+        }
+
+        Item { Layout.fillWidth: true }
+    }
+
+    Rectangle {
+        objectName: "layersHistoryList"
+        Layout.fillWidth: true
+        Layout.preferredHeight: Math.min(Math.max(historyView.contentHeight, 30), 160) + 2
+        visible: panel.historyVisible
+        radius: EduStyle.Style.controlRadius
+        color: EduStyle.Style.surfaceColor
+        border.color: EduStyle.Style.borderColor
+
+        Label {
+            anchors.centerIn: parent
+            visible: historyView.count === 0
+            text: "Aún no hay cambios."
+            color: EduStyle.Style.mutedTextColor
+        }
+
+        ListView {
+            id: historyView
+            anchors.fill: parent
+            anchors.margins: 1
+            clip: true
+            model: panel.manager.history
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            onCountChanged: positionViewAtEnd()
+            delegate: ItemDelegate {
+                id: historyItem
+                required property int index
+                required property var modelData
+                width: historyView.width
+                height: 30
+                text: (historyItem.index + 1) + ". " + historyItem.modelData.label
+                font.pixelSize: EduStyle.Style.bodyFontSize
+                opacity: historyItem.modelData.done ? 1 : 0.5
+                Accessible.name: historyItem.modelData.label
+                    + (historyItem.modelData.done ? "" : " (deshecho)")
+                onClicked: panel.manager.goToHistory(historyItem.index + 1)
+            }
         }
     }
 

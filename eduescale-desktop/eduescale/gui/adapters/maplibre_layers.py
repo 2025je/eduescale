@@ -17,6 +17,7 @@ from eduescale.domain.layers import (
     LayerError,
     LayerGroup,
     LayerManager,
+    new_id,
 )
 
 LayerOp = dict[str, Any]
@@ -262,6 +263,62 @@ def add_missing_builtin_layers(manager: LayerManager) -> None:
                 renderers=list(spec["renderers"]),
                 metadata={"builtin": key},
             )
+
+
+def default_layout(data: dict[str, Any]) -> dict[str, Any]:
+    """Devuelve ``data`` con grupos y capas integradas en su ubicación original.
+
+    Los grupos y capas creados por el usuario se conservan: las capas propias que
+    estaban dentro de un grupo integrado quedan tras las integradas y el resto
+    de nodos propios sigue al final de la raíz.
+    """
+    default_names = {name for name, _ in _DEFAULT_TREE}
+    tree: list[dict[str, Any]] = list(data.get("tree", []))
+    groups: dict[str, dict[str, Any]] = {}
+
+    def pull_groups(children: list[dict[str, Any]]) -> None:
+        for child in list(children):
+            if child.get("kind") != "group":
+                continue
+            if child.get("name") in default_names and child["name"] not in groups:
+                children.remove(child)
+                groups[child["name"]] = child
+                pull_groups(child["children"])
+            else:
+                pull_groups(child["children"])
+
+    builtins: dict[str, dict[str, Any]] = {}
+
+    def pull_builtins(children: list[dict[str, Any]]) -> None:
+        for child in list(children):
+            if child.get("kind") == "group":
+                pull_builtins(child["children"])
+                continue
+            key = child.get("metadata", {}).get("builtin")
+            if key in BUILTIN_LAYERS and key not in builtins:
+                children.remove(child)
+                builtins[key] = child
+
+    pull_groups(tree)
+    pull_builtins(tree)
+    for group in groups.values():
+        pull_builtins(group["children"])
+
+    ordered: list[dict[str, Any]] = []
+    for name, keys in _DEFAULT_TREE:
+        group = groups.get(name) or {
+            "kind": "group",
+            "id": new_id("group"),
+            "name": name,
+            "visible": True,
+            "expanded": True,
+            "children": [],
+        }
+        group["children"] = [builtins[k] for k in keys if k in builtins] + group[
+            "children"
+        ]
+        ordered.append(group)
+    return {**data, "tree": ordered + tree}
 
 
 def is_builtin(layer: Layer) -> bool:

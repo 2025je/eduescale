@@ -165,3 +165,63 @@ def test_school_limit_is_source_state_not_user_visibility(tmp_path):
     source = next(s for s in controller.sources if s["id"] == "schools")
     assert source["state"] == "ready"
     assert source["error"] == ""
+
+
+def test_undo_redo_restore_structure_and_coalesce_style_changes(tmp_path):
+    controller, _ = _controller(tmp_path)
+    model = controller.model
+    assert not controller.canUndo
+    controller.createGroup("Mis capas", "")
+    assert _names(model)[-1] == "Mis capas" and controller.canUndo
+    controller.undo()
+    assert "Mis capas" not in _names(model)
+    assert controller.canRedo and not controller.canUndo
+    controller.redo()
+    assert _names(model)[-1] == "Mis capas"
+
+    layer_id = model.data(model.index(0, 0, model.index(0, 0)), _roles(model)["nodeId"])
+    for opacity in (0.8, 0.6, 0.4):
+        controller.setOpacity(layer_id, opacity)
+    controller.undo()
+    assert controller._manager.layer(layer_id).opacity == 1.0
+    controller.undo()
+    assert "Mis capas" not in _names(model)
+
+
+def test_reset_layout_restores_default_positions_and_is_undoable(tmp_path):
+    controller, _ = _controller(tmp_path)
+    model = controller.model
+    controller.createGroup("Mis capas", "")
+    custom_id = model.data(model.index(4, 0), _roles(model)["nodeId"])
+    controller.move(custom_id, "", 0)
+    visits_group = model.index(1, 0)
+    first = model.data(model.index(0, 0, visits_group), _roles(model)["nodeId"])
+    controller.moveInto(first, custom_id)
+    controller.resetLayout()
+    assert _names(model) == [
+        "Colegios y visitas",
+        "Viaje",
+        "Territorio",
+        "Mapa",
+        "Mis capas",
+    ]
+    assert _names(model, model.index(0, 0)) == ["Visitas", "Colegios"]
+    controller.undo()
+    assert _names(model)[0] == "Mis capas"
+
+
+def test_history_lists_steps_and_jumps_to_any_of_them(tmp_path):
+    controller, _ = _controller(tmp_path)
+    model = controller.model
+    controller.createGroup("A", "")
+    controller.createGroup("B", "")
+    assert [s["label"] for s in controller.history] == [
+        "Crear grupo «A»",
+        "Crear grupo «B»",
+    ]
+    controller.goToHistory(0)
+    assert _names(model)[-1] == "Mapa"
+    assert [s["done"] for s in controller.history] == [False, False]
+    assert controller.redoLabel == "Crear grupo «A»"
+    controller.goToHistory(2)
+    assert _names(model)[-2:] == ["A", "B"]
