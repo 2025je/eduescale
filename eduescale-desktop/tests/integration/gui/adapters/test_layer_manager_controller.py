@@ -1,0 +1,167 @@
+import json
+
+from PySide6.QtCore import QCoreApplication, QModelIndex, QSettings, Qt
+
+from eduescale.gui.adapters.layer_manager import (
+    LayerManagerController,
+    schools_limit_message,
+)
+from eduescale.gui.services.preferences import QSettingsDesktopPreferences
+
+
+def _controller(tmp_path):
+    QCoreApplication.instance() or QCoreApplication([])
+    settings = QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+    preferences = QSettingsDesktopPreferences(settings)
+    return LayerManagerController(preferences), preferences
+
+
+def _roles(model):
+    return {bytes(name).decode(): role for role, name in model.roleNames().items()}
+
+
+def _names(model, parent=None):
+    parent = QModelIndex() if parent is None else parent
+    return [
+        model.data(model.index(row, 0, parent), Qt.ItemDataRole.DisplayRole)
+        for row in range(model.rowCount(parent))
+    ]
+
+
+def test_default_tree_is_hierarchical_with_builtin_layers(tmp_path):
+    controller, _ = _controller(tmp_path)
+    model = controller.model
+    assert _names(model) == ["Colegios y visitas", "Viaje", "Territorio", "Mapa"]
+    visits_group = model.index(0, 0)
+    assert _names(model, visits_group) == ["Visitas", "Colegios"]
+    assert model.parent(model.index(0, 0, visits_group)) == visits_group
+
+
+def test_model_emits_row_signals_for_insert_remove_and_move(tmp_path):
+    controller, _ = _controller(tmp_path)
+    model = controller.model
+    events = []
+    model.rowsInserted.connect(lambda *_: events.append("insert"))
+    model.rowsAboutToBeRemoved.connect(lambda *_: events.append("remove"))
+    model.rowsMoved.connect(lambda *_: events.append("move"))
+
+    controller.createGroup("Mis capas", "")
+    assert _names(model)[-1] == "Mis capas"
+    group_id = model.data(model.index(4, 0), _roles(model)["nodeId"])
+
+    controller.move(group_id, "", 0)
+    assert _names(model)[0] == "Mis capas"
+    controller.remove(group_id, "delete_children")
+    assert "Mis capas" not in _names(model)
+    assert events == ["insert", "move", "remove"]
+
+
+def test_builtin_layers_cannot_be_removed_and_errors_are_reported(tmp_path):
+    controller, _ = _controller(tmp_path)
+    errors = []
+    controller.errorOccurred.connect(errors.append)
+    model = controller.model
+    layer_id = model.data(model.index(0, 0, model.index(2, 0)), _roles(model)["nodeId"])
+    controller.remove(layer_id, "delete_children")
+    assert errors and _names(model, model.index(2, 0)) == [
+        "Distritos seleccionados",
+        "Distritos",
+        "Áreas alcanzables",
+    ]
+
+
+def test_derived_layer_shares_source_and_group_hides_effective_visibility(tmp_path):
+    controller, _ = _controller(tmp_path)
+    model = controller.model
+    roles = _roles(model)
+    controller.createLayer("Colegios filtrados", "point", "schools", "")
+    layer = controller.active
+    assert layer["sources"][0]["id"] == "schools"
+    assert (
+        next(s for s in controller.sources if s["id"] == "schools")["layers"].count(
+            "Colegios filtrados"
+        )
+        == 1
+    )
+
+    controller.setStyle(layer["id"], "color", "#112233")
+    controller.setFilters(
+        layer["id"],
+        json.dumps([{"property": "gestionTipo", "op": "==", "value": "publica"}]),
+    )
+    assert controller.active["style"]["color"] == "#112233"
+    names = [field["name"] for field in controller.active["filterFields"]]
+    assert names == ["gestionTipo", "nivelGlifos", "nombre", "visitStatus"]
+    group = model.index(0, 0)
+    controller.setVisible(model.data(group, roles["nodeId"]), False)
+    child = model.index(0, 0, group)
+    assert model.data(child, roles["nodeEffectiveVisible"]) is False
+
+
+def test_builtin_schools_layer_keeps_filter_fields_without_sources(tmp_path):
+    controller, _ = _controller(tmp_path)
+    model = controller.model
+    schools_id = model.data(
+        model.index(1, 0, model.index(0, 0)), _roles(model)["nodeId"]
+    )
+    controller.select(schools_id)
+    controller.dissociateSource(schools_id, "schools")
+    assert controller.active["sources"] == []
+    assert controller.active["filterFields"]
+
+
+def test_scripts_are_sent_only_after_map_is_ready_and_use_layer_ops(tmp_path):
+    controller, _ = _controller(tmp_path)
+    scripts = []
+    controller.scriptReady.connect(scripts.append)
+    controller.createLayer("Extra", "point", "schools", "")
+    assert scripts == []
+
+    controller.setMapReady(True)
+    assert scripts and all(s.startswith("window.applyLayerOps(") for s in scripts)
+    assert any("school-points" in s for s in scripts)
+    scripts.clear()
+    controller.setOpacity(controller.active["id"], 0.4)
+    assert any('"circle-opacity"' in s and "0.4" in s for s in scripts)
+
+
+def test_tree_is_persisted_and_restored(tmp_path):
+    controller, preferences = _controller(tmp_path)
+    controller.createLayer("Persistente", "point", "schools", "")
+    controller.save()
+
+    restored = LayerManagerController(preferences)
+    names = [
+        node
+        for row in range(restored.model.rowCount())
+        for node in _names(restored.model, restored.model.index(row, 0))
+    ]
+    assert "Persistente" not in names  # está en la raíz, no dentro de un grupo
+    assert "Persistente" in _names(restored.model)
+    assert any(s["id"] == "schools" for s in restored.sources)
+
+
+def test_corrupt_saved_tree_falls_back_to_defaults(tmp_path):
+    _, preferences = _controller(tmp_path)
+    preferences.save_ui_state("layerTree", json.dumps({"schema": 99, "tree": []}))
+    restored = LayerManagerController(preferences)
+    assert _names(restored.model)[0] == "Colegios y visitas"
+
+
+def test_school_limit_is_source_state_not_user_visibility(tmp_path):
+    controller, _ = _controller(tmp_path)
+    controller.setSchoolsLimited(True, schools_limit_message(10_000))
+    source = next(s for s in controller.sources if s["id"] == "schools")
+    assert source["state"] == "limited"
+    assert "10 000" in source["error"]
+    assert controller.schoolsVisible
+
+    model = controller.model
+    group = model.index(0, 0)
+    state_role = _roles(model)["nodeState"]
+    assert model.data(model.index(1, 0, group), state_role) == "limited"
+
+    controller.setSchoolsLimited(False, "")
+    source = next(s for s in controller.sources if s["id"] == "schools")
+    assert source["state"] == "ready"
+    assert source["error"] == ""

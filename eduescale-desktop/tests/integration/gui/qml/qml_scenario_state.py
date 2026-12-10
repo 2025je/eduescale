@@ -2,7 +2,7 @@ import json
 import os
 import threading
 
-from PySide6.QtCore import Q_ARG, QMetaObject, QObject, QTimer
+from PySide6.QtCore import Q_ARG, QMetaObject, QTimer
 
 from eduescale.gui.adapters import travel_jobs
 
@@ -23,21 +23,21 @@ def run(qtbot):
     searches = child("filterSetsModel")
     public = child("publicManagement")
     primary = child("primaryLevel")
-    cluster = child("selectionSchoolClusterCheckBox")
-    minutes = child("travelMinutes")
-    bands = district_map.findChild(QObject, "travelBandsCheckBox")
-    speed = child("travelSpeed")
-    transport = child("travelTransport")
-    style = child("mapStyleSelector")
+    cluster = district_map.property("schoolClusterCheckBox")
+    minutes = district_map.property("travelMinutes")
+    bands = district_map.property("travelBandsCheckBox")
+    speed = district_map.property("travelSpeed")
+    transport = district_map.property("travelTransport")
+    style = district_map.property("mapStyleSelector")
     options = child("eduEscaleOptionsDialog")
     tabs = child("locationTabs")
     department = child("departmentCombo")
     province = child("provinceCombo")
     district = child("districtCombo")
     results_map = child("liveSchoolsMap")
-    results_minutes = results_map.findChild(QObject, "travelMinutes")
-    results_bands = results_map.findChild(QObject, "travelBandsCheckBox")
-    results_cluster = child("liveSchoolClusterCheckBox")
+    results_minutes = results_map.property("travelMinutes")
+    results_bands = results_map.property("travelBandsCheckBox")
+    results_cluster = results_map.property("schoolClusterCheckBox")
     if phase == "write":
         assert not bands.property("checked")
         assert not results_bands.property("checked")

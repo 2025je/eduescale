@@ -28,6 +28,8 @@ window.createBoundaryController = function(
             return;
         const visible = visibleCodesFilter(currentFeatures);
         map.setFilter("boundary-fill", visible);
+        map.setFilter("boundary-selected-fill", visible);
+        map.setFilter("boundary-selected-outline", visible);
         map.setFilter("boundary-outline", visible);
         map.setFilter("boundary-labels", [
             "all", visible, ["!=", ["get", "mapLevel"], "district"]
@@ -455,12 +457,6 @@ window.createBoundaryController = function(
             selectedCodes.delete(normalizedCode);
         else
             selectedCodes.add(normalizedCode);
-        if (getTravel().enabled && currentLevel === "district"
-                && selectedCodes.has(normalizedCode)) {
-            const point = interiorPoint(feature.geometry);
-            if (point)
-                getTravel().setOrigin(point, getTravel().districtLabel(feature));
-        }
         getMap().setFeatureState(
             {source: "boundaries", sourceLayer: tileLayer, id: normalizedCode},
             {selected: selectedCodes.has(normalizedCode)}
@@ -471,6 +467,17 @@ window.createBoundaryController = function(
         );
     };
 
+
+    // Fija el distrito como origen del viaje sin alterar la selección.
+    function setOriginBoundary(code: string) {
+        if (!getMap() || !getBridge() || !getTravel().enabled || currentLevel !== "district")
+            return;
+        const feature = currentFeatures.find(item => featureCode(item) === String(code));
+        if (!feature)
+            return;
+        getTravel().setDistrictOrigin(feature, interiorPoint(feature.geometry))
+            .catch(error => getBridge().reportTravelError(String(error)));
+    }
 
     function restoreAfterStyle(isCurrent: () => boolean) {
         selectedCodes = new Set();
@@ -492,7 +499,7 @@ window.createBoundaryController = function(
         featureCode, normalizeFeatures, getVisibleFeatures, polygons,
         insidePolygon, interiorPoint, districtSuggestionsForAreas,
         setSelectedCodes, setMapView,
-        selectBoundary, restoreAfterStyle
+        selectBoundary, setOriginBoundary, restoreAfterStyle
     };
     return Object.freeze(controller);
 };

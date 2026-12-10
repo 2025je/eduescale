@@ -140,6 +140,7 @@ only-include = [
 "eduescale/gui/assets/districts_map.json" = "eduescale/gui/assets/districts_map.json"
 "eduescale/gui/assets/districts_map_hierarchy.json" = "eduescale/gui/assets/districts_map_hierarchy.json"
 "eduescale/gui/assets/boundaries_index.json" = "eduescale/gui/assets/boundaries_index.json"
+"eduescale/gui/assets/district_plazas.json" = "eduescale/gui/assets/district_plazas.json"
 "eduescale/gui/assets/limites.pmtiles" = "eduescale/gui/assets/limites.pmtiles"
 "eduescale/gui/assets/maplibre/map.html" = "eduescale/gui/assets/maplibre/map.html"
 "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js" = "eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/maplibre-gl.js"

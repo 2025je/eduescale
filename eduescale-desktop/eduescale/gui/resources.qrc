@@ -30,7 +30,14 @@
     <file alias="qml/EduEscale/Gui/Maps/MapStyleSelector.qml">qml/maps/MapStyleSelector.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/MapStateManager.qml">qml/maps/MapStateManager.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/TravelMapLayer.qml">qml/maps/TravelMapLayer.qml</file>
-    <file alias="qml/EduEscale/Gui/Maps/TravelSettingsPopup.qml">qml/maps/TravelSettingsPopup.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/MapLayerStyles.qml">qml/maps/MapLayerStyles.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/MapLayerStylesPanel.qml">qml/maps/MapLayerStylesPanel.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/LayersPanel.qml">qml/maps/LayersPanel.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/LayerProperties.qml">qml/maps/LayerProperties.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/SourcePanel.qml">qml/maps/SourcePanel.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/LayerManagerSection.qml">qml/maps/LayerManagerSection.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/MapControlSection.qml">qml/maps/MapControlSection.qml</file>
+    <file alias="qml/EduEscale/Gui/Maps/TravelLayerSettings.qml">qml/maps/TravelLayerSettings.qml</file>
     <file alias="qml/EduEscale/Gui/Maps/MapSelectionState.qml">qml/maps/MapSelectionState.qml</file>
     <file alias="qml/EduEscale/Gui/Pages/qmldir">qml/pages/qmldir</file>
     <file alias="qml/EduEscale/Gui/Pages/SearchConfigurationPage.qml">qml/pages/SearchConfigurationPage.qml</file>
@@ -44,6 +51,7 @@
     <file alias="assets/districts_map.json">assets/districts_map.json</file>
     <file alias="assets/districts_map_hierarchy.json">assets/districts_map_hierarchy.json</file>
     <file alias="assets/boundaries_index.json">assets/boundaries_index.json</file>
+    <file alias="assets/district_plazas.json">assets/district_plazas.json</file>
     <file alias="assets/limites.pmtiles">assets/limites.pmtiles</file>
     <file alias="assets/edutrack-logo.ico">assets/edutrack-logo.ico</file>
     <file alias="assets/edutrack-logo.png">assets/edutrack-logo.png</file>

@@ -8,11 +8,11 @@ from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
 from eduescale.application.errors import DataAccessError, SearchCancelled
 from eduescale.application.use_cases.offline_database import OfflineDatabaseUseCases
+from eduescale.gui.contracts.ports import DEFAULT_VISIBLE_SCHOOL_LIMIT
 from eduescale.gui.services.task_timings import TaskTimer
 from eduescale.infrastructure.persistence.school_spatial_index import SchoolSpatialIndex
 
 LOGGER = logging.getLogger(__name__)
-VISIBLE_SCHOOL_LIMIT = 10_000
 
 
 class _MapSignals(QObject):
@@ -104,15 +104,17 @@ class _ViewportJob(_MapJob):
         session: int,
         index_path: Path,
         bounds: tuple[float, float, float, float],
+        limit: int,
     ):
         super().__init__(job_id, session, index_path)
         self.bounds = bounds
+        self.limit = limit
 
     def execute(self) -> None:
         index = SchoolSpatialIndex(self.index_path)
         try:
             details, exceeded = index.visible(
-                self.bounds, VISIBLE_SCHOOL_LIMIT, self.cancelled.is_set
+                self.bounds, self.limit, self.cancelled.is_set
             )
         finally:
             index.close()
@@ -138,6 +140,7 @@ class OfflineMapRunner(QObject):
         self._active_query: int | None = None
         self._ready = False
         self._bounds: tuple[float, float, float, float] | None = None
+        self._limit = DEFAULT_VISIBLE_SCHOOL_LIMIT
         self._jobs: dict[int, _MapJob] = {}
         self._directories: dict[int, tempfile.TemporaryDirectory] = {}
 
@@ -187,9 +190,17 @@ class OfflineMapRunner(QObject):
                 self._active_session,
                 Path(directory.name) / "schools.sqlite",
                 bounds,
+                self._limit,
             )
             self._active_query = job.job_id
             self._submit(job)
+
+    def set_limit(self, limit: int) -> None:
+        if limit == self._limit:
+            return
+        self._limit = limit
+        if self._ready and self._bounds is not None:
+            self.set_viewport(self._bounds)
 
     def cancel(self) -> None:
         self._active_session = None

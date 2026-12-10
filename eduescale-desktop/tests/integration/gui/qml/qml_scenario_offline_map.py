@@ -25,8 +25,10 @@ from .qml_smoke_common import (
     disable_map_travel_suggestions,
     district_map,
     live_schools_map,
+    open_travel_settings,
     qml_value,
     qml_warnings,
+    school_cluster_checkbox,
     school_record,
     select_map_codes,
     set_origin_and_wait,
@@ -34,6 +36,7 @@ from .qml_smoke_common import (
     view_model_errors,
     wait_for_frame,
     wait_for_map_count,
+    wait_for_object,
     wait_for_web_check,
     wait_for_web_condition,
     window,
@@ -43,6 +46,9 @@ from .qml_smoke_common import (
 def run(qtbot):
     disable_map_travel_suggestions(district_map)
     disable_map_travel_suggestions(live_schools_map)
+
+    def wait_for_travel_control(name, root=district_map):
+        return wait_for_object(qtbot, root, name)
 
     def wait_for_offline_condition(condition, message):
         wait_for_web_condition(
@@ -66,14 +72,10 @@ def run(qtbot):
         )
         offline_card.findChild(QObject, "closeSchoolDetailsButton").click()
         qtbot.waitUntil(lambda: not offline_card.property("visible"))
-        district_map.findChild(QObject, "selectionTravelButton").click()
-        popup = district_map.findChild(QObject, "travelTimePopup")
-        qtbot.waitUntil(lambda: popup.property("visible"))
+        open_travel_settings(district_map)
+        wait_for_travel_control("travelMinutes")
         wait_for_frame(qtbot)
-        assert popup.property("height") >= 400
         assert district_map.findChild(QObject, "calculateTravelButton") is None
-        assert QMetaObject.invokeMethod(popup, "close")
-        qtbot.waitUntil(lambda: not popup.property("visible"))
 
     qtbot.waitUntil(
         lambda: bool(
@@ -120,14 +122,44 @@ def run(qtbot):
     assert child("offlineDatabaseLocationList").property("count") == 1
     child("closeOfflineDatabaseSummaryButton").click()
     qtbot.waitUntil(lambda: not summary_dialog.property("visible"))
-    offline_map_checkbox = child("offlineSchoolVisibilityCheckBox")
+    offline_layers = district_map.property("layerManager")
+    assert offline_layers is not None
+    offline_map_checkbox = child("mapControlLayersSection")
     assert offline_map_checkbox.property("visible")
-    assert offline_map_checkbox.property("checked")
+    assert offline_layers.property("schoolsVisible")
+    districts_layer = next(
+        layer
+        for layer in offline_layers._manager.layers()
+        if layer.metadata.get("builtin") == "districts"
+    )
+    child("mapControlLayersSection").setProperty("expanded", True)
+    offline_layers.select(districts_layer.id)
+    qtbot.waitUntil(
+        lambda: child("mapLayerStylesPanel").property("only") == "districts",
+        timeout=5000,
+    )
+    assert child("mapLayerStylesPanel").property("visible")
+    schools_layer = next(
+        layer
+        for layer in offline_layers._manager.layers()
+        if layer.metadata.get("builtin") == "schools"
+    )
+    offline_layers.select(schools_layer.id)
+    qtbot.waitUntil(lambda: child("layerFilterField").property("count") == 4)
+    assert child("layerFilterOperator").property("count") == 2
+    child("mapControlLayersSection").setProperty("expanded", False)
     maximize_button = child("selectionMapMaximizeButton")
-    travel_button = child("selectionTravelButton")
+    travel_button = child("mapControlLayersSection")
     window.resize(560, 600)
     wait_for_frame(qtbot)
     map_surface = district_map.property("mapSurfaceItem")
+    # El panel es desplazable: el control debe quedar alcanzable al desplazarlo.
+    control_scroll = child("mapControlScroll")
+    control_scroll.setProperty(
+        "contentY",
+        max(0, control_scroll.property("contentHeight") - control_scroll.height()),
+    )
+    wait_for_frame(qtbot)
     assert offline_map_checkbox.mapToItem(map_surface, QPointF(0, 0)).y() >= 0
     assert (
         offline_map_checkbox.mapToItem(
@@ -263,8 +295,7 @@ def run(qtbot):
     qtbot.waitUntil(
         lambda: bool(district_map.property("travelHasOrigin")), timeout=5000
     )
-    assert abs(district_map.property("travelLatitude") - (-12.05)) < 0.00001
-    assert abs(district_map.property("travelLongitude") - (-77.03)) < 0.00001
+    assert district_map.property("travelOriginDistrict")
     assert qml_value(window, "selectedOfflineSchoolDetails") == {}
     assert qml_value(district_map, "selectedCodes") == []
     assert district_map.property("mapReady"), district_map.property("loadingError")
@@ -280,6 +311,8 @@ def run(qtbot):
         timeout=5000,
     )
     assert offline_controller.hasArea, offline_controller.status
+    open_travel_settings(district_map)
+    wait_for_travel_control("travelMinutes")
     assert district_map.findChild(QObject, "travelRoadCheckBox").property("checked")
     wait_for_offline_condition(
         "travelLayer.area && travelLayer.roadArea === null",
@@ -287,35 +320,11 @@ def run(qtbot):
     )
     window.resize(560, 600)
     wait_for_frame(qtbot)
-    district_map.findChild(QObject, "selectionTravelButton").click()
-    bands_checkbox = district_map.findChild(QObject, "travelBandsCheckBox")
+    open_travel_settings(district_map)
+    bands_checkbox = wait_for_travel_control("travelBandsCheckBox")
     bands_checkbox.click()
     legend = district_map.findChild(QObject, "travelBandsLegend")
     assert legend.property("visible"), "La leyenda debe aparecer sin red vial"
-    popup_legend = district_map.findChild(QObject, "travelBandsPopupLegend")
-    assert popup_legend.property("visible"), "El panel debe mostrar la leyenda"
-    assert popup_legend.height() >= 130 and popup_legend.width() >= 100
-    status = popup_legend.findChild(QObject, "travelBandsStatus")
-    assert status.property("visible")
-    assert "red vial" in status.property("text") or "Python 3.12" in status.property(
-        "text"
-    )
-    assert district_map.setProperty("travelHasOrigin", False)
-    assert "punto de partida" in status.property("text")
-    assert district_map.setProperty("travelHasOrigin", True)
-    popup = district_map.findChild(QObject, "travelTimePopup")
-    scroll = popup.property("contentItem")
-    qtbot.waitUntil(
-        lambda: (
-            popup_legend.mapToItem(scroll, QPointF(0, 0)).y() >= 0
-            and popup_legend.mapToItem(scroll, QPointF(0, popup_legend.height())).y()
-            <= scroll.height()
-        ),
-        timeout=5000,
-    )
-    assert QMetaObject.invokeMethod(popup, "close")
-    qtbot.waitUntil(lambda: not popup.property("visible"))
-    assert legend.property("visible")
     assert legend.height() >= 70 and legend.width() >= 100
     assert legend.y() + legend.height() <= map_surface.height() - 36
     bands_checkbox.click()
@@ -378,9 +387,7 @@ def run(qtbot):
         lambda: not (qml_value(district_map, "selectedCodes")), timeout=5000
     )
     assert qml_value(district_map, "selectedCodes") == []
-    selection_cluster_checkbox = district_map.findChild(
-        QObject, "selectionSchoolClusterCheckBox"
-    )
+    selection_cluster_checkbox = school_cluster_checkbox(qtbot, district_map)
     assert not district_map.property("loadingError"), district_map.property(
         "loadingError"
     )
@@ -414,6 +421,11 @@ def run(qtbot):
     )
     select_map_codes(qtbot, district_webview, district_map, ["150101"])
     assert district_map.property("travelEnabled")
+    assert QMetaObject.invokeMethod(
+        district_webview,
+        "runJavaScript",
+        Q_ARG(str, "window.setOriginBoundary('150101')"),
+    )
     qtbot.waitUntil(
         lambda: bool(district_map.property("travelHasOrigin")), timeout=5000
     )
@@ -424,14 +436,15 @@ def run(qtbot):
         district_map.property("travelLatitude"),
         district_map.property("travelLongitude"),
     )
+    assert "Plaza de Armas" in district_map.property("travelOriginCriterion")
     wait_for_offline_condition(
         "travelLayer.origin && polygons(currentFeatures.find(f => featureCode(f) === '150101').geometry)"
         ".some(p => insidePolygon([travelLayer.origin.lng, travelLayer.origin.lat], p))",
         "El origen no está dentro del distrito",
     )
-    district_map.findChild(QObject, "selectionTravelButton").click()
+    wait_for_travel_control("travelMinutes")
     wait_for_frame(qtbot)
-    district_map.findChild(QObject, "pickTravelDistrictButton").click()
+    wait_for_travel_control("pickTravelDistrictButton").click()
     assert district_map.property("waitingForTravelOrigin")
     assert QMetaObject.invokeMethod(
         district_webview,
@@ -488,7 +501,8 @@ def run(qtbot):
         ),
         timeout=5000,
     )
-    district_map.findChild(QObject, "selectionTravelButton").click()
+    open_travel_settings(district_map)
+    wait_for_travel_control("travelMinutes")
     wait_for_frame(qtbot)
     assert district_map.findChild(QObject, "calculateTravelButton") is None
     straight_area_checkbox = district_map.findChild(QObject, "travelStraightCheckBox")
@@ -907,8 +921,8 @@ def run(qtbot):
         Q_ARG("QVariant", school_id),
     )
     qtbot.waitUntil(lambda: child("offlineSchoolDetailsCard").property("visible"))
-    offline_map_checkbox.click()
-    qtbot.waitUntil(lambda: not offline_map_checkbox.property("checked"))
+    offline_layers.setSchoolsVisible(False)
+    qtbot.waitUntil(lambda: not offline_layers.property("schoolsVisible"))
     assert not district_map.property("schoolOverlay")
     assert district_map.property("schoolPointCount") == 0
     assert district_map.property("travelEnabled")
@@ -927,7 +941,12 @@ def run(qtbot):
     assert district_map.setProperty("autoSuggestTravelDistricts", True)
     assert QMetaObject.invokeMethod(district_map, "scheduleTravelDistrictSuggestions")
     suggestions_dialog = child("travelDistrictSuggestionsDialog")
-    qtbot.waitUntil(lambda: bool(suggestions_dialog.property("visible")), timeout=20000)
+    qtbot.waitUntil(
+        lambda: bool(window.property("travelSuggestionsAlert")), timeout=20000
+    )
+    assert not suggestions_dialog.property("visible")
+    assert QMetaObject.invokeMethod(window, "openTravelDistrictSuggestions")
+    qtbot.waitUntil(lambda: bool(suggestions_dialog.property("visible")))
     assert suggestions_dialog.property("visible")
     suggestion_model = view_model.travelDistrictSuggestionModel
     assert suggestion_model.property("count") > 0, suggestions_dialog.property(
@@ -1041,12 +1060,44 @@ def run(qtbot):
             assert model_values(sort_role) == sorted(original_values, reverse=True)
 
     suggestions_dialog.findChild(
+        QObject, "minimizeTravelDistrictSuggestionsButton"
+    ).click()
+    qtbot.waitUntil(lambda: not suggestions_dialog.property("visible"))
+    chip = district_map.findChild(QObject, "travelDistrictSuggestionsChip")
+    assert chip is not None and chip.property("visible")
+    assert QMetaObject.invokeMethod(window, "openTravelDistrictSuggestions")
+    assert suggestions_dialog.property("visible")
+    assert not chip.property("visible")
+
+    suggestions_dialog.findChild(
         QObject, "travelDistrictSuggestionDismissButton"
     ).click()
     qtbot.waitUntil(lambda: not suggestions_dialog.property("visible"))
+    assert chip.property("visible")
     assert qml_value(district_map, "selectedCodes") == ["150101"]
 
-    offline_map_checkbox.click()
+    selected_layer = next(
+        layer
+        for layer in offline_layers._manager.layers()
+        if layer.metadata.get("builtin") == "selectedDistricts"
+    )
+    child("mapControlLayersSection").setProperty("expanded", True)
+    offline_layers.select(selected_layer.id)
+    district_list = wait_for_object(qtbot, district_map, "selectedDistrictList")
+    qtbot.waitUntil(lambda: district_list.property("count") == 1)
+    assert QMetaObject.invokeMethod(
+        district_map, "removeSelectedDistrict", Q_ARG("QVariant", "150101")
+    )
+    qtbot.waitUntil(lambda: district_list.property("count") == 0)
+    assert qml_value(district_map, "selectedCodes") == []
+    assert QMetaObject.invokeMethod(
+        district_map, "addSelectedDistrict", Q_ARG("QVariant", "150101")
+    )
+    qtbot.waitUntil(lambda: district_list.property("count") == 1)
+    assert qml_value(district_map, "selectedCodes") == ["150101"]
+    child("mapControlLayersSection").setProperty("expanded", False)
+
+    offline_layers.setSchoolsVisible(True)
     qtbot.waitUntil(
         lambda: district_map.property("schoolPointCount") == 2, timeout=10000
     )
@@ -1056,11 +1107,12 @@ def run(qtbot):
     view_model.setDataSource("online")
     qtbot.waitUntil(lambda: district_map.property("schoolPointCount") == 0)
     assert not district_map.property("schoolOverlay")
-    assert not offline_map_checkbox.property("visible")
+    assert not district_map.property("schoolOverlayControl")
     assert district_map.property("travelEnabled")
     assert live_schools_map.property("travelEnabled")
 
     assert district_map.setProperty("travelController", None)
+    open_travel_settings(district_map, "reach")
     qtbot.waitUntil(
         lambda: (
             not district_map.findChild(QObject, "downloadRoadGraphButton").property(
@@ -1089,6 +1141,7 @@ def run(qtbot):
         Q_ARG("QVariant", None),
         Q_ARG("QVariant", None),
     )
+    assert QMetaObject.invokeMethod(window, "openTravelDistrictSuggestions")
     assert suggestions_dialog.property("visible")
     assert suggestions_dialog.property("selectedDistrictCount") == len(suggested_codes)
     child("travelDistrictSortStraightDistance").click()

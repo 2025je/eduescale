@@ -410,6 +410,27 @@ def test_restores_legacy_theme_and_persists_theme_mode(
         view_model.shutdown()
 
 
+def test_visible_school_limit_is_clamped_applied_and_persisted(
+    view_model_components, qtbot
+):
+    view_model, _, errors = view_model_components
+    runner = view_model._offline_map_runner
+    assert view_model.visibleSchoolLimit == 10_000
+    assert "10 000" in view_model.schoolLimitMessage
+
+    with qtbot.waitSignal(view_model.visibleSchoolLimitChanged, timeout=1000):
+        view_model.setVisibleSchoolLimit(20_000)
+    assert runner._limit == 20_000
+    assert view_model._preferences.visible_school_limit() == 20_000
+    assert "20 000" in view_model.schoolLimitMessage
+
+    view_model.setVisibleSchoolLimit(10**9)
+    assert view_model.visibleSchoolLimit == view_model.maxVisibleSchoolLimit
+    view_model.setVisibleSchoolLimit(1)
+    assert view_model.visibleSchoolLimit == view_model.minVisibleSchoolLimit
+    assert errors == []
+
+
 def test_location_facade_ignores_stale_responses_and_reloads_for_offline(
     view_model_components, mocker, qtbot
 ):

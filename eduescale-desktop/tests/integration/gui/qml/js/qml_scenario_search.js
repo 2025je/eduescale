@@ -36,7 +36,7 @@ Object.assign(window.mapTestScripts, {
             const origin = travelLayer.origin;
             const circle = travelLayer.roadCircle.geometry.coordinates[0];
             const road = travelLayer.roadArea.features[0].geometry.coordinates[0];
-            const distance = point => origin.distanceTo(maplibregl.LngLat.convert(point));
+            const distance = point => maplibregl.LngLat.convert(origin).distanceTo(maplibregl.LngLat.convert(point));
             const circleDistances = circle.map(distance);
             const radius = Math.max(...road.map(distance));
             if (

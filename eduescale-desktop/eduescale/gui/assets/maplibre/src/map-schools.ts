@@ -12,6 +12,7 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
         schoolMode: false,
         schoolOverlay: false,
         schoolsVisible: true,
+        schoolVisits: new Map<string, string>(),
         schoolClustering: false,
         schoolLayerReady: false,
         schoolFitReportTimer: null as number | null
@@ -73,29 +74,33 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
                 continue;
             const existing = schoolState.schoolFeaturesById.get(location.schoolId);
             if (existing) {
-                const gestionTipo = location.gestionTipo || existing.properties.gestionTipo;
-                const nivelGlifos = location.nivelGlifos ?? existing.properties.nivelGlifos;
-                if (gestionTipo !== existing.properties.gestionTipo
-                        || nivelGlifos !== existing.properties.nivelGlifos) {
-                    existing.properties.gestionTipo = gestionTipo;
-                    existing.properties.nivelGlifos = nivelGlifos;
+                const next: MapProperties = {
+                    gestionTipo: location.gestionTipo || existing.properties.gestionTipo,
+                    nivelGlifos: location.nivelGlifos ?? existing.properties.nivelGlifos,
+                    nombre: location.nombre ?? existing.properties.nombre
+                };
+                const changed = Object.keys(next).filter(
+                    key => next[key] !== existing.properties[key]
+                );
+                if (changed.length) {
+                    Object.assign(existing.properties, next);
                     updates.push({
                         id: location.schoolId,
-                        addOrUpdateProperties: [
-                            {key: "gestionTipo", value: gestionTipo},
-                            {key: "nivelGlifos", value: nivelGlifos}
-                        ]
+                        addOrUpdateProperties: changed.map(key => ({key, value: next[key]}))
                     });
                 }
                 continue;
             }
+            const visitStatus = schoolState.schoolVisits.get(location.schoolId);
             const feature: typeof schoolState.schoolFeatures[number] = {
                 type: "Feature",
                 id: location.schoolId,
                 properties: {
                     schoolId: location.schoolId,
                     gestionTipo: location.gestionTipo || "desconocida",
-                    nivelGlifos: location.nivelGlifos || ""
+                    nivelGlifos: location.nivelGlifos || "",
+                    nombre: location.nombre || "",
+                    ...(visitStatus ? {visitStatus} : {})
                 },
                 geometry: {
                     type: "Point",
@@ -150,7 +155,9 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
             "school-clusters",
             "school-cluster-count",
             "school-points",
-            "school-level-icons"
+            "school-level-icons",
+            "school-labels",
+            "school-visits"
         ]) {
             getMap().setLayoutProperty(
                 layerId,
@@ -204,6 +211,30 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
     };
 
 
+    function setSchoolVisits(statuses: Record<string, string>) {
+        const next = new Map<string, string>();
+        for (const [schoolId, status] of Object.entries(statuses || {}))
+            next.set(schoolId, status);
+        const updates: import("maplibre-gl").GeoJSONFeatureDiff[] = [];
+        for (const [schoolId, feature] of schoolState.schoolFeaturesById) {
+            const status = next.get(schoolId);
+            if (status === schoolState.schoolVisits.get(schoolId))
+                continue;
+            if (status)
+                feature.properties.visitStatus = status;
+            else
+                delete feature.properties.visitStatus;
+            updates.push(status
+                ? {id: schoolId, addOrUpdateProperties: [{key: "visitStatus", value: status}]}
+                : {id: schoolId, removeProperties: ["visitStatus"]});
+        }
+        schoolState.schoolVisits = next;
+        const source = getMap()
+            && getMap().getSource<import("maplibre-gl").GeoJSONSource>("schools-live");
+        if (source && updates.length)
+            source.updateData({update: updates});
+    }
+
     return Object.freeze({
         get features() { return schoolState.schoolFeatures.slice(); },
         get mode() { return schoolState.schoolMode; },
@@ -213,6 +244,6 @@ window.createSchoolLayer = function(getMap, getBridge): SchoolLayer {
         get ready() { return schoolState.schoolLayerReady; },
         markReady() { schoolState.schoolLayerReady = true; },
         appendSchoolLocations, removeSchoolLocations, fitSchoolFeatures, focusSchool, clearSchoolLocations,
-        setSchoolMode, setSchoolOverlay, setSchoolsVisible, setSchoolClustering
+        setSchoolMode, setSchoolOverlay, setSchoolsVisible, setSchoolClustering, setSchoolVisits
     });
 };

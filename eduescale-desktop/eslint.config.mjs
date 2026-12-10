@@ -1,4 +1,4 @@
-﻿import js from "@eslint/js";
+import js from "@eslint/js";
 import globals from "globals";
 
 const mapGlobals = {
@@ -35,6 +35,8 @@ export default [
             globals: {
                 MAP_STYLES: "readonly",
                 addBoundaryLayers: "readonly",
+                storeLayerStyles: "readonly",
+                runLayerOps: "readonly",
                 mapStyleDefinition: "readonly",
                 setOfflineMapBaseUrl: "readonly",
                 offlineMapBase: "readonly",

@@ -300,6 +300,7 @@ class TravelTimeController(QObject):
                 self._school_metrics_cache,
             )
             job.signals.completed.connect(self._school_metrics_completed)
+            job.signals.shapeReady.connect(self._school_route_shape_ready)
             job.signals.failed.connect(self._school_metrics_failed)
             job.signals.finished.connect(self._school_metrics_finished)
             self._school_metrics_jobs[request_id] = job
@@ -337,6 +338,20 @@ class TravelTimeController(QObject):
                 "distanceKm": distance_km,
                 "seconds": seconds,
             }
+            self.stateChanged.emit()
+
+    @Slot(int, str, str)
+    def _school_route_shape_ready(
+        self, request_id: int, school_id: str, shape_json: str
+    ) -> None:
+        road = self._school_metrics.get("road")
+        if (
+            request_id == self._school_metrics_request_id
+            and school_id == self._school_metrics_school_id
+            and road is not None
+            and road.get("state") == "ready"
+        ):
+            road["shape"] = shape_json
             self.stateChanged.emit()
 
     @Slot(int, str, str, str)

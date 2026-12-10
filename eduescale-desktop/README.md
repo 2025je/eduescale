@@ -192,8 +192,10 @@ público conserva las operaciones que utiliza QML.
 El mapa incluye un buscador de departamentos, provincias y distritos (sin
 distinguir tildes ni mayúsculas) que acerca la vista y resalta el límite elegido
 sin modificar la selección.
-Los controles del mapa (estilo, mapa offline, colegios y tiempo de viaje) están
-agrupados por secciones en un panel que se muestra u oculta con el botón «Controles».
+Los controles del mapa (estilo, mapa offline y limpiar distritos) están
+agrupados en un panel que se muestra u oculta con el botón «Controles». Colegios,
+distritos, rutas, origen y áreas alcanzables se configuran como capas en la sección
+«Capas» del mismo panel.
 Los archivos de MapLibre GL JS, CSS y su licencia se encuentran en
 `eduescale/gui/assets/maplibre/vendor/maplibre-gl-js/`.
 El botón «Acerca de» muestra la licencia de EduEscale (MIT, ver `LICENSE` en la raíz
@@ -332,12 +334,21 @@ mostrar los puntos sin eliminar los datos ni las áreas de alcance. En el mapa
 de selección, la casilla de la base offline también puede ocultarlos sin quitar
 el área de alcance.
 
-Con **Tiempo de viaje** puedes mostrar un área de alcance para un tiempo máximo
-en el mapa de selección y en el mapa de resultados. Elige un distrito o un punto
-en el mapa y arrastra el marcador para ajustar el origen. En el mapa de selección,
-al seleccionar un distrito se usa inicialmente un punto interior representativo.
-Al elegir un punto con un clic o mover el marcador, también se identifica el
-distrito y se muestra junto con la provincia y el departamento.
+El **tiempo de viaje** se configura en las capas **Origen** y **Áreas alcanzables**
+(sección «Capas»), para el mapa de selección y el de resultados. El origen siempre es
+la Plaza de Armas del distrito elegido: se elige un distrito con el botón de la capa
+Origen o con Ctrl/Mayús/Alt + clic sobre el distrito en el mapa. El clic simple solo
+añade o quita el distrito de la selección y no cambia el origen. Los datos salen de `district_plazas.json`
+(generado con `scripts/geo/build_district_plazas.py`); solo parte de los distritos
+tienen una plaza real en OpenStreetMap, por eso el origen se elige con este criterio y
+la capa Origen indica cuál se aplicó: (1) una plaza llamada «Plaza de Armas», «Plaza
+Principal» o «Plaza Mayor» dentro del distrito (se prefiere «Plaza de Armas» exacta y,
+si hay varias, la más cercana a la localidad homónima o al punto interior); (2) si no
+hay plaza, la localidad que lleva el nombre del distrito; (3) si tampoco existe, un
+punto interior del distrito. La capa Origen permite cambiar color, tamaño y opacidad del
+círculo. La capa Rutas permite elegir el trazado: automático, solo carretera o línea
+recta.
+Al elegir un distrito, se muestra junto con la provincia y el departamento.
 Las casillas **Línea recta** y **Por carretera** están activadas por defecto y
 permiten mostrar ambas áreas a la vez: línea recta en rojo y carretera en azul.
 Si aún no se ha descargado la red vial, se informa que el área por carretera no
@@ -346,9 +357,10 @@ ocultan ni filtran los colegios del mapa.
 En el cálculo por carretera, se rellenan los huecos interiores del contorno.
 Un círculo morado discontinuo, centrado en el origen, llega hasta el vértice más
 lejano del área por carretera y se muestra junto a ella.
-La casilla **Mostrar zonas de tiempo y radio de 5 km** sustituye esa vista vial
+La casilla **Mostrar zonas de tiempo y radio** sustituye esa vista vial
 por cuatro zonas aproximadas de color, en intervalos iguales hasta el tiempo
-máximo, y un círculo de 5 km en línea recta. La leyenda indica los tiempos.
+máximo, y un círculo en línea recta. Los colores de las zonas y el radio (5 km
+por defecto) se configuran en la capa Áreas alcanzables, y la leyenda los refleja.
 La casilla comienza desactivada y recuerda su último estado al reiniciar.
 La leyenda aparece también en la configuración e informa si falta elegir un
 origen o descargar la red vial. Esta opción no cambia la selección de colegios.

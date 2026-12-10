@@ -38,9 +38,11 @@ from .qml_smoke_common import (
     live_map_bridge,
     live_schools_map,
     logs_button,
+    open_travel_settings,
     pdf_dialog,
     qml_value,
     qml_warnings,
+    school_cluster_checkbox,
     school_details_card,
     school_locations,
     school_record,
@@ -365,32 +367,21 @@ def run(qtbot):
         }
         for index in range(1201)
     ]
-    live_cluster_checkbox = live_schools_map.findChild(
-        QObject, "liveSchoolClusterCheckBox"
-    )
-    live_visibility_checkbox = live_schools_map.findChild(
-        QObject, "liveSchoolVisibilityCheckBox"
-    )
-    assert live_visibility_checkbox.property("visible")
-    assert live_visibility_checkbox.property("checked")
-    options_container = live_visibility_checkbox.parentItem()
-    map_surface = live_schools_map.property("mapSurfaceItem")
-    map_style_selector = child("liveMapStyleSelector")
+    live_cluster_checkbox = school_cluster_checkbox(qtbot, live_schools_map)
+    live_layers = live_schools_map.property("layerManager")
+    assert live_layers is not None
+
+    def schools_visible():
+        return bool(live_layers.property("schoolsVisible"))
+
+    def toggle_schools():
+        live_layers.setSchoolsVisible(not schools_visible())
+
+    assert live_cluster_checkbox.property("visible")
+    assert schools_visible()
     for width in (560, 1280):
         window.resize(width, 600)
         wait_for_frame(qtbot)
-        top = options_container.mapToItem(map_surface, QPointF(0, 0)).y()
-        bottom = options_container.mapToItem(
-            map_surface, QPointF(0, options_container.height())
-        ).y()
-        style_bottom = map_style_selector.mapToItem(
-            map_surface, QPointF(0, map_style_selector.height())
-        ).y()
-        travel_button = child("liveTravelButton")
-        travel_top = travel_button.mapToItem(map_surface, QPointF(0, 0)).y()
-        assert top >= style_bottom, (width, top, style_bottom)
-        assert bottom <= travel_top, (width, bottom, travel_top)
-        assert bottom <= map_surface.height(), (width, bottom, map_surface.height())
     assert live_cluster_checkbox.property("visible")
     assert not live_cluster_checkbox.property("checked")
     qtbot.waitUntil(lambda: bool(live_schools_map.property("mapReady")), timeout=10000)
@@ -399,8 +390,8 @@ def run(qtbot):
     )
     live_webview = child("liveSchoolsMapWebView")
     wait_for_web_check("window.mapTestScripts.checkClusteringInitiallyDisabled()")
-    live_visibility_checkbox.click()
-    assert not live_visibility_checkbox.property("checked")
+    toggle_schools()
+    assert not schools_visible()
     assert not live_cluster_checkbox.property("enabled")
     live_schools_map.appendSchoolLocations(large_school_batch)
     qtbot.waitUntil(lambda: bool(school_batch_sizes), timeout=10000)
@@ -417,8 +408,8 @@ def run(qtbot):
     )
     assert all(0 < size <= 500 for size in school_batch_sizes), school_batch_sizes
     wait_for_web_check("window.mapTestScripts.checkHiddenSchoolBatch()")
-    live_visibility_checkbox.click()
-    assert live_visibility_checkbox.property("checked")
+    toggle_schools()
+    assert schools_visible()
     assert live_cluster_checkbox.property("checked")
     assert live_cluster_checkbox.property("enabled")
     assert live_cluster_checkbox.setProperty("checked", False)
@@ -468,6 +459,13 @@ def run(qtbot):
         timeout=5000,
     )
     live_controller = view_model._travel_times.results_controller
+    open_travel_settings(live_schools_map)
+    qtbot.waitUntil(
+        lambda: (
+            live_schools_map.findChild(QObject, "travelStraightCheckBox") is not None
+        ),
+        timeout=5000,
+    )
     live_straight_checkbox = live_schools_map.findChild(
         QObject, "travelStraightCheckBox"
     )
@@ -617,9 +615,7 @@ def run(qtbot):
             road_graph.path.unlink()
             road_graph.stateChanged.emit()
 
-    live_cluster_checkbox = live_schools_map.findChild(
-        QObject, "liveSchoolClusterCheckBox"
-    )
+    live_cluster_checkbox = school_cluster_checkbox(qtbot, live_schools_map)
     assert live_cluster_checkbox.property("visible")
     assert not live_cluster_checkbox.property("checked")
     wait_for_live_condition(
@@ -632,14 +628,14 @@ def run(qtbot):
     live_cluster_checkbox.click()
     assert live_cluster_checkbox.property("checked")
     wait_for_web_check("window.mapTestScripts.waitForClusteredSchools()")
-    live_visibility_checkbox.click()
-    assert not live_visibility_checkbox.property("checked")
+    toggle_schools()
+    assert not schools_visible()
     assert live_cluster_checkbox.property("checked")
     assert not live_cluster_checkbox.property("enabled")
     assert live_controller.hasArea
     wait_for_web_check("window.mapTestScripts.checkHiddenSchoolsAfterStyleChange()")
-    live_visibility_checkbox.click()
-    assert live_visibility_checkbox.property("checked")
+    toggle_schools()
+    assert schools_visible()
     assert live_cluster_checkbox.property("checked")
     assert live_cluster_checkbox.property("enabled")
     wait_for_web_check("window.mapTestScripts.waitForVisibleClusters()")

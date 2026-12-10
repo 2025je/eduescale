@@ -76,6 +76,7 @@ declare global {
             originRevision: number
         ): void;
         setTravelOriginDistrictFromWeb(districtName: string): void;
+        setTravelOriginCriterionFromWeb(criterion: string): void;
         reportTravelError(message: string): void;
         reportTravelAreaRendered(
             requestId: number,
@@ -119,6 +120,7 @@ declare global {
             requestId: number
         ): void;
         selectBoundary(code: string): void;
+        setOriginBoundary(code: string): void;
         restoreAfterStyle(isCurrent: () => boolean): void;
     };
     type SchoolLayer = {
@@ -144,25 +146,56 @@ declare global {
         setSchoolOverlay(enabled: boolean): void;
         setSchoolsVisible(visible: boolean): void;
         setSchoolClustering(enabled: boolean): void;
+        setSchoolVisits(statuses: Record<string, string>): void;
     };
     type SchoolLocation = {
         schoolId: string;
+        nombre?: string;
         longitud: number;
         latitud: number;
         gestionTipo?: string;
         nivelGlifos?: string;
     };
+    type LayerOp =
+        | {op: "add"; spec: import("maplibre-gl").LayerSpecification}
+        | {op: "remove"; id: string}
+        | {op: "paint" | "layout"; id: string; property: string; value: unknown}
+        | {op: "filter"; id: string; filter: import("maplibre-gl").FilterSpecification | null}
+        | {op: "order"; ids: string[]};
+    type LayerStyles = {
+        schools: {size: number; colorMode: "gestion" | "uniform"; color: string; labels: boolean};
+        districts: {
+            outlineColor: string; outlineWidth: number;
+        };
+        selectedDistricts: {
+            fillColor: string; fillOpacity: number;
+            outlineColor: string; outlineWidth: number;
+        };
+        routes: {color: string; width: number; showLabel: boolean};
+        reach: {
+            color: string; opacity: number;
+            band1: string; band2: string; band3: string; band4: string;
+            radiusKm: number;
+        };
+        origin: {color: string; size: number; opacity: number};
+        visits: {visible: boolean};
+    };
     type TravelLayer = {
+        readonly route: import("geojson").GeoJSON | null;
+        setRoute(route: import("geojson").GeoJSON | null): void;
         readonly enabled: boolean;
         readonly pickMode: string;
         readonly area: import("geojson").GeoJSON | null;
         readonly roadArea: import("geojson").GeoJSON | null;
         readonly roadCircle: import("geojson").GeoJSON | null;
         readonly roadRadius: import("geojson").GeoJSON | null;
-        readonly origin: import("maplibre-gl").LngLat | null;
+        readonly origin: {lng: number; lat: number; label: string} | null;
+        readonly originGeoJson: import("geojson").FeatureCollection;
         setOrigin(coordinates: number[], districtName?: string): void;
+        setDistrictOrigin(feature: MapFeature, fallback: number[] | null): Promise<void>;
         findDistrictAtPoint(point: number[]): Promise<MapFeature | null | undefined>;
         districtLabel(feature: MapFeature): string;
+        refreshRadius(radiusKm: number): void;
         pickTravelOrigin(mode: string): void;
         setTravelEnabled(enabled: boolean): void;
         setTravelArea(
@@ -233,6 +266,7 @@ declare global {
             requestId: number
         ): void;
         selectBoundary(code: string): void;
+        setOriginBoundary(code: string): void;
         searchPlaces(query: string): string;
         focusPlace(level: string, code: string): boolean;
         clearPlaceHighlight(): void;
@@ -244,6 +278,10 @@ declare global {
         setSchoolOverlay(enabled: boolean): void;
         setSchoolsVisible(visible: boolean): void;
         setSchoolClustering(enabled: boolean): void;
+        setSchoolVisits(statuses: Record<string, string>): void;
+        setRoute(route: import("geojson").GeoJSON | null): void;
+        setLayerStyles(styles: LayerStyles): void;
+        applyLayerOps(ops: LayerOp[]): void;
         pickTravelOrigin(mode: string): void;
         setTravelEnabled(enabled: boolean): void;
         setTravelArea(

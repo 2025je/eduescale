@@ -22,10 +22,17 @@ from eduescale.application.export_policy import (
 from eduescale.application.models import OfflineDatabaseLocationSummary
 from eduescale.gui.adapters.about import load_about_info
 from eduescale.gui.adapters.basemap import BasemapManager
+from eduescale.gui.adapters.layer_manager import (
+    LayerManagerController,
+    schools_limit_message,
+)
+from eduescale.gui.adapters.layer_styles import LayerStylesController
 from eduescale.gui.adapters.local_database import InitialDatabaseMetadataWorker
 from eduescale.gui.adapters.school_qr import school_navigation_qr_codes
 from eduescale.gui.adapters.travel_time import TravelTimes
 from eduescale.gui.contracts.ports import (
+    MAX_VISIBLE_SCHOOL_LIMIT,
+    MIN_VISIBLE_SCHOOL_LIMIT,
     DataSource,
     DistrictMapCatalogPort,
     ExportRunnerPort,
@@ -75,6 +82,7 @@ class SchoolFinderViewModel(QObject):
     offlineMapLocationsRemoved = Signal(list)
     offlineMapDetailsChanged = Signal(list)
     offlineMapLimitChanged = Signal(bool)
+    visibleSchoolLimitChanged = Signal()
     schoolSearchStarted = Signal()
     schoolSearchCompleted = Signal()
     schoolSearchStopped = Signal(str)
@@ -110,6 +118,8 @@ class SchoolFinderViewModel(QObject):
             raise ValueError("El runner de exportación es obligatorio.")
         self._offline_database_use_cases = offline_database_use_cases
         self._offline_map_runner = offline_map_runner
+        self._visible_school_limit = preferences.visible_school_limit()
+        offline_map_runner.set_limit(self._visible_school_limit)
         self._offline_map = OfflineMapViewModel(offline_map_runner, self)
         self._offline_map.locationsReceived.connect(
             self.offlineMapLocationsReceived.emit
@@ -128,6 +138,8 @@ class SchoolFinderViewModel(QObject):
         self._offline_mode = offline_mode
         self._updates = UpdateViewModel(self, offline=offline_mode)
         self._preferences = preferences
+        self._layer_styles = LayerStylesController(preferences, self)
+        self._layer_manager = LayerManagerController(preferences, self)
         self._saved_search_service = saved_search_service
         self._appearance = AppearanceViewModel(
             preferences, self, initial_theme=initial_theme
@@ -267,6 +279,45 @@ class SchoolFinderViewModel(QObject):
     @Property(QObject, constant=True)
     def schoolTable(self) -> QObject:
         return self._operations.school_table
+
+    @Property(QObject, constant=True)
+    def layerStyles(self) -> QObject:
+        return self._layer_styles
+
+    @Property(QObject, constant=True)
+    def layerManager(self) -> QObject:
+        return self._layer_manager
+
+    @Property(int, notify=visibleSchoolLimitChanged)
+    def visibleSchoolLimit(self) -> int:
+        return self._visible_school_limit
+
+    @Property(int, constant=True)
+    def minVisibleSchoolLimit(self) -> int:
+        return MIN_VISIBLE_SCHOOL_LIMIT
+
+    @Property(int, constant=True)
+    def maxVisibleSchoolLimit(self) -> int:
+        return MAX_VISIBLE_SCHOOL_LIMIT
+
+    @Property(str, notify=visibleSchoolLimitChanged)
+    def schoolLimitMessage(self) -> str:
+        return schools_limit_message(self._visible_school_limit)
+
+    @Slot(int)
+    def setVisibleSchoolLimit(self, limit: int) -> None:
+        limit = max(MIN_VISIBLE_SCHOOL_LIMIT, min(MAX_VISIBLE_SCHOOL_LIMIT, limit))
+        if limit == self._visible_school_limit:
+            return
+        self._visible_school_limit = limit
+        self._offline_map_runner.set_limit(limit)
+        self.visibleSchoolLimitChanged.emit()
+        if not self._preferences.save_visible_school_limit(limit):
+            LOGGER.error("No se pudo guardar el límite de colegios visibles.")
+            self.errorRaised.emit(
+                "No se pudo guardar el límite",
+                "El límite se aplicó, pero no se pudo guardar para la próxima vez.",
+            )
 
     @Property(QObject, constant=True)
     def travelTimes(self) -> QObject:

@@ -24,14 +24,17 @@ Rectangle {
     property bool schoolOverlay: false
     property bool schoolOverlayControl: false
     property bool schoolLocationsVisible: true
-    property alias mapStyleSelector: controlPanel.styleSelector
-    property alias schoolClusterCheckBox: controlPanel.clusterControl
-    property alias travelMinutes: travelPopup.minutesControl
-    property alias travelStraightCheckBox: travelPopup.straightControl
-    property alias travelRoadCheckBox: travelPopup.roadControl
-    property alias travelBandsCheckBox: travelPopup.bandsControl
-    property alias travelTransport: travelPopup.transportControl
-    property alias travelSpeed: travelPopup.speedControl
+    property alias mapStyleSelector: mapStyleState
+    property alias schoolClusterCheckBox: schoolClusterState
+    property alias travelMinutes: travelMinutesState
+    property alias travelStraightCheckBox: travelStraightState
+    property alias travelRoadCheckBox: travelRoadState
+    property alias travelBandsCheckBox: travelBandsState
+    property alias travelTransport: travelTransportState
+    property alias travelSpeed: travelSpeedState
+    property bool suggestionsAlert: false
+    property int suggestionsCount: 0
+    signal suggestionsRequested()
     property bool offlineSchoolLimitExceeded: false
     property var travelController: null
     property var basemapController: null
@@ -53,6 +56,7 @@ Rectangle {
     property real travelLatitude: 0
     property real travelLongitude: 0
     property string travelOriginDistrict: ""
+    property string travelOriginCriterion: ""
     property int travelOriginRevision: 0
     property bool waitingForTravelOrigin: false
     property string travelError: ""
@@ -128,6 +132,41 @@ Rectangle {
             return Boolean(stateStore.mapDistrictProperties(code))
         return districtCodes.indexOf(code) >= 0
     }
+    // Estado del estilo base: lo edita el selector de la capa «Mapa base».
+    QtObject {
+        id: mapStyleState
+        property ListModel styleModel: ListModel {
+            ListElement { label: "Estándar OSM"; styleKey: "osm" }
+            ListElement { label: "Liberty"; styleKey: "liberty" }
+            ListElement { label: "Bright"; styleKey: "bright" }
+            ListElement { label: "Positron"; styleKey: "positron" }
+            ListElement { label: "Dark"; styleKey: "dark" }
+            ListElement { label: "Fiord"; styleKey: "fiord" }
+            ListElement { label: "Topográfico"; styleKey: "topographic" }
+            ListElement { label: "Satélite"; styleKey: "satellite" }
+        }
+        property int currentIndex: 0
+        readonly property int count: styleModel.count
+        readonly property string currentValue:
+            currentIndex >= 0 && currentIndex < styleModel.count
+                ? styleModel.get(currentIndex).styleKey : ""
+        readonly property string currentText:
+            currentIndex >= 0 && currentIndex < styleModel.count
+                ? styleModel.get(currentIndex).label : ""
+        readonly property bool enabled: root.mapReady && !root.offlineMode
+        readonly property string displayText: root.offlineMode
+            ? (root.basemapController && root.basemapController.available
+                ? "Mapa offline" : "Sin mapa base")
+            : currentText
+        function indexOfValue(key) {
+            for (let i = 0; i < styleModel.count; ++i) {
+                if (styleModel.get(i).styleKey === key)
+                    return i
+            }
+            return -1
+        }
+    }
+
     MapStateManager {
         id: mapState
         map: root
@@ -155,6 +194,35 @@ Rectangle {
         )
     }
 
+    MapLayerStyles {
+        id: mapLayerStyles
+        map: root
+        mapView: root.webView
+    }
+
+    readonly property var layerManager: stateStore ? stateStore.layerManager : null
+
+    function applySchoolsVisible() {
+        if (!layerManager || schoolLocationsVisible === layerManager.schoolsVisible)
+            return
+        schoolLocationsVisible = layerManager.schoolsVisible
+        scheduleStateSave()
+        syncSchoolsVisible()
+        if (schoolOverlayControl)
+            offlineSchoolVisibilityChanged(schoolLocationsVisible)
+    }
+
+    Connections {
+        target: root.layerManager
+        function onSchoolsVisibleChanged() { root.applySchoolsVisible() }
+        function onScriptReady(script) {
+            if (root.mapReady)
+                root.webView.runJavaScript(script)
+        }
+    }
+
+    onTravelHasOriginChanged: mapLayerStyles.syncRoute()
+
     function syncSelection() {
         if (!mapReady)
             return
@@ -171,6 +239,31 @@ Rectangle {
             webView.runJavaScript("window.setSelectedCodes([])")
     }
 
+    function districtName(code) {
+        const properties = stateStore && typeof stateStore.mapDistrictProperties === "function"
+            ? stateStore.mapDistrictProperties(String(code)) : null
+        return properties
+            ? properties.district + " · " + properties.province + " · " + properties.department
+            : String(code)
+    }
+
+    // Edita la selección desde la capa «Distritos seleccionados».
+    function setDistrictSelection(codes) {
+        selectedCodes = codes
+        mapSelectionChanged("district", codes)
+        if (mapReady)
+            webView.runJavaScript("window.setSelectedCodes(" + JSON.stringify(codes) + ")")
+    }
+
+    function addSelectedDistrict(code) {
+        if (selectedCodes.indexOf(code) < 0)
+            setDistrictSelection(selectedCodes.concat([code]))
+    }
+
+    function removeSelectedDistrict(code) {
+        setDistrictSelection(selectedCodes.filter(item => item !== code))
+    }
+
     function appendSchoolLocations(locations) { schoolLayer.appendSchoolLocations(locations) }
     function flushSchoolLocations() { schoolLayer.flushSchoolLocations() }
     function fitSchoolLocations() { schoolLayer.fitSchoolLocations() }
@@ -182,6 +275,7 @@ Rectangle {
     function syncSchoolOverlay() { schoolLayer.syncSchoolOverlay() }
     function syncSchoolClustering() { schoolLayer.syncSchoolClustering() }
     function syncSchoolsVisible() { schoolLayer.syncSchoolsVisible() }
+    function showTravelSettings(key) { controlPanel.showTravelSettings(key) }
 
     readonly property var offlineStyles: [
         {label: "Offline · Claro", styleKey: "pm-light"},
@@ -243,9 +337,13 @@ Rectangle {
         syncSchoolsVisible()
     }
     onSchoolOverlayChanged: syncSchoolOverlay()
-    onSelectedSchoolForTravelChanged: scheduleSelectedSchoolTravel()
+    onSelectedSchoolForTravelChanged: {
+        scheduleSelectedSchoolTravel()
+        mapLayerStyles.syncRoute()
+    }
     onTravelEnabledChanged: {
         syncTravelEnabled()
+        mapLayerStyles.syncRoute()
         if (!travelEnabled) {
             travelSuggestionHandled = false
             findingTravelDistricts = false
@@ -292,6 +390,7 @@ Rectangle {
             stateStore.taskTimings.finishMapLoad(mapLoadTimingId, true)
             mapLoadTimingId = 0
         }
+        applySchoolsVisible()
         syncOfflineBasemap()
         syncSchoolMode()
         syncSchoolOverlay()
@@ -299,6 +398,9 @@ Rectangle {
         syncSchoolClustering()
         syncTravelEnabled()
         flushSchoolLocations()
+        mapLayerStyles.syncAll()
+        if (layerManager)
+            layerManager.setMapReady(mapReady)
         scheduleTravelDistrictSuggestions()
         if (mapReady && stateReady && !cameraRestored) {
             if (savedStyle && !offlineMode) {
@@ -341,6 +443,7 @@ Rectangle {
         target: root.travelController
         function onStateChanged() {
             root.scheduleTravelDistrictSuggestions()
+            mapLayerStyles.syncRoute()
         }
         function onAreaReady(requestId, method, areaJson) {
             if (method === "road")
@@ -352,19 +455,19 @@ Rectangle {
                     && root.travelController.roadGraph.available
                     && root.travelMinutes.value <= root.travelController.maxRoadAreaMinutes)
                 ? "null" : requestId
-            webView.runJavaScript("window.setTravelArea(" + areaJson + "," + measureId
+            root.webView.runJavaScript("window.setTravelArea(" + areaJson + "," + measureId
                 + "," + JSON.stringify(method) + "," + root.travelOriginRevision + ")")
         }
         function onAreaCleared() {
             root.travelBandsReady = false
             root.findingTravelDistricts = false
             travelDistrictSuggestionTimer.stop()
-            if (webView) {
-                var revision = root.travelOriginRevision
-                webView.runJavaScript("window.setTravelArea(null,null,''," + revision + ")")
-                webView.runJavaScript("window.setTravelArea(null,null,'road'," + revision + ")")
-                webView.runJavaScript("window.setTravelArea(null,null,'road-circle'," + revision + ")")
-                webView.runJavaScript("window.setTravelArea(null,null,'road-radius'," + revision + ")")
+            if (root.webView) {
+                const revision = root.travelOriginRevision
+                root.webView.runJavaScript("window.setTravelArea(null,null,''," + revision + ")")
+                root.webView.runJavaScript("window.setTravelArea(null,null,'road'," + revision + ")")
+                root.webView.runJavaScript("window.setTravelArea(null,null,'road-circle'," + revision + ")")
+                root.webView.runJavaScript("window.setTravelArea(null,null,'road-radius'," + revision + ")")
             }
         }
     }
@@ -372,16 +475,65 @@ Rectangle {
     SchoolMapLayer {
         id: schoolLayer
         map: root
-        mapView: webView
+        mapView: root.webView
         clusterControl: root.schoolClusterCheckBox
         onLocationsBatchSent: function(count) { root.schoolLocationsBatchSent(count) }
+    }
+
+    // Ajustes de viaje: viven aquí para persistir; la UI está en las capas Origen y Áreas alcanzables.
+    QtObject {
+        id: schoolClusterState
+        property bool checked: false
+        onCheckedChanged: {
+            root.syncSchoolClustering()
+            root.scheduleStateSave()
+        }
+    }
+
+    QtObject {
+        id: travelMinutesState
+        property int value: 60
+        onValueChanged: {
+            root.scheduleTravel()
+            root.scheduleStateSave()
+        }
+    }
+    QtObject {
+        id: travelStraightState
+        property bool checked: true
+    }
+    QtObject {
+        id: travelRoadState
+        property bool checked: true
+    }
+    QtObject {
+        id: travelBandsState
+        property bool checked: false
+    }
+    QtObject {
+        id: travelTransportState
+        property int currentIndex: 0
+        onCurrentIndexChanged: {
+            travelSpeedState.value = currentIndex === 0 ? 40 : 5
+            root.scheduleTravel()
+            root.scheduleSelectedSchoolTravel()
+            root.scheduleStateSave()
+        }
+    }
+    QtObject {
+        id: travelSpeedState
+        property int value: 40
+        onValueChanged: {
+            root.scheduleTravel()
+            root.scheduleSelectedSchoolTravel()
+            root.scheduleStateSave()
+        }
     }
 
     TravelMapLayer {
         id: travelLayer
         map: root
-        mapView: webView
-        popup: travelPopup
+        mapView: root.webView
         recalculateTimer: travelRecalculateTimer
         districtSuggestionTimer: travelDistrictSuggestionTimer
         selectedSchoolTimer: selectedSchoolTravelTimer
@@ -486,12 +638,16 @@ Rectangle {
             }
             if (root.waitingForTravelOrigin) {
                 root.waitingForTravelOrigin = false
-                travelPopup.open()
+                controlPanel.showTravelSettings("reach")
             }
         }
 
         function setTravelOriginDistrictFromWeb(districtName) {
             root.travelOriginDistrict = String(districtName || "")
+        }
+
+        function setTravelOriginCriterionFromWeb(criterion) {
+            root.travelOriginCriterion = String(criterion || "")
         }
 
         function reportCamera(longitude, latitude, zoom) {
@@ -513,7 +669,7 @@ Rectangle {
             root.waitingForTravelOrigin = false
             root.findingTravelDistricts = false
             root.travelError = String(message)
-            travelPopup.open()
+            controlPanel.showTravelSettings("origin")
         }
 
         function reportTravelDistrictSuggestionsFromWeb(suggestionsJson) {
@@ -553,15 +709,14 @@ Rectangle {
                     suggestions.push({code, latitude, longitude})
             }
             root.travelError = ""
-            travelPopup.close()
             root.districtsSuggested(
                 suggestions,
                 {
                     originLatitude: root.travelLatitude,
                     originLongitude: root.travelLongitude,
-                    transport: travelPopup.transportControl.currentIndex === 0
+                    transport: travelTransportState.currentIndex === 0
                         ? "auto" : "pedestrian",
-                    speed: travelPopup.speedControl.value
+                    speed: travelSpeedState.value
                 },
                 root.travelController
             )
@@ -658,7 +813,7 @@ Rectangle {
     Timer {
         id: mapResizeTimer
         interval: 50
-        onTriggered: if (root.mapReady) webView.runJavaScript("window.resizeMap()")
+        onTriggered: if (root.mapReady) root.webView.runJavaScript("window.resizeMap()")
     }
 
     Item {
@@ -669,6 +824,58 @@ Rectangle {
         enabled: root.enabled
         onWidthChanged: if (root.maximized) mapResizeTimer.restart()
         onHeightChanged: if (root.maximized) mapResizeTimer.restart()
+
+        // El listado de distritos del alcance queda minimizado como aviso sobre el mapa.
+        Rectangle {
+            id: suggestionsChip
+            objectName: "travelDistrictSuggestionsChip"
+            visible: root.suggestionsAlert
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 36
+            z: 50
+            width: chipRow.implicitWidth + 28
+            height: 40
+            radius: 20
+            color: "#D97706"
+            border.color: "#FFFFFF"
+            border.width: 2
+            Accessible.role: Accessible.Button
+            Accessible.name: "Ver distritos dentro del área de alcance"
+
+            SequentialAnimation on opacity {
+                running: suggestionsChip.visible
+                loops: Animation.Infinite
+                NumberAnimation { to: 0.65; duration: 700 }
+                NumberAnimation { to: 1; duration: 700 }
+            }
+
+            Row {
+                id: chipRow
+                anchors.centerIn: parent
+                spacing: 8
+                Label {
+                    text: "⚠"
+                    color: "#FFFFFF"
+                    font.bold: true
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                Label {
+                    text: root.suggestionsCount > 0
+                        ? root.suggestionsCount + " distritos en el alcance"
+                        : "Distritos del alcance"
+                    color: "#FFFFFF"
+                    font.bold: true
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.suggestionsRequested()
+            }
+        }
 
         Loader {
             id: webViewLoader
@@ -763,21 +970,27 @@ Rectangle {
                         Layout.fillWidth: true
                     }
                     Repeater {
-                        model: ["#1A9850", "#B6DB6C", "#FDAE61", "#D7191C"]
+                        model: [
+                            mapLayerStyles.styles.reach.band1 || "#1A9850",
+                            mapLayerStyles.styles.reach.band2 || "#B6DB6C",
+                            mapLayerStyles.styles.reach.band3 || "#FDAE61",
+                            mapLayerStyles.styles.reach.band4 || "#D7191C"
+                        ]
                         delegate: RowLayout {
+                                            id: legendItem
                             required property int index
                             required property string modelData
                             spacing: 6
-                            Rectangle { width: 18; height: 12; color: modelData }
+                                            Rectangle { width: 18; height: 12; color: legendItem.modelData }
                             Label {
                                 objectName: "travelBandLegendItem"
-                                text: "Hasta " + (root.travelMinutes.value * (index + 1) / 4) + " min"
+                                                text: "Hasta " + (root.travelMinutes.value * (legendItem.index + 1) / 4) + " min"
                                 Layout.fillWidth: true
                             }
                         }
                     }
                     Label {
-                        text: "○  Radio de 5 km"
+                        text: "○  Radio de " + (mapLayerStyles.styles.reach.radiusKm || 5) + " km"
                         Layout.fillWidth: true
                     }
                     Label {
@@ -823,7 +1036,7 @@ Rectangle {
             padding: 8
             wrapMode: Text.WordWrap
             horizontalAlignment: Text.AlignHCenter
-            text: "Hay más de 10 000 colegios en esta vista. Acerca el mapa para mostrarlos."
+            text: root.stateStore ? root.stateStore.schoolLimitMessage : ""
             visible: root.offlineSchoolLimitExceeded && root.schoolLocationsVisible
             z: 5
             background: Rectangle {
@@ -875,7 +1088,7 @@ Rectangle {
                     results = []
                     return
                 }
-                webView.runJavaScript(
+                root.webView.runJavaScript(
                     "window.searchPlaces(" + JSON.stringify(query) + ")",
                     function(json) {
                         if (placeSearchField.text !== query)
@@ -890,7 +1103,7 @@ Rectangle {
             }
 
             function choose(place) {
-                webView.runJavaScript(
+                root.webView.runJavaScript(
                     "window.focusPlace(" + JSON.stringify(place.level) + ","
                         + JSON.stringify(place.code) + ")"
                 )
@@ -903,7 +1116,7 @@ Rectangle {
                 placeSearchField.text = ""
                 results = []
                 if (root.mapReady)
-                    webView.runJavaScript("window.clearPlaceHighlight()")
+                    root.webView.runJavaScript("window.clearPlaceHighlight()")
             }
 
             StyledTextField {
@@ -998,10 +1211,10 @@ Rectangle {
         DistrictMapControls {
             id: controlPanel
             map: root
-            mapView: webView
+            mapView: root.webView
             toggle: controlPanelToggle
             offlinePopup: offlineMapPopup
-            travelDialog: travelPopup
+            layerStyles: mapLayerStyles
         }
 
         Popup {
@@ -1086,20 +1299,9 @@ Rectangle {
             }
         }
 
-        TravelSettingsPopup {
-            id: travelPopup
-            map: root
-            legendComponent: bandLegendComponent
-            mapView: webView
-            surface: mapSurface
-            controls: controlPanel
-            toggle: controlPanelToggle
-            recalculateTimer: travelRecalculateTimer
-        }
-
         Timer {
             interval: 30000
-            running: !!webView && webView.loadProgress === 100 && !root.mapReady
+            running: !!root.webView && root.webView.loadProgress === 100 && !root.mapReady
                 && !root.loadingError
             repeat: false
 

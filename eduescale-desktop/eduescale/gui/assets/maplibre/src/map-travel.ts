@@ -8,32 +8,65 @@ window.createTravelLayer = function(
         travelRoadArea: null as import("geojson").GeoJSON | null,
         travelRoadCircle: null as import("geojson").GeoJSON | null,
         travelRoadRadius: null as import("geojson").GeoJSON | null,
+        route: null as import("geojson").GeoJSON | null,
         travelRenderMeasurement: null as TravelRenderMeasurement | null,
-        travelOriginMarker: null as import("maplibre-gl").Marker | null,
+        travelOrigin: null as {lng: number; lat: number; label: string} | null,
         travelOriginLookupId: 0,
+        radiusKm: 5,
         travelPickMode: "",
         travelEnabled: false
     };
 
+    function originGeoJson(): import("geojson").FeatureCollection {
+        const origin = travelState.travelOrigin;
+        return {
+            type: "FeatureCollection",
+            features: origin ? [{
+                type: "Feature",
+                properties: {label: origin.label},
+                geometry: {type: "Point", coordinates: [origin.lng, origin.lat]}
+            }] : []
+        };
+    }
+
+    function setOriginPoint(origin: {lng: number; lat: number; label: string} | null) {
+        travelState.travelOrigin = origin;
+        const source = getMap()
+            && getMap().getSource<import("maplibre-gl").GeoJSONSource>("travel-origin");
+        if (source)
+            source.setData(originGeoJson());
+    }
+
+    const ORIGIN_KINDS = ["plaza", "locality", "center"];
+    const ORIGIN_LABELS: Record<string, string> = {
+        plaza: "Plaza de Armas", locality: "Localidad", center: "Centro del distrito"
+    };
+    const ORIGIN_CRITERIA: Record<string, string> = {
+        plaza: "Plaza de Armas registrada en OpenStreetMap dentro del distrito.",
+        locality: "El distrito no tiene una plaza registrada en OpenStreetMap; "
+            + "se usó la localidad que lleva su nombre.",
+        center: "El distrito no tiene plaza ni localidad registradas en OpenStreetMap; "
+            + "se usó un punto interior del distrito."
+    };
+
     function setTravelOrigin(
         coordinates: MapCoordinate,
-        districtName = ""
+        districtName = "",
+        kind = ""
     ) {
         const lookupId = ++travelState.travelOriginLookupId;
         clearTravelAreas();
-        if (!travelState.travelOriginMarker) {
-            travelState.travelOriginMarker = new maplibregl.Marker({color: "#D14333", draggable: true})
-                .setLngLat(coordinates).addTo(getMap());
-            travelState.travelOriginMarker.on("dragend", () => {
-                const position = travelState.travelOriginMarker.getLngLat();
-                setTravelOrigin([position.lng, position.lat]);
-            });
-        } else {
-            travelState.travelOriginMarker.setLngLat(coordinates);
-        }
+        setOriginPoint({
+            lng: coordinates[0],
+            lat: coordinates[1],
+            label: districtName
+                ? (ORIGIN_LABELS[kind] ?? "Plaza de Armas") + " · " + districtName.split(" · ")[0]
+                : ""
+        });
         getBridge().setTravelOriginFromWeb(
             coordinates[1], coordinates[0], districtName || "", lookupId
         );
+        getBridge().setTravelOriginCriterionFromWeb(ORIGIN_CRITERIA[kind] ?? "");
         if (!districtName) {
             findDistrictAtPoint(coordinates).then(feature => {
                 if (lookupId !== travelState.travelOriginLookupId)
@@ -51,6 +84,40 @@ window.createTravelLayer = function(
                 }
             });
         }
+    }
+
+    let plazasPromise: Promise<Record<string, number[]>> | null = null;
+
+    function loadPlazas(): Promise<Record<string, number[]>> {
+        if (!plazasPromise) {
+            plazasPromise = fetch("../district_plazas.json")
+                .then(response => {
+                    if (!response.ok)
+                        throw new Error("HTTP " + response.status);
+                    return response.json();
+                })
+                .then(data => data.districts as Record<string, number[]>)
+                .catch(() => {
+                    plazasPromise = null;
+                    return {};
+                });
+        }
+        return plazasPromise;
+    }
+
+    // El origen de un distrito es su Plaza de Armas; si no hay dato, la localidad
+    // homónima o un punto interior (`fallback`). El tercer valor guarda cuál fue.
+    async function setDistrictOrigin(
+        feature: MapFeature,
+        fallback: number[] | null
+    ): Promise<void> {
+        const plazas = await loadPlazas();
+        const code = String(feature.properties.ubigeo ?? feature.properties.mapId);
+        const plaza = plazas[code];
+        const point: MapCoordinate | null = plaza ? [plaza[0], plaza[1]] : (fallback as MapCoordinate | null);
+        const kind = plaza ? ORIGIN_KINDS[plaza[2]] ?? "center" : "center";
+        if (point)
+            setTravelOrigin(point, districtTravelLabel(feature), kind);
     }
 
     function districtTravelLabel(feature: MapFeature): string {
@@ -92,10 +159,7 @@ window.createTravelLayer = function(
             pickTravelOrigin("");
             travelState.travelOriginLookupId++;
             clearTravelAreas();
-            if (travelState.travelOriginMarker) {
-                travelState.travelOriginMarker.remove();
-                travelState.travelOriginMarker = null;
-            }
+            setOriginPoint(null);
         }
     };
 
@@ -106,6 +170,45 @@ window.createTravelLayer = function(
         getMap().off("render", travelState.travelRenderMeasurement.onRender);
         clearTimeout(travelState.travelRenderMeasurement.timeout);
         travelState.travelRenderMeasurement = null;
+    }
+
+    function radiusArea(radiusKm: number): import("geojson").GeoJSON | null {
+        const origin = travelState.travelOrigin;
+        if (!origin)
+            return null;
+        const latitude = origin.lat * Math.PI / 180;
+        const longitude = origin.lng * Math.PI / 180;
+        const angular = radiusKm / 6371.0088;
+        const ring: number[][] = [];
+        for (let index = 0; index < 128; index++) {
+            const bearing = 2 * Math.PI * index / 128;
+            const destLat = Math.asin(
+                Math.sin(latitude) * Math.cos(angular)
+                + Math.cos(latitude) * Math.sin(angular) * Math.cos(bearing)
+            );
+            const destLng = longitude + Math.atan2(
+                Math.sin(bearing) * Math.sin(angular) * Math.cos(latitude),
+                Math.cos(angular) - Math.sin(latitude) * Math.sin(destLat)
+            );
+            ring.push([destLng * 180 / Math.PI, destLat * 180 / Math.PI]);
+        }
+        ring.push(ring[0]);
+        return {
+            type: "Feature",
+            properties: {},
+            geometry: {type: "Polygon", coordinates: [ring]}
+        };
+    }
+
+    function refreshRadius(radiusKm: number) {
+        travelState.radiusKm = radiusKm;
+        if (!travelState.travelRoadRadius)
+            return;
+        travelState.travelRoadRadius = radiusArea(radiusKm);
+        const source = getMap()
+            && getMap().getSource<import("maplibre-gl").GeoJSONSource>("travel-road-radius");
+        if (source && travelState.travelRoadRadius)
+            source.setData(travelState.travelRoadRadius);
     }
 
     function setTravelArea(
@@ -120,6 +223,8 @@ window.createTravelLayer = function(
         const road = method === "road";
         const circle = method === "road-circle";
         const radius = method === "road-radius";
+        if (radius && area)
+            area = radiusArea(travelState.radiusKm);
         const sourceId = radius ? "travel-road-radius" : circle ? "travel-road-circle"
             : road ? "travel-road-area" : "travel-area";
         if (requestId != null || !area)
@@ -182,11 +287,20 @@ window.createTravelLayer = function(
         source.setData(area);
     };
 
+    function setRoute(route: import("geojson").GeoJSON | null) {
+        travelState.route = route;
+        const source = getMap()
+            && getMap().getSource<import("maplibre-gl").GeoJSONSource>("school-route");
+        if (source)
+            source.setData(travelState.route || {type: "FeatureCollection", features: []});
+    }
+
     function clearTravelAreas() {
         setTravelArea(null);
         setTravelArea(null, null, "road");
         setTravelArea(null, null, "road-circle");
         setTravelArea(null, null, "road-radius");
+        setRoute(null);
     }
 
     function suggestDistrictsWithinTravelArea(
@@ -226,14 +340,16 @@ window.createTravelLayer = function(
         get roadArea() { return travelState.travelRoadArea; },
         get roadCircle() { return travelState.travelRoadCircle; },
         get roadRadius() { return travelState.travelRoadRadius; },
+        get route() { return travelState.route; },
         get origin() {
-            return travelState.travelOriginMarker
-                ? travelState.travelOriginMarker.getLngLat() : null;
+            return travelState.travelOrigin;
         },
+        get originGeoJson() { return originGeoJson(); },
         setOrigin: setTravelOrigin,
+        setDistrictOrigin,
         findDistrictAtPoint,
         districtLabel: districtTravelLabel,
-        pickTravelOrigin, setTravelEnabled, setTravelArea,
+        pickTravelOrigin, setTravelEnabled, setTravelArea, setRoute, refreshRadius,
         suggestDistrictsWithinTravelArea
     });
 };

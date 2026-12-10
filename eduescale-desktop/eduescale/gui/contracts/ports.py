@@ -11,6 +11,10 @@ from eduescale.domain.offline_search import LocalSearchFilter
 DownloadPurpose = Literal["online_search", "database_update"]
 DataSource = Literal["online", "offline"]
 
+DEFAULT_VISIBLE_SCHOOL_LIMIT = 10_000
+MIN_VISIBLE_SCHOOL_LIMIT = 1_000
+MAX_VISIBLE_SCHOOL_LIMIT = 50_000
+
 
 class ProvinceMapMetadata(TypedDict):
     name: str
@@ -106,6 +110,8 @@ class OfflineMapRunnerPort(Protocol):
     def start(self, database_path: Path) -> None: ...
 
     def set_viewport(self, bounds: tuple[float, float, float, float]) -> None: ...
+
+    def set_limit(self, limit: int) -> None: ...
 
     def cancel(self) -> None: ...
 

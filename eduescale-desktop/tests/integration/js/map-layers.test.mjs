@@ -22,6 +22,9 @@ test("rebuilding layers preserves travel areas, clustering and visibility", () =
             addSource(id, source) { sources.set(id, source); },
             addLayer(layer) { layers.push(layer); },
             moveLayer() {},
+            hasImage() { return false; },
+            addImage() {},
+            getLayer() { return null; },
         },
     });
 
@@ -46,7 +49,7 @@ test("rebuilding layers preserves travel areas, clustering and visibility", () =
     );
     assert.equal(sources.get("schools-live").cluster, true);
     const schoolLayers = layers.filter(layer => layer.id.startsWith("school-"));
-    assert.equal(schoolLayers.length, 4);
+    assert.equal(schoolLayers.length, 6);
     assert.ok(schoolLayers.every(layer => layer.layout.visibility === "visible"));
     assert.ok(layers.findIndex(layer => layer.id === "travel-area-fill")
         < layers.findIndex(layer => layer.id === "school-points"));

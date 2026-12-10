@@ -92,7 +92,7 @@ test("school state is private and its feature list cannot be changed externally"
 test("overlay and visibility settings update all school layers", () => {
     const { context, layouts, canvas } = setup();
     context.setSchoolOverlay(true);
-    assert.equal(layouts.length, 4);
+    assert.equal(layouts.length, 6);
     assert.ok(layouts.every(([id, property, value]) =>
         id.startsWith("school-") && property === "visibility" && value === "visible"
     ));

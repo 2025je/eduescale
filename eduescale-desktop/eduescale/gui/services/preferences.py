@@ -5,7 +5,12 @@ from typing import Protocol
 
 from PySide6.QtCore import QSettings, QStandardPaths
 
-from eduescale.gui.contracts.ports import DataSource
+from eduescale.gui.contracts.ports import (
+    DEFAULT_VISIBLE_SCHOOL_LIMIT,
+    MAX_VISIBLE_SCHOOL_LIMIT,
+    MIN_VISIBLE_SCHOOL_LIMIT,
+    DataSource,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -46,7 +51,20 @@ UI_STATE_FIELDS = {
         "speed",
     },
     "export": {"compressed", "protectedFile", "includeGoogleMaps"},
+    "layerStyles": {
+        "schools",
+        "districts",
+        "selectedDistricts",
+        "routes",
+        "reach",
+        "origin",
+        "visits",
+    },
+    "schoolVisits": {"statuses"},
+    "layerTree": {"schema", "sources", "tree", "active"},
 }
+
+VISIT_STATUSES = {"visitado", "pendiente", "observaciones"}
 
 
 def _reject_json_constant(value: str) -> None:
@@ -104,6 +122,31 @@ def _decode_ui_state(section: str, state: str) -> dict:
             "zoom",
         }:
             raise ValueError("camera must contain longitude, latitude and zoom")
+    if section == "layerStyles" and any(
+        not isinstance(group, dict)
+        or any(
+            not isinstance(value, (str, int, float, bool))
+            or (isinstance(value, str) and len(value) > 32)
+            for value in group.values()
+        )
+        for group in data.values()
+    ):
+        raise ValueError("layer styles must contain simple values")
+    if section == "layerTree" and (
+        not isinstance(data.get("schema"), int)
+        or not isinstance(data.get("sources", []), list)
+        or not isinstance(data.get("tree", []), list)
+    ):
+        raise ValueError("layer tree must contain a schema, sources and tree")
+    if section == "schoolVisits" and "statuses" in data:
+        statuses = data["statuses"]
+        if not isinstance(statuses, dict) or any(
+            not isinstance(school_id, str)
+            or len(school_id) > 64
+            or status not in VISIT_STATUSES
+            for school_id, status in statuses.items()
+        ):
+            raise ValueError("statuses must map school ids to visit statuses")
     return data
 
 
@@ -133,6 +176,10 @@ class DesktopPreferencesPort(Protocol):
     def window_size(self) -> tuple[int, int]: ...
 
     def save_window_size(self, width: int, height: int) -> bool: ...
+
+    def visible_school_limit(self) -> int: ...
+
+    def save_visible_school_limit(self, limit: int) -> bool: ...
 
 
 class QSettingsDesktopPreferences:
@@ -238,6 +285,22 @@ class QSettingsDesktopPreferences:
     def save_window_size(self, width: int, height: int) -> bool:
         self._settings.setValue("window/width", max(width, 560))
         self._settings.setValue("window/height", max(height, 600))
+        return self._sync()
+
+    def visible_school_limit(self) -> int:
+        value = self._settings.value("map/visibleSchoolLimit")
+        if not isinstance(value, (str, int, float)):
+            return DEFAULT_VISIBLE_SCHOOL_LIMIT
+        try:
+            limit = int(value)
+        except (TypeError, ValueError):
+            return DEFAULT_VISIBLE_SCHOOL_LIMIT
+        if not MIN_VISIBLE_SCHOOL_LIMIT <= limit <= MAX_VISIBLE_SCHOOL_LIMIT:
+            return DEFAULT_VISIBLE_SCHOOL_LIMIT
+        return limit
+
+    def save_visible_school_limit(self, limit: int) -> bool:
+        self._settings.setValue("map/visibleSchoolLimit", limit)
         return self._sync()
 
     def _window_dimension(self, key: str, default: int, minimum: int) -> int:

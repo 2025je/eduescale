@@ -5,5 +5,12 @@ SchoolMapLayer 1.0 SchoolMapLayer.qml
 MapStyleSelector 1.0 MapStyleSelector.qml
 MapStateManager 1.0 MapStateManager.qml
 TravelMapLayer 1.0 TravelMapLayer.qml
-TravelSettingsPopup 1.0 TravelSettingsPopup.qml
+TravelLayerSettings 1.0 TravelLayerSettings.qml
+MapLayerStyles 1.0 MapLayerStyles.qml
+MapLayerStylesPanel 1.0 MapLayerStylesPanel.qml
+LayersPanel 1.0 LayersPanel.qml
+LayerProperties 1.0 LayerProperties.qml
+SourcePanel 1.0 SourcePanel.qml
+LayerManagerSection 1.0 LayerManagerSection.qml
+MapControlSection 1.0 MapControlSection.qml
 MapSelectionState 1.0 MapSelectionState.qml

@@ -34,6 +34,7 @@ Text {
         case "tune": return "\uE8EF"
         case "checklist": return "\uE85D"
         case "map": return "\uE55F"
+        case "delete": return "\uE872"
         default: return ""
         }
     }

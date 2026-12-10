@@ -152,3 +152,31 @@ def test_offline_map_discards_obsolete_viewport(tmp_path, qtbot, monkeypatch):
     finally:
         release_query.set()
         runner.shutdown()
+
+
+def test_offline_map_requeries_viewport_when_limit_changes(tmp_path, qtbot):
+    class UseCases:
+        def stream_schools(self, _path, _cancelled, batch):
+            batch(
+                [
+                    {"codigo_local": "first", "longitud": -77, "latitud": -12},
+                    {"codigo_local": "second", "longitud": -76, "latitud": -11},
+                ]
+            )
+
+    runner = OfflineMapRunner(UseCases())
+    exceeded_states = []
+    runner.viewportReceived.connect(
+        lambda _values, exceeded: exceeded_states.append(exceeded)
+    )
+    try:
+        runner.set_limit(1)
+        runner.set_viewport((-80, -15, -70, -5))
+        with qtbot.waitSignal(runner.finished, timeout=5000):
+            runner.start(tmp_path / "schools.sqlite3")
+        assert exceeded_states == [True]
+        with qtbot.waitSignal(runner.finished, timeout=5000):
+            runner.set_limit(5)
+        assert exceeded_states == [True, False]
+    finally:
+        runner.shutdown()

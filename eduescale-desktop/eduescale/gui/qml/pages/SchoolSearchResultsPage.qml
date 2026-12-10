@@ -173,6 +173,9 @@ Item {
                 departmentMetadata: root.window.viewModel.mapDepartmentMetadata
                 provinceMetadata: root.window.viewModel.mapProvinceMetadata
                 districtCodes: root.window.viewModel.districtCodes
+                suggestionsAlert: root.window.travelSuggestionsAlert
+                suggestionsCount: root.window.travelDistrictSuggestionModel.count
+                onSuggestionsRequested: root.window.openTravelDistrictSuggestions()
                 onDistrictsSuggested: function(suggestions, parameters, controller) {
                     root.window.showTravelDistrictSuggestions(
                         suggestions, parameters, controller

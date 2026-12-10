@@ -447,6 +447,7 @@ ScrollView {
                         objectName: "filterGrid"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
+                        Layout.alignment: Qt.AlignTop
                         columns: filterScrollView.window.width < 720 ? 1 : 2
                         columnSpacing: 12
                         rowSpacing: 6
@@ -545,6 +546,9 @@ ScrollView {
                                         departmentMetadata: filterScrollView.viewModel.mapDepartmentMetadata
                                         provinceMetadata: filterScrollView.viewModel.mapProvinceMetadata
                                         districtCodes: filterScrollView.viewModel.districtCodes
+                                        suggestionsAlert: filterScrollView.window.travelSuggestionsAlert
+                                        suggestionsCount: filterScrollView.window.travelDistrictSuggestionModel.count
+                                        onSuggestionsRequested: filterScrollView.window.openTravelDistrictSuggestions()
                                         onSelectedCodesChanged: filterScrollView.filterNotice = ""
                                         onDistrictsSuggested: function (
                                             suggestions, parameters, controller
@@ -898,6 +902,8 @@ ScrollView {
         }
         function onOfflineMapLimitChanged(exceeded) {
             districtMap.offlineSchoolLimitExceeded = exceeded;
+            if (filterScrollView.viewModel.layerManager)
+                filterScrollView.viewModel.layerManager.setSchoolsLimited(exceeded, filterScrollView.viewModel.schoolLimitMessage);
         }
         function onOfflineMapDetailsChanged(schoolIds) {
             var schoolId = filterScrollView.selectedOfflineSchoolDetails.schoolId;

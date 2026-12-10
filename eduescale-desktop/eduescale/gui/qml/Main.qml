@@ -85,6 +85,7 @@ ApplicationWindow {
         viewModel.travelDistrictSuggestionModel
 
     property string travelDistrictSortKey: ""
+    property bool travelSuggestionsAlert: false
     property bool travelDistrictSortAscending: true
     property bool windowStateReady: false
     property bool exportStateReady: false
@@ -305,7 +306,7 @@ ApplicationWindow {
         if (!suggestions || typeof suggestions.length !== "number") {
             travelDistrictSuggestionsDialog.errorMessage =
                 "No se pudo interpretar la lista de distritos sugeridos.";
-            travelDistrictSuggestionsDialog.open();
+            alertTravelSuggestions();
             return;
         }
 
@@ -324,7 +325,7 @@ ApplicationWindow {
                 travelDistrictSuggestionModel.clear();
                 travelDistrictSuggestionsDialog.errorMessage =
                     "Un distrito no tiene un punto representativo válido.";
-                travelDistrictSuggestionsDialog.open();
+                alertTravelSuggestions();
                 return;
             }
             let properties = viewModel.mapDistrictProperties(code);
@@ -332,7 +333,7 @@ ApplicationWindow {
                 travelDistrictSuggestionModel.clear();
                 travelDistrictSuggestionsDialog.errorMessage =
                     "No se pudo cargar la información de los distritos sugeridos.";
-                travelDistrictSuggestionsDialog.open();
+                alertTravelSuggestions();
                 return;
             }
             seen.add(code);
@@ -369,8 +370,26 @@ ApplicationWindow {
                 Number(parameters.speed)
             );
         }
-        travelDistrictSuggestionsDialog.open();
+        alertTravelSuggestions();
         syncTravelDistrictMetrics();
+    }
+
+    // El listado queda minimizado: un aviso en el mapa lo abre cuando el usuario quiera.
+    function alertTravelSuggestions() {
+        if (!travelDistrictSuggestionsDialog.visible)
+            travelSuggestionsAlert = true;
+    }
+
+    function openTravelDistrictSuggestions() {
+        travelSuggestionsAlert = false;
+        travelDistrictSuggestionsDialog.minimized = false;
+        travelDistrictSuggestionsDialog.open();
+    }
+
+    function minimizeTravelDistrictSuggestions() {
+        travelDistrictSuggestionsDialog.minimized = true;
+        travelDistrictSuggestionsDialog.close();
+        travelSuggestionsAlert = true;
     }
 
     function fileNameFromUrl(url) {
@@ -569,6 +588,7 @@ ApplicationWindow {
         objectName: "travelDistrictSuggestionsDialog"
         property string errorMessage: ""
         property string metricsError: ""
+        property bool minimized: false
         property var metricsController: null
         property point dragStartGlobal: Qt.point(0, 0)
         property real dragStartX: 0
@@ -652,8 +672,21 @@ ApplicationWindow {
                     );
                 }
             }
+
+            StyledButton {
+                objectName: "minimizeTravelDistrictSuggestionsButton"
+                variant: "secondary"
+                text: "–"
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                Accessible.name: "Minimizar listado de distritos"
+                onClicked: window.minimizeTravelDistrictSuggestions()
+            }
         }
         onClosed: {
+            if (minimized)
+                return;
             if (metricsController)
                 metricsController.cancelDistrictMetrics();
             metricsController = null;
@@ -918,7 +951,7 @@ ApplicationWindow {
                     objectName: "travelDistrictSuggestionDismissButton"
                     variant: "secondary"
                     text: "Ahora no"
-                    onClicked: travelDistrictSuggestionsDialog.close()
+                    onClicked: window.minimizeTravelDistrictSuggestions()
                 }
                 StyledButton {
                     objectName: "applyTravelDistrictSuggestionsButton"

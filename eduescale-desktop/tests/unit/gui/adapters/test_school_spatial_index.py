@@ -74,13 +74,13 @@ def test_offline_map_accepts_exactly_10000_but_rejects_10001(tmp_path, qtbot):
     finally:
         index.close()
 
-    job = _ViewportJob(1, 1, index_path, (-78, -13, -76.9, -11))
+    job = _ViewportJob(1, 1, index_path, (-78, -13, -76.9, -11), 10_000)
     with qtbot.waitSignal(job.signals.viewport, timeout=10000) as signal:
         job.execute()
     assert len(signal.args[2]) == 10_000
     assert not signal.args[3]
 
-    job = _ViewportJob(2, 1, index_path, (-78, -13, -76, -11))
+    job = _ViewportJob(2, 1, index_path, (-78, -13, -76, -11), 10_000)
     with qtbot.waitSignal(job.signals.viewport, timeout=10000) as signal:
         job.execute()
     assert signal.args[2:] == [[], True]

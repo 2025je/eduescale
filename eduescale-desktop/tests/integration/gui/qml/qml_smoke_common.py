@@ -224,6 +224,37 @@ if os.environ.get("EDUESCALE_QML_SCENARIO") != "startup":
     instrument_map(child("liveSchoolsMapWebView"))
 
 
+def open_travel_settings(map_item, key="reach"):
+    assert QMetaObject.invokeMethod(
+        map_item, "showTravelSettings", Q_ARG("QVariant", key)
+    )
+
+
+def basemap_selector(qtbot, map_item):
+    open_travel_settings(map_item, "basemap")
+    name = (
+        "liveMapStyleSelector"
+        if map_item.property("schoolMode")
+        else "mapStyleSelector"
+    )
+    return wait_for_object(qtbot, map_item, name)
+
+
+def school_cluster_checkbox(qtbot, map_item):
+    open_travel_settings(map_item, "schools")
+    name = (
+        "liveSchoolClusterCheckBox"
+        if map_item.property("schoolMode")
+        else "selectionSchoolClusterCheckBox"
+    )
+    return wait_for_object(qtbot, map_item, name)
+
+
+def wait_for_object(qtbot, root, name, timeout=5000):
+    qtbot.waitUntil(lambda: root.findChild(QObject, name) is not None, timeout=timeout)
+    return root.findChild(QObject, name)
+
+
 def qml_value(item, name):
     value = item.property(name)
     return value.toVariant() if hasattr(value, "toVariant") else value
@@ -460,7 +491,7 @@ filter_sets = child("filterSetsModel")
 district_map = child("districtMap")
 live_schools_map = child("liveSchoolsMap")
 live_map_bridge = child("liveMapBridge")
-live_map_style_selector = child("liveMapStyleSelector")
+live_map_style_selector = live_schools_map.property("mapStyleSelector")
 school_wizard_review_page = child("schoolWizardReviewPage")
 school_wizard_page = child("schoolWizardPage")
 school_wizard_status = child("schoolWizardStatusLabel")
@@ -486,7 +517,7 @@ selected_district_count = child("selectedDistrictCountLabel")
 district_webview = child("districtMapWebView")
 map_profile = district_webview.property("profile")
 map_level_label = child("mapLevelLabel")
-map_style_selector = child("mapStyleSelector")
+map_style_selector = district_map.property("mapStyleSelector")
 clear_criteria_selection_button = child("clearCriteriaSelectionButton")
 clear_saved_searches_button = child("clearSavedSearchesButton")
 show_all_saved_searches_button = child("showAllSavedSearchesButton")

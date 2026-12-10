@@ -14,6 +14,14 @@ export function createMapContext(...scripts) {
     const context = vm.createContext({
         addEventListener() {},
         clearTimeout,
+        document: {
+            createElement: () => ({
+                getContext: () => new Proxy({ getImageData: () => ({}) }, {
+                    get: (target, key) => key in target ? target[key] : () => {},
+                    set: () => true,
+                }),
+            }),
+        },
         performance,
         setTimeout,
     });

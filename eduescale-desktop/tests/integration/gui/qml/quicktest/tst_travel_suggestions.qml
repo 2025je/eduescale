@@ -25,6 +25,8 @@ TestCase {
     function test_invalidSuggestionsCannotBeApplied() {
         testSetup.showTravelSuggestions(
             [{ code: "150101", latitude: 100, longitude: -77 }])
+        tryCompare(schoolWindow, "travelSuggestionsAlert", true)
+        schoolWindow.openTravelDistrictSuggestions()
         tryCompare(dialog, "visible", true)
         verify(dialog.errorMessage.indexOf("punto representativo válido") >= 0)
         compare(model.count, 0)
@@ -37,6 +39,8 @@ TestCase {
             { code: "150103", latitude: -12.05, longitude: -76.9 },
             { code: "150101", latitude: -12.05, longitude: -77.03 }
         ])
+        tryCompare(schoolWindow, "travelSuggestionsAlert", true)
+        schoolWindow.openTravelDistrictSuggestions()
         tryCompare(dialog, "visible", true)
         compare(model.count, 2)
         compare(dialog.selectedDistrictCount, 2)

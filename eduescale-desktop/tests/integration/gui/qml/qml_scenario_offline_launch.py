@@ -8,8 +8,11 @@ def run(qtbot):
     assert not child("updateOfflineDatabaseButton").property("enabled")
     qtbot.waitUntil(lambda: district_map.property("mapReady"), timeout=35000)
     assert district_map.property("offlineMode")
-    assert not child("mapStyleSelector").property("enabled")
-    assert child("mapStyleSelector").property("displayText") == "Sin mapa base"
+    assert not district_map.property("mapStyleSelector").property("enabled")
+    assert (
+        district_map.property("mapStyleSelector").property("displayText")
+        == "Sin mapa base"
+    )
     wait_for_web_condition(
         qtbot,
         child("districtMapWebView"),

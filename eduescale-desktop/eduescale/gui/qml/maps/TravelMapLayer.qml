@@ -4,7 +4,6 @@ import QtQuick
 QtObject {
     required property var map
     required property var mapView
-    required property var popup
     required property var recalculateTimer
     required property var districtSuggestionTimer
     required property var selectedSchoolTimer
@@ -21,7 +20,6 @@ QtObject {
         if (!map.travelEnabled) {
             recalculateTimer.stop()
             selectedSchoolTimer.stop()
-            popup.close()
             map.travelHasOrigin = false
             map.waitingForTravelOrigin = false
             if (map.travelController) {

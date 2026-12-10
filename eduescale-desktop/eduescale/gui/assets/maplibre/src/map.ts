@@ -28,6 +28,7 @@
         setSelectedCodes: boundaryController.setSelectedCodes,
         setMapView: boundaryController.setMapView,
         selectBoundary: boundaryController.selectBoundary,
+        setOriginBoundary: boundaryController.setOriginBoundary,
         searchPlaces: (query: string) =>
             JSON.stringify(boundaryController.searchPlaces(query)),
         focusPlace: boundaryController.focusPlace,
@@ -41,6 +42,13 @@
         setSchoolOverlay: schoolLayer.setSchoolOverlay,
         setSchoolsVisible: schoolLayer.setSchoolsVisible,
         setSchoolClustering: schoolLayer.setSchoolClustering,
+        setSchoolVisits: schoolLayer.setSchoolVisits,
+        setRoute: travelLayer.setRoute,
+        setLayerStyles: (styles: LayerStyles) => {
+            storeLayerStyles(map, styles);
+            travelLayer.refreshRadius(styles.reach.radiusKm);
+        },
+        applyLayerOps: (ops: LayerOp[]) => runLayerOps(map, ops),
         pickTravelOrigin: travelLayer.pickTravelOrigin,
         setTravelEnabled: travelLayer.setTravelEnabled,
         setTravelArea: travelLayer.setTravelArea,
@@ -178,23 +186,17 @@
 
         map.on("click", event => {
             if (travelLayer.pickMode) {
-                const mode = travelLayer.pickMode;
                 travelLayer.pickTravelOrigin("");
-                if (mode === "point") {
-                    travelLayer.setOrigin([event.lngLat.lng, event.lngLat.lat]);
-                } else {
-                    const point = [event.lngLat.lng, event.lngLat.lat];
-                    travelLayer.findDistrictAtPoint(point).then(district => {
-                        const center = district && boundaryController.interiorPoint(district.geometry);
-                        if (center) {
-                            travelLayer.setOrigin(
-                                center, travelLayer.districtLabel(district)
-                            );
-                        } else {
-                            bridge.reportTravelError("No se encontró un distrito en ese punto.");
-                        }
-                    }).catch(error => bridge.reportTravelError(String(error)));
-                }
+                const point = [event.lngLat.lng, event.lngLat.lat];
+                travelLayer.findDistrictAtPoint(point).then(district => {
+                    if (!district) {
+                        bridge.reportTravelError("No se encontró un distrito en ese punto.");
+                        return;
+                    }
+                    return travelLayer.setDistrictOrigin(
+                        district, boundaryController.interiorPoint(district.geometry)
+                    );
+                }).catch(error => bridge.reportTravelError(String(error)));
                 return;
             }
             if ((schoolLayer.mode || schoolLayer.overlay) && schoolLayer.visible && schoolLayer.ready) {
@@ -247,10 +249,15 @@
                 const boundaries = map.queryRenderedFeatures(event.point, {
                     layers: ["boundary-fill"]
                 });
-                if (boundaries.length)
-                    boundaryController.selectBoundary(
-                        String(boundaries[0].properties?.mapId)
-                    );
+                if (boundaries.length) {
+                    const code = String(boundaries[0].properties?.mapId);
+                    const original = event.originalEvent;
+                    // Ctrl/Mayús/Alt + clic fija el origen; el clic simple solo selecciona.
+                    if (original.ctrlKey || original.metaKey || original.shiftKey || original.altKey)
+                        boundaryController.setOriginBoundary(code);
+                    else
+                        boundaryController.selectBoundary(code);
+                }
             }
         });
 

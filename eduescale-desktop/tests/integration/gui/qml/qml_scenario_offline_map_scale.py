@@ -71,8 +71,9 @@ def run(qtbot):
         assert district_map.property("schoolPointCount") == 0
         assert child("offlineSchoolLimitNotice").property("visible")
         assert child("offlineSchoolLimitNotice").property("text") == (
-            "Hay más de 10 000 colegios en esta vista. Acerca el mapa para mostrarlos."
+            view_model.schoolLimitMessage
         )
+        assert "10 000" in view_model.schoolLimitMessage
 
         move(-77.2, -12.1)
         qtbot.waitUntil(

@@ -17,6 +17,17 @@ MAPLIBRE_ASSETS_PATH = (
 GENERATED_MAP_PATH = Path(__file__).parents[4] / ".map-build"
 
 
+def test_every_district_has_a_plaza_inside_peru_and_is_bundled():
+    plazas = json.loads(
+        MAP_DATA_PATH.with_name("district_plazas.json").read_text(encoding="utf-8")
+    )["districts"]
+    districts = json.loads(MAP_DATA_PATH.read_text(encoding="utf-8"))["features"]
+
+    assert set(plazas) == {f["properties"]["ubigeo"] for f in districts}
+    assert all(-82 < lon < -68 and -19 < lat < 0.1 for lon, lat, _ in plazas.values())
+    assert json.loads(read_resource_bytes("assets/district_plazas.json"))["districts"]
+
+
 def test_resource_compilation_embeds_newly_generated_scripts(tmp_path, monkeypatch):
     scripts = (
         "map-styles.js",

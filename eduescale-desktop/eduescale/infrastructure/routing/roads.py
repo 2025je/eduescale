@@ -452,6 +452,61 @@ def road_metrics(
     return values[0], values[1]
 
 
+def _decode_polyline6(encoded: str) -> list[list[float]]:
+    coordinates: list[list[float]] = []
+    index = latitude = longitude = 0
+    while index < len(encoded):
+        values = []
+        for _ in range(2):
+            result = shift = 0
+            while True:
+                byte = ord(encoded[index]) - 63
+                index += 1
+                result |= (byte & 0x1F) << shift
+                shift += 5
+                if byte < 0x20:
+                    break
+            values.append(~(result >> 1) if result & 1 else result >> 1)
+        latitude += values[0]
+        longitude += values[1]
+        coordinates.append([longitude / 1e6, latitude / 1e6])
+    return coordinates
+
+
+def road_route_shape(
+    graph: Path,
+    origin: tuple[float, float],
+    destination: tuple[float, float],
+    transport: str,
+    cancelled: Callable[[], bool],
+    *,
+    cache: RoadActorCache | None = None,
+) -> list[list[float]]:
+    """Trazado [lon, lat] de la ruta vial entre dos puntos (lat, lon)."""
+    actor = cache.actor(graph, transport) if cache else _road_actor(graph, transport)
+    if cancelled():
+        raise SearchCancelled
+    response = actor.route(
+        {
+            "locations": [
+                {"lat": origin[0], "lon": origin[1]},
+                {"lat": destination[0], "lon": destination[1]},
+            ],
+            "costing": transport,
+            "directions_type": "none",
+        }
+    )
+    if cancelled():
+        raise SearchCancelled
+    legs = response.get("trip", {}).get("legs")
+    if not isinstance(legs, list) or not legs or not isinstance(legs[0], dict):
+        raise ValueError("El motor no devolvió el trazado de la ruta.")
+    shape = legs[0].get("shape")
+    if not isinstance(shape, str) or not shape:
+        raise ValueError("El motor no devolvió el trazado de la ruta.")
+    return _decode_polyline6(shape)
+
+
 def road_metrics_many(
     graph: Path,
     origin: tuple[float, float],

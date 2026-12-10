@@ -16,6 +16,7 @@ from .qml_smoke_common import (
     action_buttons,
     action_surface,
     add_filter_button_label,
+    basemap_selector,
     brand_logo,
     brand_title,
     child,
@@ -112,9 +113,10 @@ def run(qtbot):
     assert map_style_selector.property("currentText") == "Estándar OSM"
     assert live_map_style_selector.property("currentText") == "Estándar OSM"
     assert map_style_selector.property("enabled")
-    assert map_style_selector.property("width") >= 148
-    assert map_style_selector.property("height") <= 40
-    assert map_style_selector.property("background").property("color").alpha() == 255
+    style_widget = basemap_selector(qtbot, district_map)
+    assert style_widget.property("width") >= 148
+    assert style_widget.property("height") <= 40
+    assert style_widget.property("background").property("color").alpha() == 255
     symbol_font = QRawFont(
         str(Path(sys.argv[3]).parent / "fonts" / "MaterialSymbolsOutlined.ttf"), 18
     )

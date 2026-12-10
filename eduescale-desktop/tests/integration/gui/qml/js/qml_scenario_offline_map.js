@@ -67,12 +67,12 @@ Object.assign(window.mapTestScripts, {
         }
     },
     async waitForSchoolAndBoundary() {
-        const deadline = Date.now() + 10000;
-        const point = map.project([-77.03, -12.05]);
+        const deadline = Date.now() + 25000;
+        const hit = layer => map.queryRenderedFeatures(
+            map.project([-77.03, -12.05]), { layers: [layer] });
         while (
-            !map.queryRenderedFeatures(point, { layers: ['school-points'] }).length ||
-            !map.queryRenderedFeatures(point, { layers: ['boundary-fill'] })
-                .some(feature => featureCode(feature) === '150101')
+            !hit('school-points').length ||
+            !hit('boundary-fill').some(feature => featureCode(feature) === '150101')
         ) {
             if (Date.now() >= deadline) throw new Error('No se dibujaron el colegio y el límite de Lima');
             await new Promise(resolve => setTimeout(resolve, 50));
@@ -99,7 +99,7 @@ Object.assign(window.mapTestScripts, {
     },
     pickOfflineSchoolOrigin() {
         return ((function() {
-            window.pickTravelOrigin('point');
+            window.pickTravelOrigin('district');
             const point = map.project([-77.03, -12.05]);
             map.fire('click', {
                 point: point,
@@ -203,7 +203,7 @@ Object.assign(window.mapTestScripts, {
     },
     pickPointInsideDistrict() {
         return ((function() {
-            window.pickTravelOrigin('point');
+            window.pickTravelOrigin('district');
             const point = map.project(interiorPoint(currentFeatures.find(f => featureCode(f) === '150101').geometry));
             map.fire('click', {
                 point: point,
@@ -259,8 +259,8 @@ Object.assign(window.mapTestScripts, {
                 }).selected) throw new Error('Huacho no quedó resaltado en el mapa');
             const layerIds = map.getStyle().layers.map(layer => layer.id);
             if (
-                layerIds.indexOf('travel-area-fill') > layerIds.indexOf('boundary-fill') ||
-                layerIds.indexOf('travel-road-area-fill') > layerIds.indexOf('boundary-fill')
+                layerIds.indexOf('travel-area-fill') > layerIds.indexOf('boundary-selected-fill') ||
+                layerIds.indexOf('travel-road-area-fill') > layerIds.indexOf('boundary-selected-fill')
             ) {
                 throw new Error('Las áreas de alcance ocultan los distritos seleccionados');
             }

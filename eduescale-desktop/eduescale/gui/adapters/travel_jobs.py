@@ -21,6 +21,7 @@ from eduescale.infrastructure.routing.roads import (
     road_area,
     road_metrics,
     road_metrics_many,
+    road_route_shape,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -134,6 +135,7 @@ class TravelJob(QRunnable):
 
 class _SchoolMetricsSignals(QObject):
     completed = Signal(int, str, str, float, float)
+    shapeReady = Signal(int, str, str)
     failed = Signal(int, str, str, str)
     finished = Signal(int)
 
@@ -163,6 +165,26 @@ class SchoolMetricsJob(QRunnable):
         self.cache = cache
         self.cancelled = threading.Event()
         self.signals = _SchoolMetricsSignals()
+
+    def _emit_road_shape(self) -> None:
+        # El trazado es opcional: si falla, el mapa dibuja la línea recta.
+        try:
+            shape = road_route_shape(
+                self.graph,
+                self.origin,
+                self.destination,
+                self.transport,
+                self.cancelled.is_set,
+                cache=self.cache,
+            )
+        except SearchCancelled:
+            raise
+        except Exception:
+            LOGGER.warning(
+                "No se pudo obtener el trazado de la ruta vial.", exc_info=True
+            )
+            return
+        self.signals.shapeReady.emit(self.request_id, self.school_id, json.dumps(shape))
 
     def run(self):
         timer = TaskTimer("Calcular ruta al colegio")
@@ -199,6 +221,8 @@ class SchoolMetricsJob(QRunnable):
                     self.signals.completed.emit(
                         self.request_id, self.school_id, method, distance_km, seconds
                     )
+                    if method == "road":
+                        self._emit_road_shape()
                 except SearchCancelled:
                     raise
                 except Exception as error:

@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import EduEscale.Gui.Styles 1.0 as EduStyle
 
 Frame {
     id: root

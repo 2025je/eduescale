@@ -614,6 +614,39 @@ def test_road_metrics_returns_one_school_distance_and_time(tmp_path, mocker):
     assert request["units"] == "kilometers"
 
 
+def _encode_polyline6(points):
+    encoded, previous = "", (0, 0)
+    for lon, lat in points:
+        current = (round(lat * 1e6), round(lon * 1e6))
+        for value, last in zip(current, previous, strict=True):
+            delta = value - last
+            delta = ~(delta << 1) if delta < 0 else delta << 1
+            while delta >= 0x20:
+                encoded += chr((0x20 | (delta & 0x1F)) + 63)
+                delta >>= 5
+            encoded += chr(delta + 63)
+        previous = current
+    return encoded
+
+
+def test_road_route_shape_decodes_the_engine_polyline(tmp_path, mocker):
+    points = [[-77.0, -12.0], [-77.0123, -12.0456], [-77.2, -12.1]]
+    actor = mocker.Mock()
+    actor.route.return_value = {
+        "trip": {"legs": [{"shape": _encode_polyline6(points)}]}
+    }
+    cache = mocker.Mock()
+    cache.actor.return_value = actor
+
+    shape = roads.road_route_shape(
+        tmp_path, (-12, -77), (-12.1, -77.2), "auto", lambda: False, cache=cache
+    )
+
+    assert shape == points
+    request = actor.route.call_args.args[0]
+    assert request["locations"][1] == {"lat": -12.1, "lon": -77.2}
+
+
 def test_road_metrics_many_returns_metrics_and_marks_unreachable_destinations(
     tmp_path, mocker
 ):
