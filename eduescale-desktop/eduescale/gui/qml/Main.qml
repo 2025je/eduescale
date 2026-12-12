@@ -485,6 +485,7 @@ ApplicationWindow {
             viewModel: window.viewModel
             onLogsRequested: logViewerDialog.open()
             onTimingsRequested: taskTimingsDialog.open()
+            onAnalyticsRequested: analyticsDialog.open()
             onHistoryRequested: exportHistoryDialog.open()
             onAboutRequested: aboutDialog.open()
             textScale: window.textScale
@@ -502,6 +503,28 @@ ApplicationWindow {
             Layout.topMargin: 4
             Layout.bottomMargin: 4
             workflowStep: window.workflowStep
+        }
+
+        RowLayout {
+            objectName: "offlineDatabaseReminder"
+            visible: window.viewModel.offlineDatabaseReminderDue
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: "La base offline tiene al menos una semana. Puedes actualizarla."
+            }
+            StyledButton {
+                objectName: "offlineDatabaseReminderButton"
+                text: "Revisar actualización"
+                enabled: !window.viewModel.offlineMode
+                    && !window.viewModel.operationRunning
+                    && !window.viewModel.exportRunning
+                onClicked: offlineReminderConfirmation.open()
+            }
         }
 
         SearchConfigurationPage {
@@ -538,6 +561,15 @@ ApplicationWindow {
             window.returnToSearchConfiguration();
             close();
         }
+    }
+
+    MessageDialog {
+        id: offlineReminderConfirmation
+        objectName: "offlineReminderConfirmation"
+        title: "Actualizar base offline"
+        text: "¿Deseas descargar nuevamente la base offline? La descarga puede tardar hasta 60 minutos."
+        buttons: MessageDialog.Yes | MessageDialog.No
+        onAccepted: window.viewModel.updateOfflineDatabase(window.viewModel.offlineDatabaseUrl)
     }
 
     FileDialog {
@@ -666,6 +698,11 @@ ApplicationWindow {
         viewModel: window.viewModel ? window.viewModel.taskTimings : null
     }
 
+    AnalyticsDialog {
+        id: analyticsDialog
+        viewModel: window.viewModel
+    }
+
     ExportHistoryDialog {
         id: exportHistoryDialog
         viewModel: window.viewModel
@@ -682,7 +719,7 @@ ApplicationWindow {
     }
 
     readonly property bool dialogOpen: logViewerDialog.visible
-        || taskTimingsDialog.visible || exportHistoryDialog.visible
+        || taskTimingsDialog.visible || analyticsDialog.visible || exportHistoryDialog.visible
         || aboutDialog.visible || errorDialog.visible
         || exportConfirmationDialog.visible || eduEscaleOptionsDialog.visible
         || travelDistrictSuggestionsDialog.visible

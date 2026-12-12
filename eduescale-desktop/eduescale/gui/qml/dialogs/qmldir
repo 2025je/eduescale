@@ -4,6 +4,7 @@ ExportConfirmationDialog 1.0 ExportConfirmationDialog.qml
 ExportHistoryDialog 1.0 ExportHistoryDialog.qml
 LogViewerDialog 1.0 LogViewerDialog.qml
 TaskTimingsDialog 1.0 TaskTimingsDialog.qml
+AnalyticsDialog 1.0 AnalyticsDialog.qml
 OfflineDatabaseSummaryDialog 1.0 OfflineDatabaseSummaryDialog.qml
 AboutDialog 1.0 AboutDialog.qml
 ErrorDialog 1.0 ErrorDialog.qml

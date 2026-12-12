@@ -9,6 +9,8 @@ Item {
     id: search
     required property var map
     property var results: []
+    property int searchRevision: 0
+    property string searchError: ""
     onResultsChanged: resultsList.currentIndex = results.length ? 0 : -1
 
     height: EduStyle.Style.mapStyleSelectorHeight
@@ -17,6 +19,8 @@ Item {
 
     function runSearch() {
         var query = placeSearchField.text
+        var revision = ++search.searchRevision
+        search.searchError = ""
         if (!search.map.mapReady || !query.trim().length) {
             results = []
             return
@@ -24,25 +28,80 @@ Item {
         search.map.webView.runJavaScript(
             "window.searchPlaces(" + JSON.stringify(query) + ")",
             function(json) {
-                if (placeSearchField.text !== query)
+                if (search.searchRevision !== revision || placeSearchField.text !== query)
                     return
                 try {
                     results = JSON.parse(json)
                 } catch (error) {
                     results = []
+                    search.searchError = "No se pudo buscar en el mapa."
+                    console.warn("Error al leer resultados del mapa:", error)
+                }
+                if (query.trim().length >= 3 && search.map.stateStore
+                        && search.map.stateStore.mapFuzzySearch) {
+                    search.map.webView.runJavaScript("window.searchCandidates()", function(candidates) {
+                        if (search.searchRevision !== revision || placeSearchField.text !== query)
+                            return
+                        search.map.stateStore.mapFuzzySearch.search(
+                            search.map.objectName + ":" + revision, query, candidates)
+                    })
                 }
             }
         )
     }
 
+    Timer {
+        id: searchDelay
+        interval: 200
+        repeat: false
+        onTriggered: search.runSearch()
+    }
+
+    Connections {
+        target: search.map.stateStore ? search.map.stateStore.mapFuzzySearch : null
+        function onIndexChanged(owner) {
+            if (owner === search.map.objectName && placeSearchField.activeFocus
+                    && placeSearchField.text.trim().length >= 3) {
+                ++search.searchRevision
+                search.results = []
+                searchDelay.restart()
+            }
+        }
+        function onCompleted(owner, query, json) {
+            if (owner !== search.map.objectName + ":" + search.searchRevision
+                    || placeSearchField.text !== query)
+                return
+            try {
+                const existing = search.results.slice()
+                const matches = JSON.parse(json)
+                for (let i = 0; i < matches.length; i++) {
+                    const match = matches[i]
+                    if (!existing.some(item => item.level === match.level && item.code === match.code))
+                        existing.push(match)
+                }
+                search.results = existing
+            } catch (error) {
+                search.searchError = "No se pudieron leer las sugerencias."
+                console.warn("Error al leer sugerencias:", error)
+            }
+        }
+        function onFailed(owner, query, message) {
+            if (owner === search.map.objectName + ":" + search.searchRevision
+                    && placeSearchField.text === query)
+                search.searchError = "No se pudieron obtener sugerencias: " + message
+        }
+    }
+
     function choose(place) {
+        ++search.searchRevision
+        searchDelay.stop()
         search.map.webView.runJavaScript(
             "window.focusPlace(" + JSON.stringify(place.level) + ","
                 + JSON.stringify(place.code) + ")"
         )
+        placeSearchField.focus = false
         placeSearchField.text = place.label
         results = []
-        placeSearchField.focus = false
     }
 
     function focusSearch() {
@@ -51,6 +110,8 @@ Item {
     }
 
     function clear() {
+        ++search.searchRevision
+        searchDelay.stop()
         placeSearchField.text = ""
         results = []
         if (search.map.mapReady)
@@ -65,7 +126,11 @@ Item {
         placeholderText: "Buscar lugar, colegio o coordenadas"
         rightPadding: clearSearchButton.visible ? clearSearchButton.width + 4 : 8
         Accessible.name: "Buscar lugar en el mapa"
-        onTextChanged: if (activeFocus) search.runSearch()
+        onTextChanged: if (activeFocus) {
+            ++search.searchRevision
+            search.results = []
+            searchDelay.restart()
+        }
         Keys.onEscapePressed: function(event) {
             if (text.length === 0) {
                 event.accepted = false
@@ -142,6 +207,14 @@ Item {
                 Accessible.name: modelData.label + ", " + modelData.subtitle
                 highlighted: index === resultsList.currentIndex
                 onClicked: search.choose(modelData)
+            }
+
+            Label {
+                anchors.top: parent.bottom
+                anchors.left: parent.left
+                visible: search.searchError.length > 0
+                text: search.searchError
+                color: EduStyle.Style.mutedTextColor
             }
         }
     }

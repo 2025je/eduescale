@@ -41,8 +41,10 @@ from eduescale.gui.contracts.ports import (
     OfflineDatabaseUseCasesPort,
     OfflineMapRunnerPort,
 )
+from eduescale.gui.services.database_reminder import DatabaseReminder
 from eduescale.gui.services.export_history import ExportHistoryStorePort
 from eduescale.gui.services.export_request_service import ExportRequestServicePort
+from eduescale.gui.services.map_fuzzy_search import MapFuzzySearch
 from eduescale.gui.services.offline_database_update import (
     OfflineDatabaseUpdateServicePort,
 )
@@ -53,6 +55,7 @@ from eduescale.gui.services.saved_search_service import (
 )
 from eduescale.gui.services.school_search_service import SchoolSearchRequestServicePort
 from eduescale.gui.services.school_search_workflow import SchoolSearchWorkflowPort
+from eduescale.gui.viewmodels.analytics import AnalyticsViewModel
 from eduescale.gui.viewmodels.appearance import AppearanceViewModel
 from eduescale.gui.viewmodels.exports import ExportViewModel
 from eduescale.gui.viewmodels.locations import LocationSelectionViewModel
@@ -117,6 +120,9 @@ class SchoolFinderViewModel(QObject):
     ):
         super().__init__(parent)
         self._shutdown = False
+        self._map_fuzzy_search = MapFuzzySearch(self)
+        self._database_reminder = DatabaseReminder(self)
+        self._database_reminder.changed.connect(self.stateChanged.emit)
         self._basemap = basemap or BasemapManager(data_directory, parent=self)
         if export_runner is None:
             raise ValueError("El runner de exportación es obligatorio.")
@@ -137,6 +143,7 @@ class SchoolFinderViewModel(QObject):
         self._travel_district_suggestion_model = TravelDistrictSuggestionModel(self)
         self._district_map_catalog = district_map_catalog
         self._data_directory = data_directory
+        self._analytics = AnalyticsViewModel(data_directory, self)
         log_directory = data_directory / "logs" if log_path is None else log_path.parent
         log_name = LOG_FILE_NAME if log_path is None else log_path.name
         self._log_viewer = LogViewerViewModel(log_directory, self, file_name=log_name)
@@ -255,6 +262,7 @@ class SchoolFinderViewModel(QObject):
             return
         self._initial_database_metadata_pending = False
         self._offline_database_stats = self._database_stats_text(path, metadata)
+        self._database_reminder.set_metadata(metadata)
         self.stateChanged.emit()
 
     @Slot(object, str)
@@ -279,6 +287,31 @@ class SchoolFinderViewModel(QObject):
     @Property(QObject, constant=True)
     def logViewer(self) -> QObject:
         return self._log_viewer
+
+    @Property(QObject, constant=True)
+    def analytics(self) -> QObject:
+        return self._analytics
+
+    @Slot(str)
+    def startAnalysis(self, source: str) -> None:
+        if self._operations.running:
+            self._analytics.start(None, "Espera a que termine la operación en curso.")
+        elif source == "offline":
+            path = self._offline_database_path
+            if path is None or not path.is_file():
+                self._analytics.start(None, "Selecciona una base offline disponible.")
+            else:
+                self._analytics.start(path)
+        elif source == "results":
+            path = self._exports.dataset_path
+            if not self._exports.available or path is None or not path.is_file():
+                self._analytics.start(
+                    None, "No hay resultados disponibles para analizar."
+                )
+            else:
+                self._analytics.start(path)
+        else:
+            self._analytics.start(None, "La fuente de datos no es válida.")
 
     @Property(QObject, constant=True)
     def taskTimings(self) -> QObject:
@@ -526,6 +559,18 @@ class SchoolFinderViewModel(QObject):
     def offlineMode(self) -> bool:
         return self._offline_mode
 
+    @Property(bool, notify=stateChanged)
+    def offlineDatabaseReminderDue(self) -> bool:
+        return (
+            self._database_reminder.due
+            and self._offline_database_path is not None
+            and self._offline_database_path.is_file()
+        )
+
+    @Property(QObject, constant=True)
+    def mapFuzzySearch(self) -> QObject:
+        return self._map_fuzzy_search
+
     @Property(str, notify=stateChanged)
     def offlineDatabaseName(self):
         if self._offline_database_path is None:
@@ -653,6 +698,7 @@ class SchoolFinderViewModel(QObject):
                 if stats_error
                 else self._database_stats_text(path, metadata)
             )
+            self._database_reminder.set_metadata(metadata)
             self._operations.status_text = (
                 "Selecciona una base local de EduEscale."
                 if self._offline_database_path is None
@@ -698,6 +744,7 @@ class SchoolFinderViewModel(QObject):
             return False
 
         self._offline_database_path = database_path
+        self._database_reminder.set_metadata(metadata)
         self._initial_database_metadata_pending = False
         self._offline_database_stats = self._database_stats_text(
             database_path,
@@ -848,6 +895,7 @@ class SchoolFinderViewModel(QObject):
     def _database_published(self, target_path: Path, metadata: dict[str, str]) -> None:
         self._initial_database_metadata_pending = False
         self._offline_database_path = target_path
+        self._database_reminder.set_metadata(metadata)
         self._refresh_offline_map()
         self._offline_database_stats = self._database_stats_text(
             target_path,
@@ -889,6 +937,9 @@ class SchoolFinderViewModel(QObject):
         if self._shutdown:
             return
         self._shutdown = True
+        self._analytics.shutdown()
+        self._map_fuzzy_search.shutdown()
+        self._database_reminder.shutdown()
         self._task_timings.shutdown()
         self._updates.shutdown()
         self._initial_database_metadata_pending = False

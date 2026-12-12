@@ -493,6 +493,10 @@ window.createBoundaryController = function(
         get level() { return currentLevel; },
         get placeHighlight() { return placeHighlight || emptyCollection; },
         searchPlaces, focusPlace, clearPlaceHighlight,
+        searchCandidates() {
+            return hierarchy ? placeIndex().map(({level, code, label, subtitle}) =>
+                ({level, code, label, subtitle})) : [];
+        },
         get features() { return currentFeatures.slice(); },
         get provinces() { return hierarchy && hierarchy.provinces; },
         departmentFeatures() { return normalizeFeatures(hierarchy.departments.features, "department"); },

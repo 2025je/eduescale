@@ -103,6 +103,7 @@ declare global {
         readonly features: MapFeature[];
         readonly provinces: MapFeatureCollection | null;
         searchPlaces(query: string, limit?: number): PlaceSearchResult[];
+        searchCandidates(): PlaceSearchResult[];
         focusPlace(level: string, code: string): boolean;
         clearPlaceHighlight(): void;
         departmentFeatures(): MapFeature[];
@@ -291,6 +292,7 @@ declare global {
         selectBoundary(code: string): void;
         setOriginBoundary(code: string): void;
         searchPlaces(query: string): string;
+        searchCandidates(): string;
         focusPlace(level: string, code: string): boolean;
         clearPlaceHighlight(): void;
         appendSchoolLocations(locations: SchoolLocation[]): void;

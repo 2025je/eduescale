@@ -59,6 +59,8 @@ QtObject {
                 pendingSchoolBatches.shift()
         }
         if (locations.length) {
+            if (map.stateStore && map.stateStore.mapFuzzySearch)
+                map.stateStore.mapFuzzySearch.updateSchools(map.objectName, JSON.stringify(locations))
             mapView.runJavaScript("window.appendSchoolLocations(" + JSON.stringify(locations) + ")")
             locationsBatchSent(locations.length)
         }
@@ -92,6 +94,8 @@ QtObject {
     }
 
     function clearSchoolLocations() {
+        if (map.stateStore && map.stateStore.mapFuzzySearch)
+            map.stateStore.mapFuzzySearch.clearSchools(map.objectName)
         batchTimer.stop()
         pendingSchoolBatches = []
         schoolPointIds.clear()
@@ -104,6 +108,8 @@ QtObject {
     }
 
     function removeSchoolLocations(ids) {
+        if (map.stateStore && map.stateStore.mapFuzzySearch)
+            map.stateStore.mapFuzzySearch.removeSchools(map.objectName, JSON.stringify(ids))
         var removed = new Set(ids)
         var remaining = []
         for (let batch of pendingSchoolBatches) {

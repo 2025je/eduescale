@@ -83,8 +83,19 @@ def test_check_reports_environment_and_warns_without_database(tmp_path, capsys):
     output = capsys.readouterr().out
     assert "[OK] Directorio de datos" in output
     assert "[OK] Recursos Qt" in output
+    assert "[OK] Recursos del sistema" in output
     assert "[OK] Catálogo de distritos" in output
     assert "[AVISO] Base offline: no configurada" in output
+
+
+def test_check_reports_resource_errors(tmp_path, capsys, monkeypatch):
+    def fail(_path):
+        raise OSError("disk unavailable")
+
+    monkeypatch.setattr(cli_tools, "read_resource_diagnostics", fail)
+    options = RuntimeOptions(data_dir=tmp_path / "data", console_log=False)
+    assert cli_tools.run_checks(options, logging.INFO) == 1
+    assert "[ERROR] Recursos del sistema: disk unavailable" in capsys.readouterr().out
 
 
 def test_check_fails_for_invalid_database(tmp_path, capsys):

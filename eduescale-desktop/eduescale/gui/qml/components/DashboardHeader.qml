@@ -11,6 +11,7 @@ Frame {
     property real textScale: 1
     signal logsRequested()
     signal timingsRequested()
+    signal analyticsRequested()
     signal historyRequested()
     signal aboutRequested()
     signal textScaleRequested(real scale)
@@ -78,6 +79,17 @@ Frame {
             ToolTip.text: "Ver tiempos de tareas"
             Layout.alignment: Qt.AlignVCenter
             onClicked: root.timingsRequested()
+        }
+
+        StyledButton {
+            objectName: "openAnalyticsButton"
+            iconName: "table_chart"
+            text: root.width < 1200 ? "" : "Análisis"
+            Accessible.name: "Ver análisis y diagnóstico"
+            ToolTip.visible: hovered
+            ToolTip.text: "Ver análisis y diagnóstico"
+            Layout.alignment: Qt.AlignVCenter
+            onClicked: root.analyticsRequested()
         }
 
         StyledButton {

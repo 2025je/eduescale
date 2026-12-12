@@ -43,6 +43,18 @@ La ventana se organiza como un panel de control: el encabezado y la franja de
 estado y acciones permanecen visibles mientras el área central se desplaza.
 En pantallas amplias, los criterios de ubicación y «Mis búsquedas» aparecen
 como paneles contiguos; en ventanas estrechas se apilan para conservar espacio.
+El botón **Análisis y diagnóstico** del encabezado muestra la CPU y la memoria del
+proceso, la memoria utilizada del sistema y el espacio disponible en el disco de
+datos. Los valores se actualizan cada dos segundos mientras el panel está abierto;
+el porcentaje de CPU usa 100 % por núcleo y puede superar ese valor.
+También permite analizar la base offline seleccionada o los resultados actuales
+por departamento, gestión y nivel. Los totales cuentan registros u ofertas, no
+necesariamente colegios únicos. El análisis se ejecuta en segundo plano, puede
+cancelarse y no necesita descargar extensiones ni conectarse a internet.
+El panel muestra cuántos registros se han leído y avisa cuando está calculando
+los totales; el porcentaje corresponde a la lectura, no al análisis completo.
+`--check` incluye un diagnóstico puntual de memoria y disco y comunica los errores
+de lectura.
 Para activar el icono de la bandeja del sistema, inicia con:
 
 ```powershell
@@ -345,6 +357,12 @@ cambia durante una misma descarga. La descarga completa puede tardar hasta
 60 minutos. Al crear la base por primera vez, se propone
 `%LOCALAPPDATA%\2025je\EduEscale\escale.sqlite3` en Windows; puedes elegir otra ruta
 en el diálogo.
+
+Si la base seleccionada tiene una fecha de actualización válida de hace al
+menos siete días, Desktop muestra un recordatorio. Se comprueba al cargar la
+base y periódicamente mientras la aplicación está abierta. La actualización
+solo se inicia tras confirmarla; en modo offline está deshabilitada. Las bases
+sin fecha válida no generan el recordatorio.
 
 Selecciona la ubicación desde la pestaña «Mapa» o con los tres combobox de
 departamento, provincia y distrito. Luego elige gestión pública directa, pública
@@ -758,6 +776,9 @@ resultados, Enter elige el actual y Esc limpia la búsqueda.
 - **Medición:** regla de distancias (capa «Medición») con deshacer, limpiar y terminar.
 - **Menú contextual (clic derecho):** copiar coordenadas, abrir en Google Maps, centrar, usar como origen de viaje, medir desde aquí y marcar el colegio como visitado o pendiente.
 - **Buscador:** lugares, colegios (nombre) y coordenadas `lat, lon`.
+- **Búsqueda aproximada:** sugiere distritos, provincias, departamentos y colegios
+  cargados en el mapa aunque el nombre tenga errores tipográficos o falten tildes.
+  Los colegios offline se limitan a los cargados en la extensión visible.
 - **Capas:** carreteras con color y grosor por clase (principal, secundaria, local), mapa de calor de colegios y color de colegios por nivel educativo.
 - **Vistas guardadas:** guardan cámara y visibilidad/orden de capas (hasta 20) y se aplican desde el administrador de capas.
 

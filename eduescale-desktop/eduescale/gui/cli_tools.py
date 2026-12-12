@@ -11,12 +11,17 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
+import psutil
 from PySide6.QtCore import QCoreApplication, QSettings, QUrl
 
 from eduescale.application.ports import ExportType
 from eduescale.gui.adapters.standard_paths import (
     prepare_standard_paths,
     standard_directories,
+)
+from eduescale.gui.services.resource_diagnostics import (
+    format_bytes,
+    read_resource_diagnostics,
 )
 from eduescale.infrastructure.runtime.logging_config import (
     LOG_FILE_NAME,
@@ -199,6 +204,20 @@ def run_checks(
             "OK" if _is_writable(directory) else "ERROR",
             str(directory),
         )
+    try:
+        resources = read_resource_diagnostics(environment.data)
+        record(
+            "Recursos del sistema",
+            "OK",
+            f"proceso {format_bytes(resources.process_memory_bytes)}; "
+            f"memoria {format_bytes(resources.system_memory_used_bytes)} / "
+            f"{format_bytes(resources.system_memory_total_bytes)}; "
+            f"disco libre {format_bytes(resources.disk_free_bytes)} / "
+            f"{format_bytes(resources.disk_total_bytes)}",
+        )
+    except (OSError, psutil.Error) as error:
+        LOGGER.exception("Could not read resource diagnostics.")
+        record("Recursos del sistema", "ERROR", str(error))
     try:
         from eduescale.gui.adapters.resources import read_resource_bytes
         from eduescale.gui.services.district_map_catalog import DistrictMapCatalog

@@ -24,6 +24,9 @@ test("place search ignores accents and case and ranks prefixes first", () => {
     const results = controller.searchPlaces("lima");
     assert.deepEqual(results.map(item => item.level).join(), "department,province,district");
     assert.equal(controller.searchPlaces("martin de").at(0).code, "150101");
+    const candidates = controller.searchCandidates();
+    assert.equal(candidates.length, 4);
+    assert.equal(candidates.find(item => item.code === "150101").label, "SAN MARTÍN DE PORRES");
     assert.equal(controller.searchPlaces("  ").length, 0);
     assert.equal(controller.focusPlace("district", "999999"), false);
 });

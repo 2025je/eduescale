@@ -28,6 +28,10 @@ dependencies = [
     "packaging>=24.2",
     "segno>=1.6.6",
     "typer>=0.16,<1",
+    "rapidfuzz>=3.0,<4",
+    "apscheduler>=3.10,<4",
+    "psutil>=6,<8",
+    "duckdb>=1.5.6,<2",
 ]
 
 [tool.uv.sources]
@@ -40,6 +44,7 @@ lint = [
     "ruff",
     "types-defusedxml>=0.7.0.20260504",
     "types-openpyxl",
+    "types-psutil",
     "vulture",
 ]
 build = [
@@ -119,6 +124,7 @@ only-include = [
 "eduescale/gui/qml/components/StyledTextField.qml" = "eduescale/gui/qml/components/StyledTextField.qml"
 "eduescale/gui/qml/dialogs/qmldir" = "eduescale/gui/qml/dialogs/qmldir"
 "eduescale/gui/qml/dialogs/TaskTimingsDialog.qml" = "eduescale/gui/qml/dialogs/TaskTimingsDialog.qml"
+"eduescale/gui/qml/dialogs/AnalyticsDialog.qml" = "eduescale/gui/qml/dialogs/AnalyticsDialog.qml"
 "eduescale/gui/qml/dialogs/EduEscaleOptionsDialog.qml" = "eduescale/gui/qml/dialogs/EduEscaleOptionsDialog.qml"
 "eduescale/gui/qml/dialogs/ExportConfirmationDialog.qml" = "eduescale/gui/qml/dialogs/ExportConfirmationDialog.qml"
 "eduescale/gui/qml/dialogs/ExportHistoryDialog.qml" = "eduescale/gui/qml/dialogs/ExportHistoryDialog.qml"

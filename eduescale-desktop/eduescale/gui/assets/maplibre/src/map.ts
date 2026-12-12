@@ -179,6 +179,7 @@
     }
 
     window.searchPlaces = (query: string) => JSON.stringify(searchEverything(query));
+    window.searchCandidates = () => JSON.stringify(boundaryController.searchCandidates());
     window.focusPlace = function(level, code) {
         if (!map)
             return false;

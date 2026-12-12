@@ -1,15 +1,18 @@
 import json
 import sys
+import threading
 from pathlib import Path
 
 from PySide6.QtCore import (
     Q_ARG,
+    QCoreApplication,
     QMetaObject,
     QObject,
+    QPoint,
     QPointF,
     Qt,
 )
-from PySide6.QtGui import QColor, QImageReader, QPalette, QRawFont
+from PySide6.QtGui import QColor, QImageReader, QPalette, QRawFont, QWheelEvent
 
 from .qml_smoke_common import (
     action_bar,
@@ -101,6 +104,65 @@ def run(qtbot):
     assert theme_right <= dashboard_header.width()
     assert not child("textScaleSelectorDisplayText").property("truncated")
     assert not child("themeModeSelectorDisplayText").property("truncated")
+    child("openAnalyticsButton").click()
+    compact_analytics = child("analyticsDialog")
+    qtbot.waitUntil(lambda: compact_analytics.property("visible"))
+    from eduescale.gui.services.dataset_analytics import AnalyticsSummary
+    from eduescale.gui.viewmodels import analytics as analytics_module
+
+    release_reading = threading.Event()
+    release_aggregation = threading.Event()
+    original_analyze = analytics_module.analyze_dataset
+    original_database = view_model._offline_database_path
+    progress_database = Path(sys.argv[2]).parent / "analytics-progress.sqlite"
+    progress_database.touch()
+
+    def controlled_analysis(path, cancelled, on_progress):
+        on_progress(2500, 10000, False)
+        assert release_reading.wait(10)
+        on_progress(10000, 10000, True)
+        assert release_aggregation.wait(10)
+        return AnalyticsSummary(10000, [], [], [])
+
+    analytics_module.analyze_dataset = controlled_analysis
+    view_model._offline_database_path = progress_database
+    try:
+        child("startAnalysisButton").click()
+        status = child("analyticsStatus")
+        bar = child("analyticsProgress")
+        qtbot.waitUntil(lambda: "2,500 de 10,000" in status.property("text"))
+        assert bar.property("visible")
+        assert not bar.property("indeterminate")
+        assert bar.property("value") == 0.25
+        assert child("cancelAnalysisButton").property("visible")
+        wait_for_frame(qtbot)
+        close_button = child("closeAnalyticsButton")
+        content = compact_analytics.property("contentItem")
+        assert (
+            close_button.mapToItem(content, QPointF(0, close_button.height())).y()
+            <= content.height()
+        )
+        release_reading.set()
+        qtbot.waitUntil(lambda: "Calculando totales" in status.property("text"))
+        assert bar.property("indeterminate")
+        release_aggregation.set()
+        qtbot.waitUntil(lambda: not view_model._analytics.running)
+        assert not bar.property("visible")
+        assert not child("cancelAnalysisButton").property("visible")
+    finally:
+        release_reading.set()
+        release_aggregation.set()
+        analytics_module.analyze_dataset = original_analyze
+        view_model._offline_database_path = original_database
+    wait_for_frame(qtbot)
+    close_button = child("closeAnalyticsButton")
+    content = compact_analytics.property("contentItem")
+    assert (
+        close_button.mapToItem(content, QPointF(0, close_button.height())).y()
+        <= content.height()
+    )
+    close_button.click()
+    qtbot.waitUntil(lambda: not compact_analytics.property("visible"))
     assert QMetaObject.invokeMethod(scale_selector, "activated", Q_ARG(int, 0))
     assert window.property("bodyFontSize") == initial_size
     appearance = view_model._appearance
@@ -142,6 +204,109 @@ def run(qtbot):
     window.resize(1280, 760)
     wait_for_frame(qtbot)
     disable_map_travel_suggestions(district_map)
+    child("openAnalyticsButton").click()
+    analytics_dialog = child("analyticsDialog")
+    qtbot.waitUntil(lambda: analytics_dialog.property("visible"))
+    resources = child("resourceDiagnostics")
+    timer = child("resourceDiagnosticsTimer")
+    assert timer.property("running")
+    assert "CPU del proceso: calculando…" in resources.property("text")
+    qtbot.waitUntil(
+        lambda: (
+            "CPU del proceso:" in resources.property("text")
+            and "calculando…" not in resources.property("text")
+        ),
+        timeout=6000,
+    )
+    view_model._analytics._content = "\n".join(
+        [f"Departamento {index}: {index}" for index in range(80)] + ["Último nivel"]
+    )
+    view_model._analytics.changed.emit()
+    results = child("analyticsResultsScroll")
+    results_scrollbar = child("analyticsResultsScrollBar")
+    result_area = child("analyticsContent")
+    wait_for_frame(qtbot)
+    form = child("analyticsBodyScroll")
+    assert not child("analyticsBodyScrollBar").property("visible"), (
+        f"form={form.height()}, content={form.property('contentHeight')}, "
+        f"results={results.height()}"
+    )
+    flickable = results.property("contentItem")
+
+    def drag_to_last_result():
+        assert result_area.property("height") >= result_area.property("contentHeight")
+        assert results_scrollbar.property("visible")
+        bar_top = results_scrollbar.mapToItem(results, QPointF(0, 0)).y()
+        bar_bottom = results_scrollbar.mapToItem(
+            results, QPointF(0, results_scrollbar.height())
+        ).y()
+        assert abs(bar_top) <= 1
+        assert abs(bar_bottom - results.height()) <= 1
+        bar_right = results_scrollbar.mapToItem(
+            results, QPointF(results_scrollbar.width(), 0)
+        ).x()
+        assert abs(bar_right - results.width()) <= 1
+        assert results.height() < analytics_dialog.property("height")
+        resources_y = resources.mapToItem(window.contentItem(), QPointF(0, 0)).y()
+        thumb = results_scrollbar.property("contentItem")
+        start = thumb.mapToItem(
+            window.contentItem(), QPointF(thumb.width() / 2, thumb.height() / 2)
+        ).toPoint()
+        end = results_scrollbar.mapToItem(
+            window.contentItem(),
+            QPointF(results_scrollbar.width() / 2, results_scrollbar.height() - 3),
+        ).toPoint()
+        qtbot.mousePress(window, Qt.LeftButton, Qt.NoModifier, start)
+        qtbot.mouseMove(window, end, delay=50)
+        qtbot.mouseRelease(window, Qt.LeftButton, Qt.NoModifier, end)
+        qtbot.waitUntil(
+            lambda: (
+                flickable.property("contentY") + flickable.property("height")
+                >= flickable.property("contentHeight") - 2
+            )
+        )
+        result_bottom = result_area.mapToItem(
+            results, QPointF(0, result_area.height())
+        ).y()
+        assert 0 < result_bottom <= results.height() + 2
+        assert (
+            resources.mapToItem(window.contentItem(), QPointF(0, 0)).y() == resources_y
+        )
+
+    drag_to_last_result()
+    old_y = flickable.property("contentY")
+    wheel_pos = results.mapToItem(
+        window.contentItem(), QPointF(results.width() / 2, results.height() / 2)
+    )
+    wheel = QWheelEvent(
+        wheel_pos,
+        QPointF(window.mapToGlobal(wheel_pos.toPoint())),
+        QPoint(0, 0),
+        QPoint(0, 120),
+        Qt.NoButton,
+        Qt.NoModifier,
+        Qt.ScrollUpdate,
+        False,
+    )
+    QCoreApplication.sendEvent(window, wheel)
+    qtbot.waitUntil(lambda: flickable.property("contentY") < old_y)
+    window.resize(560, 600)
+    window.setProperty("textScale", 1.5)
+    flickable.setProperty("contentY", 0)
+    wait_for_frame(qtbot)
+    drag_to_last_result()
+    window.resize(1280, 760)
+    window.setProperty("textScale", 1.0)
+    wait_for_frame(qtbot)
+    view_model._analytics._content = "Resultado corto"
+    view_model._analytics.changed.emit()
+    qtbot.waitUntil(lambda: not results_scrollbar.property("visible"))
+    child("analyticsSourceSelector").setProperty("currentIndex", 1)
+    child("startAnalysisButton").click()
+    assert "No hay resultados" in child("analyticsStatus").property("text")
+    child("closeAnalyticsButton").click()
+    qtbot.waitUntil(lambda: not analytics_dialog.property("visible"))
+    assert not timer.property("running")
     history_button.click()
     qtbot.waitUntil(lambda: history_dialog.property("visible"))
     assert child("exportHistoryWarning").property("visible") is False
@@ -181,8 +346,12 @@ def run(qtbot):
     place_list = child("mapPlaceSearchList")
     qtbot.waitUntil(lambda: place_list.property("count") >= 2, timeout=10000)
     assert place_list.property("currentIndex") == 0
+    place_search.setProperty("text", "miraflres")
+    qtbot.waitUntil(lambda: place_list.property("count") > 0, timeout=10000)
     qtbot.keyClick(window, Qt.Key_Down)
-    assert place_list.property("currentIndex") == 1
+    assert place_list.property("currentIndex") == min(
+        1, place_list.property("count") - 1
+    )
     qtbot.keyClick(window, Qt.Key_Up)
     assert place_list.property("currentIndex") == 0
     qtbot.keyClick(window, Qt.Key_Escape)
@@ -208,6 +377,14 @@ def run(qtbot):
         str(Path(sys.argv[3]).parent / "fonts" / "MaterialSymbolsOutlined.ttf"), 18
     )
     assert symbol_font.isValid()
+    analytics_icons = [
+        obj
+        for obj in child("openAnalyticsButton").findChildren(QObject)
+        if obj.property("symbolName") == "table_chart"
+    ]
+    assert len(analytics_icons) == 1
+    symbol = analytics_icons[0].property("text")
+    assert symbol and symbol_font.glyphIndexesForString(symbol)[0] != 0
 
     def find_visual_child(item, name):
         if item.objectName() == name:
@@ -729,3 +906,14 @@ def run(qtbot):
     qtbot.keyClick(window, Qt.Key_Down)
     qtbot.keyClick(window, Qt.Key_Return)
     assert place_search.property("text") == expected_place
+    reminder_database = Path(sys.argv[2]).parent / "reminder.sqlite3"
+    reminder_database.touch()
+    view_model._offline_database_path = reminder_database
+    view_model._database_reminder.set_metadata({"updated_at": "2000-01-01T00:00:00Z"})
+    assert child("offlineDatabaseReminder").property("visible")
+    child("offlineDatabaseReminderButton").click()
+    confirmation = child("offlineReminderConfirmation")
+    qtbot.waitUntil(lambda: confirmation.property("visible"))
+    confirmation.close()
+    qtbot.waitUntil(lambda: not confirmation.property("visible"))
+    assert not view_model.operationRunning

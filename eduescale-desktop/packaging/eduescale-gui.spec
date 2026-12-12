@@ -10,6 +10,7 @@ datas = [
     (str(PROJECT_ROOT / 'eduescale' / 'gui' / 'resources.rcc'), 'eduescale/gui'),
 ]
 datas += copy_metadata('eduescale')
+datas += copy_metadata('APScheduler')
 valhalla_binaries = []
 valhalla_imports = []
 if find_spec('valhalla') is not None:
@@ -28,12 +29,19 @@ a = Analysis(
         'PySide6.QtWebChannel',
         'PySide6.QtWebEngineCore',
         'PySide6.QtWebEngineQuick',
+        'apscheduler.executors.pool',
+        'apscheduler.jobstores.memory',
+        'apscheduler.triggers.interval',
     ] + valhalla_imports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
     excludes=[],
     noarchive=False,
+    module_collection_mode={
+        'eduescale.gui.cli_tools': 'pyz+py',
+        'eduescale.infrastructure.runtime.logging_config': 'pyz+py',
+    },
     optimize=0,
 )
 a.binaries = [

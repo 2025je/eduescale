@@ -341,6 +341,25 @@ def run(qtbot):
     child("closeSchoolDetailsButton").click()
     qtbot.waitUntil(lambda: not school_details_card.property("visible"))
 
+    qtbot.waitUntil(lambda: bool(live_schools_map.property("mapReady")), timeout=15000)
+    live_webview = child("liveSchoolsMapWebView")
+    wait_for_live_condition(
+        'JSON.parse(window.searchPlaces("Colegio Ejemplo")).some(item => item.label === "Colegio Ejemplo")',
+        "El colegio debe estar disponible para búsqueda",
+    )
+    school_search = child("liveMapPlaceSearch")
+    school_search.forceActiveFocus()
+    school_search.setProperty("text", "colegio ejemlo")
+    school_results = child("liveMapPlaceSearchList")
+    qtbot.waitUntil(
+        lambda: any(
+            item.get("label") == "Colegio Ejemplo"
+            for item in (qml_value(school_results, "model") or [])
+        ),
+        timeout=10000,
+    )
+    school_search.setProperty("text", "")
+
     school_batch_sizes = []
     live_schools_map.schoolLocationsBatchSent.connect(school_batch_sizes.append)
     live_schools_map.clearSchoolLocations()
