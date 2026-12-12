@@ -9,13 +9,14 @@ from PySide6.QtCore import (
     QPointF,
     Qt,
 )
-from PySide6.QtGui import QImageReader, QRawFont
+from PySide6.QtGui import QColor, QImageReader, QPalette, QRawFont
 
 from .qml_smoke_common import (
     action_bar,
     action_buttons,
     action_surface,
     add_filter_button_label,
+    application,
     basemap_selector,
     brand_logo,
     brand_title,
@@ -24,6 +25,7 @@ from .qml_smoke_common import (
     combo_location_tab,
     combo_location_tab_indicator,
     combo_location_tab_label,
+    contrast_ratio,
     criteria_card,
     dashboard_header,
     dashboard_shell,
@@ -80,6 +82,65 @@ from .qml_smoke_common import (
 
 
 def run(qtbot):
+    scale_selector = child("textScaleSelector")
+    initial_size = window.property("bodyFontSize")
+    assert QMetaObject.invokeMethod(scale_selector, "activated", Q_ARG(int, 2))
+    assert window.property("textScale") == 1.5
+    assert window.property("bodyFontSize") > initial_size
+    assert json.loads(view_model.loadUiState("accessibility")) == {"textScale": 1.5}
+    window.resize(560, 600)
+    wait_for_frame(qtbot)
+    scale_right = scale_selector.mapToItem(
+        dashboard_header, QPointF(scale_selector.width(), 0)
+    ).x()
+    theme_left = theme_selector.mapToItem(dashboard_header, QPointF(0, 0)).x()
+    theme_right = theme_selector.mapToItem(
+        dashboard_header, QPointF(theme_selector.width(), 0)
+    ).x()
+    assert scale_right <= theme_left
+    assert theme_right <= dashboard_header.width()
+    assert not child("textScaleSelectorDisplayText").property("truncated")
+    assert not child("themeModeSelectorDisplayText").property("truncated")
+    assert QMetaObject.invokeMethod(scale_selector, "activated", Q_ARG(int, 0))
+    assert window.property("bodyFontSize") == initial_size
+    appearance = view_model._appearance
+    old_contrast = appearance.high_contrast
+    old_palette = application.palette()
+    palette = QPalette(old_palette)
+    palette.setColor(QPalette.Window, QColor("#000000"))
+    palette.setColor(QPalette.WindowText, QColor("#ffffff"))
+    palette.setColor(QPalette.Highlight, QColor("#ffff00"))
+    palette.setColor(QPalette.HighlightedText, QColor("#000000"))
+    application.setPalette(palette)
+    appearance.high_contrast = True
+    appearance.highContrastChanged.emit()
+    wait_for_frame(qtbot)
+    assert (
+        contrast_ratio(window.property("textColor"), window.property("surfaceColor"))
+        >= 4.5
+    )
+    management = child("publicManagement")
+    level = child("primaryLevel")
+    old_management = management.property("checked")
+    old_level = level.property("checked")
+    management.setProperty("checked", True)
+    level.setProperty("checked", True)
+    primary_button = child("addFilterSetButton")
+    assert primary_button.property("enabled")
+    assert (
+        contrast_ratio(
+            add_filter_button_label.property("color"),
+            primary_button.property("background").property("color"),
+        )
+        >= 4.5
+    )
+    management.setProperty("checked", old_management)
+    level.setProperty("checked", old_level)
+    appearance.high_contrast = old_contrast
+    appearance.highContrastChanged.emit()
+    application.setPalette(old_palette)
+    window.resize(1280, 760)
+    wait_for_frame(qtbot)
     disable_map_travel_suggestions(district_map)
     history_button.click()
     qtbot.waitUntil(lambda: history_dialog.property("visible"))
@@ -100,6 +161,32 @@ def run(qtbot):
         district_webview.property("loading"),
         district_webview.property("loadProgress"),
     )
+    zoom_in = child("zoomInButton")
+    zoom_out = child("zoomOutButton")
+    zoom_in.forceActiveFocus()
+    qtbot.keyClick(window, Qt.Key_Tab)
+    assert zoom_out.property("activeFocus")
+    qtbot.keyClick(window, Qt.Key_Backtab, Qt.ShiftModifier)
+    assert zoom_in.property("activeFocus")
+    measure_button = child("measureButton")
+    measure_button.forceActiveFocus()
+    assert measure_button.property("activeFocus")
+    qtbot.keyClick(window, Qt.Key_Space)
+    assert district_map.property("measuring")
+    qtbot.keyClick(window, Qt.Key_Space)
+    assert not district_map.property("measuring")
+    place_search = child("mapPlaceSearch")
+    place_search.forceActiveFocus()
+    place_search.setProperty("text", "Lima")
+    place_list = child("mapPlaceSearchList")
+    qtbot.waitUntil(lambda: place_list.property("count") >= 2, timeout=10000)
+    assert place_list.property("currentIndex") == 0
+    qtbot.keyClick(window, Qt.Key_Down)
+    assert place_list.property("currentIndex") == 1
+    qtbot.keyClick(window, Qt.Key_Up)
+    assert place_list.property("currentIndex") == 0
+    qtbot.keyClick(window, Qt.Key_Escape)
+    assert place_search.property("text") == ""
     assert (
         0
         < district_map.property("renderedFeatureCount")
@@ -633,3 +720,12 @@ def run(qtbot):
         action_bar.mapToItem(window.contentItem(), QPointF(0, action_bar.height())).y()
         <= window.height() + 1
     )
+    window.resize(1280, 760)
+    wait_for_frame(qtbot)
+    place_search.forceActiveFocus()
+    place_search.setProperty("text", "Lima")
+    qtbot.waitUntil(lambda: place_list.property("count") >= 2, timeout=10000)
+    expected_place = qml_value(place_list, "model")[1]["label"]
+    qtbot.keyClick(window, Qt.Key_Down)
+    qtbot.keyClick(window, Qt.Key_Return)
+    assert place_search.property("text") == expected_place

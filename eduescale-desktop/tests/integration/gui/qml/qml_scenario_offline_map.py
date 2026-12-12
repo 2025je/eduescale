@@ -124,6 +124,12 @@ def run(qtbot):
     qtbot.waitUntil(lambda: not summary_dialog.property("visible"))
     offline_layers = district_map.property("layerManager")
     assert offline_layers is not None
+    legend = district_map.findChild(QObject, "travelBandsLegend")
+    assert not district_map.property("travelHasOrigin")
+    bands_state = district_map.property("travelBandsCheckBox")
+    bands_state.setProperty("checked", True)
+    assert not legend.property("visible")
+    bands_state.setProperty("checked", False)
     offline_map_checkbox = child("mapControlLayersSection")
     assert offline_map_checkbox.property("visible")
     assert offline_layers.property("schoolsVisible")
@@ -324,9 +330,7 @@ def run(qtbot):
     bands_checkbox = wait_for_travel_control("travelBandsCheckBox")
     bands_checkbox.click()
     legend = district_map.findChild(QObject, "travelBandsLegend")
-    assert legend.property("visible"), "La leyenda debe aparecer sin red vial"
-    assert legend.height() >= 70 and legend.width() >= 100
-    assert legend.y() + legend.height() <= map_surface.height() - 36
+    assert not legend.property("visible"), "No hay zonas viales dibujadas"
     bands_checkbox.click()
     assert not legend.property("visible")
     window.resize(1280, 720)
@@ -606,10 +610,26 @@ def run(qtbot):
             assert not bands_checkbox.property("checked")
             assert not legend.property("visible")
             bands_checkbox.click()
+            assert not legend.property("visible")
             qtbot.waitUntil(
                 lambda: legend.property("visible") and not controller.busy,
                 timeout=10000,
             )
+            reach_layer = next(
+                layer
+                for layer in offline_layers._manager.layers()
+                if layer.metadata.get("builtin") == "reach"
+            )
+            reach_group = offline_layers._manager.parent_of(reach_layer.id)
+            for node_id in (reach_layer.id, reach_group.id):
+                offline_layers.setVisible(node_id, False)
+                assert not legend.property("visible")
+                offline_layers.setVisible(node_id, True)
+                assert legend.property("visible")
+            offline_layers.setOpacity(reach_layer.id, 0)
+            assert not legend.property("visible")
+            offline_layers.setOpacity(reach_layer.id, 1)
+            assert legend.property("visible")
             wait_for_offline_condition(
                 "travelLayer.roadArea && travelLayer.roadArea.features.length === 4"
                 " && travelLayer.roadRadius && !travelLayer.roadCircle"
@@ -633,11 +653,8 @@ def run(qtbot):
                 timeout=10000,
             )
             assert not district_map.property("travelBandsReady")
-            failure_status = legend.findChild(QObject, "travelBandsStatus")
-            assert failure_status.property("visible")
-            assert "No se encontró una ruta de prueba" in failure_status.property(
-                "text"
-            )
+            assert not legend.property("visible")
+            assert "No se encontró una ruta de prueba" in controller.status
             wait_for_offline_condition(
                 "travelLayer.area && travelLayer.area.geometry.coordinates[0][0][0] === -77.4"
                 " && !travelLayer.roadArea && !travelLayer.roadRadius",
@@ -660,9 +677,6 @@ def run(qtbot):
                 qtbot, district_webview, district_map, controller, -77.2, -12.1
             )
             qtbot.waitUntil(lambda: legend.property("visible"), timeout=10000)
-            assert not legend.findChild(QObject, "travelBandsStatus").property(
-                "visible"
-            )
             minutes = district_map.findChild(QObject, "travelMinutes")
             assert minutes.setProperty("value", 61)
             qtbot.waitUntil(
@@ -708,9 +722,10 @@ def run(qtbot):
                 "visible"
             )
             bands_checkbox.click()
-            status = legend.findChild(QObject, "travelBandsStatus")
-            assert status.property("visible")
-            assert "120 minutos" in status.property("text")
+            assert not legend.property("visible")
+            assert district_map.findChild(QObject, "travelRoadTimeWarning").property(
+                "visible"
+            )
             bands_checkbox.click()
             wait_for_offline_condition(
                 "travelLayer.area && travelLayer.roadArea === null && travelLayer.roadCircle === null",
@@ -1065,7 +1080,9 @@ def run(qtbot):
     qtbot.waitUntil(lambda: not suggestions_dialog.property("visible"))
     chip = district_map.findChild(QObject, "travelDistrictSuggestionsChip")
     assert chip is not None and chip.property("visible")
-    assert QMetaObject.invokeMethod(window, "openTravelDistrictSuggestions")
+    chip.forceActiveFocus()
+    assert chip.property("activeFocus")
+    qtbot.keyClick(window, Qt.Key_Space)
     assert suggestions_dialog.property("visible")
     assert not chip.property("visible")
 

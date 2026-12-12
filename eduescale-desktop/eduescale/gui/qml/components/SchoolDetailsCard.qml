@@ -279,7 +279,7 @@ Frame {
                         radius: height / 2
                         color: root.window.primarySubtleColor
                         implicitWidth: managementChipText.implicitWidth + 20
-                        implicitHeight: 28
+                        implicitHeight: Math.round(28 * root.window.textScale)
 
                         RowLayout {
                             anchors.centerIn: parent
@@ -306,7 +306,7 @@ Frame {
                         Layout.fillWidth: true
                         radius: height / 2
                         color: root.window.subtleSurfaceColor
-                        implicitHeight: 28
+                        implicitHeight: Math.round(28 * root.window.textScale)
 
                         RowLayout {
                             anchors.fill: parent

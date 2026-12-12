@@ -2,6 +2,7 @@ import json
 import logging
 import sys
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -9,7 +10,7 @@ from eduescale.application.errors import SearchCancelled
 from eduescale.domain.travel_time import straight_line_area, straight_line_seconds
 from eduescale.gui.adapters import travel_time
 from eduescale.gui.adapters.road_graph import DownloadJob, RoadGraphManager
-from eduescale.gui.adapters.travel_jobs import SchoolMetricsJob, TravelJob
+from eduescale.gui.adapters.travel_jobs import SchoolMetricsJob, TravelJob, tracked_job
 from eduescale.gui.adapters.travel_time import TravelTimeController
 
 
@@ -63,6 +64,22 @@ def test_travel_job_records_outcome_without_location_details(
     assert records[0].task_name == "Calcular área de alcance"
     assert "-77" not in records[0].getMessage()
     assert "sensitive details" not in records[0].getMessage()
+
+
+def test_tracked_job_reraises_unexpected_errors_but_still_finishes():
+    finished = []
+
+    class Job:
+        request_id = 7
+        signals = SimpleNamespace(finished=SimpleNamespace(emit=finished.append))
+
+        @tracked_job("Tarea", "fallo", reraise=True)
+        def run(self) -> bool:
+            raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        Job().run()
+    assert finished == [7]
 
 
 def test_travel_job_only_generates_area(tmp_path, mocker, qtbot):

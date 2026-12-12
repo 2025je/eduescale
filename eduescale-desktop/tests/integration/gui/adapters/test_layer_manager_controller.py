@@ -123,6 +123,37 @@ def test_derived_layer_shares_source_and_group_hides_effective_visibility(tmp_pa
     assert model.data(child, roles["nodeEffectiveVisible"]) is False
 
 
+def test_set_filters_rejects_entries_that_are_not_objects(tmp_path):
+    controller, _ = _controller(tmp_path)
+    controller.createLayer("Colegios filtrados", "point", "schools", "")
+    layer_id = controller.active["id"]
+
+    controller.setFilters(layer_id, json.dumps(["gestionTipo", 3]))
+
+    assert controller.active["filters"] == []
+
+
+def test_reach_visibility_tracks_layer_group_and_opacity(tmp_path):
+    controller, _ = _controller(tmp_path)
+    reach = next(
+        layer
+        for layer in controller._manager.layers()
+        if layer.metadata.get("builtin") == "reach"
+    )
+    group = controller._manager.parent_of(reach.id)
+    assert controller.reachVisible
+    controller.setVisible(group.id, False)
+    assert not controller.reachVisible
+    controller.setVisible(group.id, True)
+    controller.setVisible(reach.id, False)
+    assert not controller.reachVisible
+    controller.setVisible(reach.id, True)
+    controller.setOpacity(reach.id, 0)
+    assert not controller.reachVisible
+    controller.setOpacity(reach.id, 1)
+    assert controller.reachVisible
+
+
 def test_builtin_schools_layer_keeps_filter_fields_without_sources(tmp_path):
     controller, _ = _controller(tmp_path)
     model = controller.model

@@ -11,6 +11,7 @@ LOGGER = logging.getLogger(__name__)
 class AppearanceViewModel(QObject):
     darkThemeChanged = Signal()
     themeModeChanged = Signal()
+    highContrastChanged = Signal()
     errorRaised = Signal(str, str)
 
     def __init__(
@@ -31,12 +32,37 @@ class AppearanceViewModel(QObject):
         self.theme_mode = (
             initial_theme if initial_theme is not None else preferences.theme_mode()
         )
-        self.dark_theme = self._effective_dark_theme()
         application = QGuiApplication.instance()
-        if isinstance(application, QGuiApplication):
-            application.styleHints().colorSchemeChanged.connect(
+        self._style_hints = (
+            application.styleHints()
+            if isinstance(application, QGuiApplication)
+            else None
+        )
+        self._accessibility_hints = (
+            self._style_hints.accessibility() if self._style_hints else None
+        )
+        self.dark_theme = self._effective_dark_theme()
+        self.high_contrast = self._system_prefers_high_contrast()
+        if self._style_hints and self._accessibility_hints:
+            self._style_hints.colorSchemeChanged.connect(
                 self._system_color_scheme_changed
             )
+            self._accessibility_hints.contrastPreferenceChanged.connect(
+                self._system_contrast_changed
+            )
+
+    def _system_prefers_high_contrast(self) -> bool:
+        return (
+            self._accessibility_hints is not None
+            and self._accessibility_hints.contrastPreference()
+            == Qt.ContrastPreference.HighContrast
+        )
+
+    def _system_contrast_changed(self, *_args: object) -> None:
+        high_contrast = self._system_prefers_high_contrast()
+        if high_contrast != self.high_contrast:
+            self.high_contrast = high_contrast
+            self.highContrastChanged.emit()
 
     @staticmethod
     def _system_prefers_dark_theme() -> bool:

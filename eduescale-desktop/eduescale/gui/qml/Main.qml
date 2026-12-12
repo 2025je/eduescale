@@ -18,8 +18,10 @@ ApplicationWindow {
     visible: true
     title: "EduEscale | Buscador de colegios"
     color: canvasColor
+    font.pixelSize: EduStyle.Style.bodyFontSize
 
     readonly property bool darkTheme: viewModel.darkTheme
+    property real textScale: 1
     readonly property color canvasColor: EduStyle.Style.canvasColor
     readonly property color surfaceColor: EduStyle.Style.surfaceColor
     readonly property color subtleSurfaceColor: EduStyle.Style.subtleSurfaceColor
@@ -68,7 +70,7 @@ ApplicationWindow {
     readonly property real workflowNavigationBottom:
         wizardStepHeader.y + wizardStepHeader.height
 
-    Universal.theme: viewModel.themeMode === "system"
+    Universal.theme: viewModel.highContrast || viewModel.themeMode === "system"
         ? Universal.System
         : darkTheme ? Universal.Dark : Universal.Light
     Universal.accent: primaryColor
@@ -79,6 +81,16 @@ ApplicationWindow {
         target: EduStyle.Style
         property: "darkTheme"
         value: window.viewModel.darkTheme
+    }
+    Binding {
+        target: EduStyle.Style
+        property: "highContrast"
+        value: window.viewModel.highContrast
+    }
+    Binding {
+        target: EduStyle.Style
+        property: "textScale"
+        value: window.textScale
     }
 
     readonly property var travelDistrictSuggestionModel:
@@ -109,6 +121,9 @@ ApplicationWindow {
     Component.onCompleted: {
         width = viewModel.windowWidth
         height = viewModel.windowHeight
+        var accessibilityState = JSON.parse(viewModel.loadUiState("accessibility"))
+        if ([1, 1.25, 1.5].indexOf(accessibilityState.textScale) >= 0)
+            textScale = accessibilityState.textScale
         var exportState = JSON.parse(viewModel.loadUiState("export"))
         if (typeof exportState.compressed === "boolean")
             eduEscaleOptionsDialog.compressed = exportState.compressed
@@ -472,6 +487,11 @@ ApplicationWindow {
             onTimingsRequested: taskTimingsDialog.open()
             onHistoryRequested: exportHistoryDialog.open()
             onAboutRequested: aboutDialog.open()
+            textScale: window.textScale
+            onTextScaleRequested: scale => {
+                window.textScale = scale
+                window.viewModel.saveUiState("accessibility", JSON.stringify({textScale: scale}))
+            }
         }
 
         WorkflowStepper {

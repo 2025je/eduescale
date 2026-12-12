@@ -7,8 +7,8 @@ TextArea {
 
     font.pixelSize: EduStyle.Style.bodyFontSize
     color: EduStyle.Style.textColor
-    selectionColor: EduStyle.Style.primarySubtleHoverColor
-    selectedTextColor: EduStyle.Style.textColor
+    selectionColor: EduStyle.Style.highContrast ? EduStyle.Style.primaryColor : EduStyle.Style.primarySubtleHoverColor
+    selectedTextColor: EduStyle.Style.highContrast ? EduStyle.Style.primaryTextColor : EduStyle.Style.textColor
     padding: 8
 
     background: Rectangle {

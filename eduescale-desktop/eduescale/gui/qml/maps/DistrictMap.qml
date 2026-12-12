@@ -52,6 +52,7 @@ Rectangle {
     property bool findingTravelDistricts: false
     property bool travelHasOrigin: false
     property bool travelBandsReady: false
+    property int pendingBandsRenderId: -1
     property real travelLatitude: 0
     property real travelLongitude: 0
     property string travelOriginDistrict: ""
@@ -531,9 +532,11 @@ Rectangle {
             mapLayerStyles.syncRoute()
         }
         function onAreaReady(requestId, method, areaJson) {
-            if (method === "road")
-                root.travelBandsReady = root.travelRoadCheckBox.checked
-                    && root.travelBandsCheckBox.checked
+            if (method === "road") {
+                root.travelBandsReady = false
+                root.pendingBandsRenderId = root.travelRoadCheckBox.checked
+                    && root.travelBandsCheckBox.checked ? requestId : -1
+            }
             var measureId = method === "road-circle" || method === "road-radius"
                 || (method === "straight" && root.travelRoadCheckBox.checked
                     && root.travelController.roadGraph.supported
@@ -545,6 +548,7 @@ Rectangle {
         }
         function onAreaCleared() {
             root.travelBandsReady = false
+            root.pendingBandsRenderId = -1
             root.findingTravelDistricts = false
             travelDistrictSuggestionTimer.stop()
             if (root.webView) {
@@ -844,8 +848,14 @@ Rectangle {
         }
 
         function reportTravelAreaRendered(requestId, seconds, error) {
-            if (root.travelController)
+            if (root.travelController) {
                 root.travelController.reportAreaRendering(Number(requestId), Number(seconds), String(error))
+                if (Number(requestId) === root.pendingBandsRenderId) {
+                    root.travelBandsReady = !error
+                        && root.travelController.timings.rendering !== undefined
+                    root.pendingBandsRenderId = -1
+                }
+            }
         }
 
         function reportMapReady(level, count, requestId, zoom, boundsJson, minZoom) {

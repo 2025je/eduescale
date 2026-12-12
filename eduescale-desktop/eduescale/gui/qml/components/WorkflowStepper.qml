@@ -39,7 +39,7 @@ Frame {
                 objectName: "workflowStep" + index
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                implicitHeight: 36
+                implicitHeight: Math.round(36 * EduStyle.Style.textScale)
                 radius: height / 2
                 color: index === root.workflowStep
                     ? EduStyle.Style.primarySubtleColor : "transparent"

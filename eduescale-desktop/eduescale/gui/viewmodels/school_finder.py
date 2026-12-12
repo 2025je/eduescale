@@ -65,6 +65,7 @@ from eduescale.gui.viewmodels.travel_district_suggestion_model import (
 )
 from eduescale.gui.viewmodels.updates import UpdateViewModel
 from eduescale.infrastructure.navigation import google_maps_url, waze_url
+from eduescale.infrastructure.runtime.logging_config import LOG_FILE_NAME
 
 LOGGER = logging.getLogger(__name__)
 
@@ -75,6 +76,7 @@ class SchoolFinderViewModel(QObject):
     districtsChanged = Signal()
     darkThemeChanged = Signal()
     themeModeChanged = Signal()
+    highContrastChanged = Signal()
     savedSearchesLoaded = Signal(list)
     exportHistoryChanged = Signal()
     schoolLocationsReceived = Signal(list)
@@ -111,6 +113,7 @@ class SchoolFinderViewModel(QObject):
         basemap: BasemapManager | None = None,
         offline_mode: bool = False,
         initial_theme: str | None = None,
+        log_path: Path | None = None,
     ):
         super().__init__(parent)
         self._shutdown = False
@@ -134,8 +137,12 @@ class SchoolFinderViewModel(QObject):
         self._travel_district_suggestion_model = TravelDistrictSuggestionModel(self)
         self._district_map_catalog = district_map_catalog
         self._data_directory = data_directory
-        self._log_viewer = LogViewerViewModel(data_directory / "logs", self)
-        self._task_timings = TaskTimingsViewModel(data_directory / "logs", self)
+        log_directory = data_directory / "logs" if log_path is None else log_path.parent
+        log_name = LOG_FILE_NAME if log_path is None else log_path.name
+        self._log_viewer = LogViewerViewModel(log_directory, self, file_name=log_name)
+        self._task_timings = TaskTimingsViewModel(
+            log_directory, self, file_name=log_name
+        )
         self._offline_mode = offline_mode
         self._updates = UpdateViewModel(self, offline=offline_mode)
         self._preferences = preferences
@@ -150,6 +157,7 @@ class SchoolFinderViewModel(QObject):
         )
         self._appearance.themeModeChanged.connect(self.themeModeChanged.emit)
         self._appearance.darkThemeChanged.connect(self.darkThemeChanged.emit)
+        self._appearance.highContrastChanged.connect(self.highContrastChanged.emit)
         self._appearance.errorRaised.connect(self.errorRaised.emit)
         self._data_source: DataSource = (
             "offline" if offline_mode else preferences.data_source()
@@ -449,6 +457,10 @@ class SchoolFinderViewModel(QObject):
     @Property(bool, notify=darkThemeChanged)
     def darkTheme(self):
         return self._appearance.dark_theme
+
+    @Property(bool, notify=highContrastChanged)
+    def highContrast(self):
+        return self._appearance.high_contrast
 
     @Property(list, notify=exportHistoryChanged)
     def exportHistory(self):

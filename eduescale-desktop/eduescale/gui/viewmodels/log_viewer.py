@@ -142,11 +142,17 @@ def _format_log_text(content: str) -> str:
 class LogViewerViewModel(QObject):
     contentChanged = Signal()
 
-    def __init__(self, directory: Path, parent: QObject | None = None):
+    def __init__(
+        self,
+        directory: Path,
+        parent: QObject | None = None,
+        *,
+        file_name: str = LOG_FILE_NAME,
+    ):
         super().__init__(parent)
         self._directory = directory
-        self._files = [LOG_FILE_NAME] + [
-            f"{LOG_FILE_NAME}.{index}" for index in range(1, LOG_BACKUP_COUNT + 1)
+        self._files = [file_name] + [
+            f"{file_name}.{index}" for index in range(1, LOG_BACKUP_COUNT + 1)
         ]
         self._selected_index = 0
         self._signature: tuple[int, int, int, int, int] | None = None

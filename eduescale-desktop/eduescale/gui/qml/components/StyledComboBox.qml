@@ -8,6 +8,7 @@ ComboBox {
     id: control
 
     property var iconNames: []
+    property real displayTextRightPadding: control.indicator.width + control.spacing
 
     implicitHeight: EduStyle.Style.comboHeight
     font.pixelSize: EduStyle.Style.bodyFontSize
@@ -30,9 +31,10 @@ ComboBox {
         }
 
         Text {
+            objectName: control.objectName + "DisplayText"
             Layout.fillWidth: true
             leftPadding: 2
-            rightPadding: control.indicator.width + control.spacing
+            rightPadding: control.displayTextRightPadding
             text: control.displayText
             font: control.font
             color: control.enabled
@@ -50,10 +52,10 @@ ComboBox {
             : control.popup.visible
             ? EduStyle.Style.primarySubtleColor
             : EduStyle.Style.subtleSurfaceColor
-        border.width: 1
+        border.width: control.activeFocus ? 2 : 1
         border.color: !control.enabled
             ? EduStyle.Style.disabledBorderColor
-            : control.popup.visible
+            : control.activeFocus || control.popup.visible
             ? EduStyle.Style.primaryColor
             : EduStyle.Style.borderColor
     }

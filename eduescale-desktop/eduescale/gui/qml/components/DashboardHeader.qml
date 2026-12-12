@@ -8,10 +8,12 @@ Frame {
     objectName: "dashboardHeader"
 
     property var viewModel: null
+    property real textScale: 1
     signal logsRequested()
     signal timingsRequested()
     signal historyRequested()
     signal aboutRequested()
+    signal textScaleRequested(real scale)
 
     padding: 12
 
@@ -23,10 +25,11 @@ Frame {
 
     RowLayout {
         anchors.fill: parent
-        spacing: 12
+        spacing: root.width < 700 ? 6 : 12
 
         Image {
             objectName: "brandLogo"
+            visible: root.width >= 700 || root.textScale === 1
             Layout.preferredWidth: 40
             Layout.preferredHeight: 40
             source: "qrc:/eduescale/gui/assets/edutrack-logo.png"
@@ -96,13 +99,26 @@ Frame {
         }
 
         StyledComboBox {
+            objectName: "textScaleSelector"
+            displayTextRightPadding: 2
+            Layout.alignment: Qt.AlignVCenter
+            Layout.preferredWidth: 92
+            Accessible.name: "Tamaño del texto"
+            model: ["100%", "125%", "150%"]
+            currentIndex: root.textScale === 1.5 ? 2 : root.textScale === 1.25 ? 1 : 0
+            onActivated: index => root.textScaleRequested([1, 1.25, 1.5][index])
+        }
+
+        StyledComboBox {
             id: themeModeSelector
             objectName: "themeModeSelector"
             Layout.alignment: Qt.AlignVCenter
-            Layout.preferredWidth: root.width < 700 ? 112 : 140
+            Layout.preferredWidth: root.textScale > 1 ? 145 : root.width < 700 ? 112 : 140
             Accessible.name: "Apariencia de la aplicación"
             model: ["Sistema", "Claro", "Oscuro"]
-            iconNames: ["brightness_auto", "light_mode", "dark_mode"]
+            iconNames: root.textScale > 1 ? [] : ["brightness_auto", "light_mode", "dark_mode"]
+            displayTextRightPadding: root.textScale > 1
+                ? 2 : themeModeSelector.indicator.width + themeModeSelector.spacing
             currentIndex: !root.viewModel ? 0
                 : root.viewModel.themeMode === "system" ? 0
                 : root.viewModel.themeMode === "light" ? 1 : 2

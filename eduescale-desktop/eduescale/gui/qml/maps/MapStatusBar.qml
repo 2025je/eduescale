@@ -10,11 +10,11 @@ Rectangle {
 
     objectName: "mapStatusBar"
     visible: bar.map.cursorValid || bar.map.liveZoom >= 0
-    implicitHeight: 24
+    implicitHeight: Math.round(24 * EduStyle.Style.textScale)
     implicitWidth: statusText.implicitWidth + 16
     radius: EduStyle.Style.controlRadius
     color: EduStyle.Style.surfaceColor
-    opacity: 0.92
+    opacity: EduStyle.Style.highContrast ? 1 : 0.92
     border.color: EduStyle.Style.borderColor
     z: 5
 

@@ -69,6 +69,42 @@ Opciones de inicio (también disponibles con `eduescale-gui.exe`):
 
 Ejemplo: `uv run eduescale-gui --tray --start-minimized --log-level DEBUG`.
 
+También se pueden configurar los registros mediante variables de entorno:
+
+| Variable | Valores |
+| --- | --- |
+| `EDUESCALE_LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING`, `ERROR` o `CRITICAL`. |
+| `EDUESCALE_LOG_FORMAT` | `text` o `json` para la consola. |
+| `EDUESCALE_COLOR` | `auto`, `always` o `never` para la consola. |
+| `NO_COLOR` | Si no está vacía, desactiva el color cuando se usa `auto`. |
+
+También se pueden establecer las siguientes opciones de inicio:
+
+| Variable | Función |
+| --- | --- |
+| `EDUESCALE_DATA_DIR` | Carpeta aislada para datos, caché y configuración (`--data-dir`). |
+| `EDUESCALE_LOG_DIR` | Carpeta de registros (`--log-dir`). |
+| `EDUESCALE_LOG_FILE` | Archivo de registro (`--log-file`). |
+| `EDUESCALE_DATABASE` | Base offline para `--search` y `--check` (`--database`); no cambia la base seleccionada en la interfaz. |
+| `EDUESCALE_OFFLINE` | Activa el modo sin conexión (`--offline`). |
+| `EDUESCALE_THEME` | Tema inicial: `dark`, `light` o `system` (`--theme`). |
+| `EDUESCALE_DEBUG_QML` | Activa registros detallados de QML (`--debug-qml`); no inicia un depurador. |
+
+Para las variables booleanas usa `true` o `false` (también se admiten `1` y
+`0`). `--no-offline` y `--no-debug-qml` permiten desactivarlas para una
+ejecución. `EDUESCALE_LOG_DIR` y `EDUESCALE_LOG_FILE` no se pueden usar juntos;
+una opción explícita `--log-dir` o `--log-file` sustituye la variable opuesta.
+
+Las opciones explícitas de línea de comandos prevalecen sobre sus variables.
+Un nivel establecido con `EDUESCALE_LOG_LEVEL` también tiene prioridad sobre
+`--verbose`, `--quiet` y `--debug-qml`. Por ejemplo, en PowerShell:
+
+```powershell
+$env:EDUESCALE_LOG_LEVEL = "DEBUG"
+$env:EDUESCALE_LOG_FORMAT = "json"
+uv run eduescale-gui
+```
+
 En Windows, la ejecución desde el código usa una identidad propia en la barra
 de tareas, separada de la aplicación instalada.
 La aplicación guarda automáticamente la posición y maximización de la ventana,
@@ -252,6 +288,11 @@ usando `structlog` y `logging`. El archivo es `logs/eduescale.log` dentro de
 la ubicación estándar de datos descrita arriba. Se conservan hasta tres archivos rotados
 de 5 MiB, además del archivo activo. Los registros pueden incluir rutas,
 detalles de errores y mensajes de Qt; revísalos antes de compartirlos.
+También se muestran en la salida de errores de la consola disponible, respetando
+`--log-level`. En Windows, el ejecutable gráfico se conecta a la consola del
+proceso que lo inició cuando existe; al abrirlo desde el menú Inicio o el
+Explorador, los registros quedan únicamente en el archivo. Para esperar a que
+termine desde PowerShell, usa `Start-Process -FilePath .\eduescale-gui.exe -ArgumentList '--log-level', 'DEBUG' -NoNewWindow -Wait`.
 No se registran las contraseñas de exportación en los eventos de inicio.
 El botón **Registros**, disponible en todos los pasos, abre un visor de solo lectura que se
 actualiza automáticamente; permite seleccionar el archivo activo o cualquiera
@@ -362,8 +403,9 @@ por cuatro zonas aproximadas de color, en intervalos iguales hasta el tiempo
 máximo, y un círculo en línea recta. Los colores de las zonas y el radio (5 km
 por defecto) se configuran en la capa Áreas alcanzables, y la leyenda los refleja.
 La casilla comienza desactivada y recuerda su último estado al reiniciar.
-La leyenda aparece también en la configuración e informa si falta elegir un
-origen o descargar la red vial. Esta opción no cambia la selección de colegios.
+La leyenda aparece cuando las zonas están dibujadas y la capa Áreas alcanzables
+es visible. Los avisos de cálculo y de red vial se muestran en los ajustes de
+esa capa. Esta opción no cambia la selección de colegios.
 Al seleccionar un colegio con un origen elegido, su ficha muestra la distancia y
 el tiempo estimado de cada método habilitado en las casillas de área, sin
 calcularlos para los demás colegios. Si la red vial no está disponible, se informa
@@ -695,6 +737,19 @@ restablecer la ubicación de grupos y capas a la predeterminada.
 | Ctrl+L / F1 | Registros / Acerca de |
 
 Los atajos de capas no actúan mientras se escribe en un campo de texto.
+
+### Accesibilidad
+
+El selector «Tamaño del texto» del encabezado ofrece 100 %, 125 % y 150 %;
+la elección se conserva al reiniciar. El texto y los controles principales
+se ajustan, pero las etiquetas del mapa base dependen de su proveedor.
+La interfaz sigue la preferencia de alto contraste y los colores del sistema
+cuando está activada, incluso si se eligió el tema claro u oscuro.
+
+Tab y Mayús+Tab permiten recorrer los controles; el foco se destaca en botones,
+campos y selectores. Los botones de navegación del mapa y el aviso de distritos
+se pueden activar con el teclado. En la búsqueda del mapa, ↑ y ↓ recorren los
+resultados, Enter elige el actual y Esc limpia la búsqueda.
 
 ### Herramientas del mapa
 

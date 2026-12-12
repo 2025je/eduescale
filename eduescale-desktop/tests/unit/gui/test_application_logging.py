@@ -10,6 +10,7 @@ from PySide6.QtQuick import QQuickWindow
 from typer.testing import CliRunner
 
 from eduescale.gui import application as app_module
+from eduescale.gui.cli_tools import RuntimeOptions
 
 
 def test_gui_import_defers_excel_and_pdf():
@@ -307,6 +308,7 @@ def test_gui_cli_forwards_tray_flag_and_qt_arguments(
         restore_window=True,
         theme=None,
         offline=False,
+        runtime=RuntimeOptions(),
     )
 
 
@@ -336,7 +338,263 @@ def test_gui_cli_forwards_launch_options(mocker):
         restore_window=False,
         theme="dark",
         offline=True,
+        runtime=RuntimeOptions(),
     )
+
+
+@pytest.mark.parametrize(
+    ("arguments", "environment", "level"),
+    [
+        (["--verbose"], {}, logging.DEBUG),
+        (["--quiet"], {}, logging.WARNING),
+        (["--quiet", "--quiet"], {}, logging.ERROR),
+        (["--debug-qml"], {}, logging.DEBUG),
+        (["--log-level", "error", "--verbose"], {}, logging.ERROR),
+        ([], {"EDUESCALE_LOG_LEVEL": "WARNING"}, logging.WARNING),
+    ],
+)
+def test_gui_cli_resolves_log_level_shortcuts(mocker, arguments, environment, level):
+    main = mocker.patch.object(app_module, "main", return_value=0)
+    result = CliRunner().invoke(app_module.app, arguments, env=environment)
+    assert result.exit_code == 0, result.output
+    assert main.call_args.kwargs["log_level"] == level
+
+
+def test_gui_cli_builds_runtime_options(mocker, tmp_path):
+    main = mocker.patch.object(app_module, "main", return_value=0)
+    result = CliRunner().invoke(
+        app_module.app,
+        [
+            "--log-format",
+            "json",
+            "--no-console-log",
+            "--color",
+            "never",
+            "--data-dir",
+            str(tmp_path / "data"),
+            "--log-dir",
+            str(tmp_path / "logs"),
+            "--debug-qml",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert main.call_args.kwargs["runtime"] == RuntimeOptions(
+        data_dir=(tmp_path / "data").resolve(),
+        log_dir=(tmp_path / "logs").resolve(),
+        log_format="json",
+        console_log=False,
+        color="never",
+        debug_qml=True,
+    )
+
+
+def test_gui_cli_uses_desktop_environment_variables(mocker, tmp_path):
+    main = mocker.patch.object(app_module, "main", return_value=0)
+    result = CliRunner().invoke(
+        app_module.app,
+        [],
+        env={
+            "EDUESCALE_DATA_DIR": str(tmp_path / "data"),
+            "EDUESCALE_LOG_DIR": str(tmp_path / "logs"),
+            "EDUESCALE_THEME": "dark",
+            "EDUESCALE_OFFLINE": "true",
+            "EDUESCALE_DEBUG_QML": "true",
+        },
+    )
+    assert result.exit_code == 0, result.output
+    assert main.call_args.kwargs["runtime"] == RuntimeOptions(
+        data_dir=(tmp_path / "data").resolve(),
+        log_dir=(tmp_path / "logs").resolve(),
+        debug_qml=True,
+    )
+    assert main.call_args.kwargs["offline"] is True
+    assert main.call_args.kwargs["theme"] == "dark"
+    assert main.call_args.kwargs["log_level"] == logging.DEBUG
+
+
+def test_gui_cli_overrides_environment_with_explicit_options(mocker, tmp_path):
+    main = mocker.patch.object(app_module, "main", return_value=0)
+    result = CliRunner().invoke(
+        app_module.app,
+        [
+            "--data-dir",
+            str(tmp_path / "chosen"),
+            "--log-file",
+            str(tmp_path / "chosen.log"),
+            "--theme",
+            "light",
+            "--no-offline",
+            "--no-debug-qml",
+        ],
+        env={
+            "EDUESCALE_DATA_DIR": str(tmp_path / "env"),
+            "EDUESCALE_LOG_DIR": str(tmp_path / "env-logs"),
+            "EDUESCALE_THEME": "dark",
+            "EDUESCALE_OFFLINE": "true",
+            "EDUESCALE_DEBUG_QML": "true",
+        },
+    )
+    assert result.exit_code == 0, result.output
+    assert main.call_args.kwargs["runtime"] == RuntimeOptions(
+        data_dir=(tmp_path / "chosen").resolve(),
+        log_file=(tmp_path / "chosen.log").resolve(),
+    )
+    assert main.call_args.kwargs["offline"] is False
+    assert main.call_args.kwargs["theme"] == "light"
+    assert main.call_args.kwargs["log_level"] == logging.INFO
+
+
+def test_gui_cli_log_dir_overrides_environment_log_file(mocker, tmp_path):
+    main = mocker.patch.object(app_module, "main", return_value=0)
+    result = CliRunner().invoke(
+        app_module.app,
+        ["--log-dir", str(tmp_path / "logs")],
+        env={"EDUESCALE_LOG_FILE": str(tmp_path / "env.log")},
+    )
+    assert result.exit_code == 0, result.output
+    assert main.call_args.kwargs["runtime"].log_dir == (tmp_path / "logs").resolve()
+    assert main.call_args.kwargs["runtime"].log_file is None
+
+
+def test_gui_cli_uses_environment_log_file(mocker, tmp_path):
+    main = mocker.patch.object(app_module, "main", return_value=0)
+    result = CliRunner().invoke(
+        app_module.app, [], env={"EDUESCALE_LOG_FILE": str(tmp_path / "app.log")}
+    )
+    assert result.exit_code == 0, result.output
+    assert main.call_args.kwargs["runtime"].log_file == (tmp_path / "app.log").resolve()
+
+
+@pytest.mark.parametrize("value", ["false", "0"])
+def test_gui_cli_boolean_environment_can_disable_features(mocker, value):
+    main = mocker.patch.object(app_module, "main", return_value=0)
+    result = CliRunner().invoke(
+        app_module.app,
+        [],
+        env={"EDUESCALE_OFFLINE": value, "EDUESCALE_DEBUG_QML": value},
+    )
+    assert result.exit_code == 0, result.output
+    assert main.call_args.kwargs["offline"] is False
+    assert main.call_args.kwargs["runtime"].debug_qml is False
+
+
+@pytest.mark.parametrize(
+    "environment",
+    [
+        {"EDUESCALE_OFFLINE": "invalid"},
+        {"EDUESCALE_DEBUG_QML": "invalid"},
+        {"EDUESCALE_THEME": "invalid"},
+    ],
+)
+def test_gui_cli_rejects_invalid_desktop_environment(mocker, environment):
+    main = mocker.patch.object(app_module, "main")
+    result = CliRunner().invoke(app_module.app, [], env=environment)
+    assert result.exit_code == 2
+    main.assert_not_called()
+
+
+def test_gui_cli_database_environment_and_override(mocker, tmp_path):
+    check = mocker.patch.object(app_module, "run_checks", return_value=0)
+    env_database = tmp_path / "env.sqlite3"
+    explicit_database = tmp_path / "explicit.sqlite3"
+    env_database.touch()
+    explicit_database.touch()
+    runner = CliRunner()
+    env = {"EDUESCALE_DATABASE": str(env_database)}
+
+    result = runner.invoke(app_module.app, ["--check"], env=env)
+    assert result.exit_code == 0, result.output
+    assert check.call_args.args[2] == env_database.resolve()
+
+    result = runner.invoke(
+        app_module.app, ["--check", "--database", str(explicit_database)], env=env
+    )
+    assert result.exit_code == 0, result.output
+    assert check.call_args.args[2] == explicit_database.resolve()
+
+
+def test_gui_cli_rejects_conflicting_log_environment(mocker, tmp_path):
+    main = mocker.patch.object(app_module, "main")
+    result = CliRunner().invoke(
+        app_module.app,
+        [],
+        env={
+            "EDUESCALE_LOG_FILE": str(tmp_path / "app.log"),
+            "EDUESCALE_LOG_DIR": str(tmp_path / "logs"),
+        },
+    )
+    assert result.exit_code == 2
+    main.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["--verbose", "--quiet"],
+        ["--log-file", "a.log", "--log-dir", "logs"],
+        ["--export", "out.xlsx"],
+        ["--print-paths", "--check"],
+    ],
+)
+def test_gui_cli_rejects_conflicting_console_options(mocker, arguments):
+    main = mocker.patch.object(app_module, "main")
+    result = CliRunner().invoke(app_module.app, arguments)
+    assert result.exit_code == 2
+    main.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("flag", "function"),
+    [
+        ("--print-paths", "print_paths"),
+        ("--open-logs", "open_logs"),
+        ("--check", "run_checks"),
+    ],
+)
+def test_gui_cli_console_commands_do_not_start_the_application(mocker, flag, function):
+    main = mocker.patch.object(app_module, "main")
+    command = mocker.patch.object(app_module, function, return_value=3)
+    result = CliRunner().invoke(app_module.app, [flag])
+    assert result.exit_code == 3
+    command.assert_called_once()
+    main.assert_not_called()
+
+
+def test_gui_cli_headless_search_passes_files(mocker, tmp_path):
+    search = tmp_path / "searches.json"
+    search.write_text("{}", encoding="utf-8")
+    database = tmp_path / "schools.sqlite3"
+    database.touch()
+    main = mocker.patch.object(app_module, "main")
+    run = mocker.patch.object(app_module, "run_headless_export", return_value=0)
+    result = CliRunner().invoke(
+        app_module.app,
+        [
+            "--search",
+            str(search),
+            "--export",
+            str(tmp_path / "out.xlsx"),
+            "--database",
+            str(database),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    run.assert_called_once_with(
+        RuntimeOptions(),
+        logging.INFO,
+        search.resolve(),
+        (tmp_path / "out.xlsx").resolve(),
+        database.resolve(),
+    )
+    main.assert_not_called()
+
+
+def test_gui_cli_rejects_invalid_search_file(mocker, tmp_path):
+    result = CliRunner().invoke(
+        app_module.app,
+        ["--search", str(tmp_path / "missing.json"), "--export", "out.xlsx"],
+    )
+    assert result.exit_code == 2
 
 
 @pytest.mark.parametrize(

@@ -48,6 +48,21 @@ from eduescale.infrastructure.persistence.local_database import (
 )
 
 
+def contrast_ratio(first, second):
+    def luminance(color):
+        channels = (color.redF(), color.greenF(), color.blueF())
+        linear = (
+            value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+            for value in channels
+        )
+        return sum(
+            weight * value for weight, value in zip((0.2126, 0.7152, 0.0722), linear)
+        )
+
+    brighter, darker = sorted((luminance(first), luminance(second)), reverse=True)
+    return (brighter + 0.05) / (darker + 0.05)
+
+
 class FakeLocationService(QObject):
     loaded = Signal(str, str, object)
     failed = Signal(str, str, str)

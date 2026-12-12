@@ -521,3 +521,23 @@ def test_system_appearance_changes_only_apply_in_system_mode(
         appearance._system_color_scheme_changed()
     assert view_model.darkTheme is False
     assert changes == [True, False]
+
+
+def test_system_high_contrast_changes_in_all_theme_modes(
+    view_model_components, mocker, qtbot
+):
+    view_model, _, _ = view_model_components
+    appearance = view_model._appearance
+    system_contrast = mocker.patch.object(
+        appearance, "_system_prefers_high_contrast", return_value=True
+    )
+    view_model.setThemeMode("light")
+    with qtbot.waitSignal(view_model.highContrastChanged, timeout=5000):
+        appearance._system_contrast_changed()
+    assert view_model.highContrast is True
+    with qtbot.assertNotEmitted(view_model.highContrastChanged):
+        appearance._system_contrast_changed()
+    system_contrast.return_value = False
+    with qtbot.waitSignal(view_model.highContrastChanged, timeout=5000):
+        appearance._system_contrast_changed()
+    assert view_model.highContrast is False

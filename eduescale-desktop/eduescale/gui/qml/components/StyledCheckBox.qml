@@ -23,7 +23,7 @@ CheckBox {
             : control.checked
             ? EduStyle.Style.primaryColor
             : EduStyle.Style.surfaceColor
-        border.width: 1
+        border.width: control.activeFocus ? 2 : 1
         border.color: control.activeFocus
             ? EduStyle.Style.primaryColor
             : !control.enabled
@@ -36,7 +36,7 @@ CheckBox {
             anchors.centerIn: parent
             visible: control.checked
             text: "✓"
-            color: EduStyle.Style.surfaceColor
+            color: EduStyle.Style.primaryTextColor
             font.pixelSize: 13
             font.weight: Font.Bold
         }

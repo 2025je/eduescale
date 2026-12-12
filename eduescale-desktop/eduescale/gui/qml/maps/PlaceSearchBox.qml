@@ -9,6 +9,7 @@ Item {
     id: search
     required property var map
     property var results: []
+    onResultsChanged: resultsList.currentIndex = results.length ? 0 : -1
 
     height: EduStyle.Style.mapStyleSelectorHeight
     visible: width >= 160
@@ -62,7 +63,7 @@ Item {
         anchors.fill: parent
         enabled: search.map.mapReady
         placeholderText: "Buscar lugar, colegio o coordenadas"
-        rightPadding: clearSearchButton.visible ? 36 : 8
+        rightPadding: clearSearchButton.visible ? clearSearchButton.width + 4 : 8
         Accessible.name: "Buscar lugar en el mapa"
         onTextChanged: if (activeFocus) search.runSearch()
         Keys.onEscapePressed: function(event) {
@@ -74,24 +75,39 @@ Item {
         }
         Keys.onReturnPressed: {
             if (search.results.length)
-                search.choose(search.results[0])
+                search.choose(search.results[resultsList.currentIndex])
+        }
+        Keys.onDownPressed: {
+            if (search.results.length) {
+                resultsList.currentIndex = Math.min(resultsList.currentIndex + 1, search.results.length - 1)
+                resultsList.positionViewAtIndex(resultsList.currentIndex, ListView.Contain)
+            }
+        }
+        Keys.onUpPressed: {
+            if (search.results.length) {
+                resultsList.currentIndex = Math.max(resultsList.currentIndex - 1, 0)
+                resultsList.positionViewAtIndex(resultsList.currentIndex, ListView.Contain)
+            }
         }
 
-        MouseArea {
+        Button {
             id: clearSearchButton
             objectName: "mapPlaceSearchClear"
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            width: 32
-            height: 32
+            width: Math.round(32 * EduStyle.Style.textScale)
+            height: width
             visible: placeSearchField.text.length > 0
-            cursorShape: Qt.PointingHandCursor
-            Accessible.role: Accessible.Button
             Accessible.name: "Limpiar búsqueda"
             onClicked: search.clear()
+            background: Rectangle {
+                color: "transparent"
+                radius: height / 2
+                border.width: clearSearchButton.activeFocus ? 2 : 0
+                border.color: EduStyle.Style.primaryColor
+            }
 
-            MaterialSymbol {
-                anchors.centerIn: parent
+            contentItem: MaterialSymbol {
                 symbolName: "cancel"
                 symbolColor: EduStyle.Style.mutedTextColor
             }
@@ -112,16 +128,19 @@ Item {
 
         ListView {
             id: resultsList
+            objectName: search.map.schoolMode ? "liveMapPlaceSearchList" : "mapPlaceSearchList"
             anchors.fill: parent
             anchors.margins: 1
             clip: true
             model: search.results
             delegate: ItemDelegate {
                 required property var modelData
+                required property int index
                 width: resultsList.width
                 text: modelData.label + "\n" + modelData.subtitle
                 font.pixelSize: EduStyle.Style.bodyFontSize
                 Accessible.name: modelData.label + ", " + modelData.subtitle
+                highlighted: index === resultsList.currentIndex
                 onClicked: search.choose(modelData)
             }
         }

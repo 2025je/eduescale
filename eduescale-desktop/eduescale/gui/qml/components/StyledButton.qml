@@ -36,7 +36,7 @@ Button {
             color: !control.enabled
                 ? EduStyle.Style.disabledTextColor
                 : control.variant === "primary"
-                ? EduStyle.Style.surfaceColor
+                ? EduStyle.Style.primaryTextColor
                 : control.variant === "danger" || control.variant === "quiet"
                 ? EduStyle.Style.dangerColor
                 : EduStyle.Style.textColor
@@ -77,9 +77,7 @@ Button {
             : control.hovered
             ? EduStyle.Style.primarySubtleColor
             : EduStyle.Style.subtleSurfaceColor
-        border.width: control.variant === "quiet"
-            ? 0
-            : control.activeFocus ? 2 : 1
+        border.width: control.activeFocus ? 2 : control.variant === "quiet" ? 0 : 1
         border.color: control.activeFocus
             ? EduStyle.Style.primaryColor
             : !control.enabled

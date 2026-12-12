@@ -207,7 +207,7 @@ ColumnLayout {
                 required property int index
                 required property var modelData
                 width: historyView.width
-                height: 30
+                height: Math.round(30 * EduStyle.Style.textScale)
                 text: (historyItem.index + 1) + ". " + historyItem.modelData.label
                 font.pixelSize: EduStyle.Style.bodyFontSize
                 opacity: historyItem.modelData.done ? 1 : 0.5
@@ -299,7 +299,7 @@ ColumnLayout {
             required property string nodeError
             readonly property bool active: panel.activeId === nodeId
             implicitWidth: tree.width
-            implicitHeight: 30
+            implicitHeight: Math.round(30 * EduStyle.Style.textScale)
 
             DropArea {
                 anchors.fill: parent

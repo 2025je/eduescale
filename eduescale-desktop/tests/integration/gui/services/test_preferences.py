@@ -73,6 +73,10 @@ def test_ui_state_round_trip_and_reject_invalid_values(tmp_path, caplog):
     assert not preferences.save_ui_state("search", "[]")
     assert not preferences.save_ui_state("unexpected", "{}")
     assert not preferences.save_ui_state("export", '{"password":"secret"}')
+    assert preferences.save_ui_state("accessibility", '{"textScale":1.5}')
+    assert preferences.ui_state("accessibility") == '{"textScale":1.5}'
+    assert not preferences.save_ui_state("accessibility", '{"textScale":true}')
+    assert not preferences.save_ui_state("accessibility", '{"textScale":2}')
     assert not preferences.save_ui_state("selectionMap", '{"camera":{"zoom":NaN}}')
     assert not preferences.save_ui_state("search", '{"searches":[{"name":"bad"}]}')
     assert preferences.save_ui_state("schoolVisits", '{"statuses":{"123":"visitado"}}')

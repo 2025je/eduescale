@@ -51,6 +51,7 @@ UI_STATE_FIELDS = {
         "speed",
     },
     "export": {"compressed", "protectedFile", "includeGoogleMaps"},
+    "accessibility": {"textScale"},
     "layerStyles": {
         "schools",
         "districts",
@@ -83,6 +84,15 @@ def _decode_ui_state(section: str, state: str) -> dict:
     data = json.loads(state, parse_constant=_reject_json_constant)
     if not isinstance(data, dict) or data.keys() - UI_STATE_FIELDS[section]:
         raise ValueError("unexpected state fields")
+    if (
+        section == "accessibility"
+        and "textScale" in data
+        and (
+            isinstance(data["textScale"], bool)
+            or data["textScale"] not in (1, 1.25, 1.5)
+        )
+    ):
+        raise ValueError("invalid text scale")
     if section == "search":
         search_fields = {
             "name",

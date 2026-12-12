@@ -146,8 +146,14 @@ def migrate_legacy_data(
     marker.touch(exist_ok=True)
 
 
+def standard_directories() -> tuple[Path, Path]:
+    return (
+        _standard_directory(QStandardPaths.StandardLocation.AppLocalDataLocation),
+        _standard_directory(QStandardPaths.StandardLocation.CacheLocation),
+    )
+
+
 def prepare_standard_paths(settings: QSettings) -> tuple[Path, Path]:
-    data = _standard_directory(QStandardPaths.StandardLocation.AppLocalDataLocation)
-    cache = _standard_directory(QStandardPaths.StandardLocation.CacheLocation)
+    data, cache = standard_directories()
     migrate_legacy_data(legacy_data_directory(), data, cache, settings)
     return data, cache

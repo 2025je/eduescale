@@ -13,8 +13,10 @@ ScrollView {
     objectName: "travelBandsLegend"
     contentWidth: availableWidth
     clip: true
-    visible: legend.map.travelEnabled
+    visible: legend.map.travelEnabled && legend.map.travelHasOrigin
         && legend.map.travelRoadCheckBox.checked && legend.map.travelBandsCheckBox.checked
+        && legend.map.travelBandsReady && legend.map.layerManager
+        && legend.map.layerManager.reachVisible
     z: 5
 
     Loader {
@@ -71,33 +73,8 @@ ScrollView {
                 Label {
                     text: "Alcance aproximado"
                     color: EduStyle.Style.mutedTextColor
-                    font.pixelSize: 11
+                    font.pixelSize: EduStyle.Style.captionFontSize
                     Layout.fillWidth: true
-                }
-                Label {
-                    objectName: "travelBandsStatus"
-                    visible: !legend.map.travelBandsReady
-                    Layout.fillWidth: true
-                    wrapMode: Text.WordWrap
-                    color: EduStyle.Style.mutedTextColor
-                    text: {
-                        const map = legend.map
-                        if (!map.travelHasOrigin)
-                            return "Elige un punto de partida."
-                        if (!map.travelController)
-                            return "El cálculo vial no está disponible."
-                        if (!map.travelController.roadGraph.supported)
-                            return "Las rutas requieren Python 3.12 o superior."
-                        if (!map.travelController.roadGraph.available)
-                            return "Descarga la red vial para calcular las zonas."
-                        if (map.travelMinutes.value > map.travelController.maxRoadAreaMinutes)
-                            return "El máximo por carretera es 120 minutos."
-                        if (map.travelController.busy)
-                            return "Calculando zonas..."
-                        if (map.travelController.status.startsWith("No se pudo"))
-                            return map.travelController.status
-                        return "Esperando cálculo de las zonas..."
-                    }
                 }
             }
         }

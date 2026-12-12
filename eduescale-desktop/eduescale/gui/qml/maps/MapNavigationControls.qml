@@ -11,41 +11,39 @@ Rectangle {
     required property var map
 
     objectName: "mapNavigationControls"
-    implicitWidth: 44
+    implicitWidth: Math.round(44 * EduStyle.Style.textScale)
     implicitHeight: column.implicitHeight + 8
     radius: EduStyle.Style.controlRadius
     color: EduStyle.Style.surfaceColor
-    opacity: 0.94
+    opacity: EduStyle.Style.highContrast ? 1 : 0.94
     border.color: EduStyle.Style.borderColor
     z: 5
 
-    component NavButton: Rectangle {
+    component NavButton: Button {
         id: navButton
         required property string glyph
         required property string tip
-        signal clicked
 
-        implicitWidth: 36
-        implicitHeight: 32
-        radius: EduStyle.Style.controlRadius
-        color: buttonArea.containsMouse ? EduStyle.Style.borderColor : "transparent"
-        Accessible.role: Accessible.Button
+        implicitWidth: Math.round(36 * EduStyle.Style.textScale)
+        implicitHeight: Math.round(32 * EduStyle.Style.textScale)
         Accessible.name: tip
+        hoverEnabled: true
 
-        Label {
-            anchors.centerIn: parent
+        contentItem: Label {
             text: navButton.glyph
             color: EduStyle.Style.textColor
-            font.pixelSize: 18
+            font.pixelSize: Math.round(18 * EduStyle.Style.textScale)
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
         }
-
-        MouseArea {
-            id: buttonArea
+        background: Rectangle {
             anchors.fill: parent
-            hoverEnabled: true
-            onClicked: navButton.clicked()
+            radius: EduStyle.Style.controlRadius
+            color: navButton.hovered ? EduStyle.Style.subtleSurfaceColor : "transparent"
+            border.width: navButton.activeFocus ? 2 : 0
+            border.color: EduStyle.Style.primaryColor
         }
-        ToolTip.visible: buttonArea.containsMouse
+        ToolTip.visible: hovered || activeFocus
         ToolTip.text: tip
         ToolTip.delay: 500
     }
@@ -104,13 +102,18 @@ Rectangle {
             implicitHeight: 36
             Accessible.role: Accessible.Button
             Accessible.name: "Brújula: restablecer el norte"
+            activeFocusOnTab: true
+            Accessible.onPressAction: controls.map.resetBearing()
+            Keys.onSpacePressed: controls.map.resetBearing()
+            Keys.onReturnPressed: controls.map.resetBearing()
+            Keys.onEnterPressed: controls.map.resetBearing()
 
             Rectangle {
                 anchors.fill: parent
                 radius: width / 2
                 color: "transparent"
-                border.color: EduStyle.Style.borderColor
-                border.width: 1
+                border.color: compass.activeFocus ? EduStyle.Style.primaryColor : EduStyle.Style.borderColor
+                border.width: compass.activeFocus ? 2 : 1
             }
 
             // La aguja apunta al norte: gira al revés que el mapa.
@@ -175,7 +178,7 @@ Rectangle {
                 }
                 onClicked: if (!dragged) controls.map.resetBearing()
             }
-            ToolTip.visible: compassArea.containsMouse
+            ToolTip.visible: compassArea.containsMouse || compass.activeFocus
             ToolTip.text: "Arrastre para girar; clic para ir al norte"
             ToolTip.delay: 500
         }

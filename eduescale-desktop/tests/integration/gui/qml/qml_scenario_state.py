@@ -103,6 +103,9 @@ def run(qtbot):
             timeout=5000,
         )
         assert QMetaObject.invokeMethod(window, "saveUiStateOnExit")
+        assert QMetaObject.invokeMethod(
+            child("textScaleSelector"), "activated", Q_ARG(int, 1)
+        )
         assert "never-persist-this" not in view_model.loadUiState("export")
         saved = json.loads(view_model.loadUiState("selectionMap"))
         assert saved["camera"] is not None, (
@@ -110,6 +113,8 @@ def run(qtbot):
             qml_value(district_map, "savedCamera"),
         )
     else:
+        assert window.property("textScale") == 1.25
+        assert child("textScaleSelector").property("currentText") == "125%"
         assert (window.width(), window.height()) == (1030, 700)
         assert public.property("checked")
         assert primary.property("checked")

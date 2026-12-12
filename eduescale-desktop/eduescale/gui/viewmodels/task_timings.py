@@ -36,9 +36,16 @@ def _reverse_lines(path: Path):
 class TaskTimingsViewModel(QObject):
     contentChanged = Signal()
 
-    def __init__(self, directory: Path, parent: QObject | None = None):
+    def __init__(
+        self,
+        directory: Path,
+        parent: QObject | None = None,
+        *,
+        file_name: str = LOG_FILE_NAME,
+    ):
         super().__init__(parent)
         self._directory = directory
+        self._file_name = file_name
         self._content = ""
         self._error = ""
         self._signature: tuple[tuple[int, int, int] | None, ...] | None = None
@@ -80,8 +87,8 @@ class TaskTimingsViewModel(QObject):
 
     @Slot()
     def refresh(self) -> None:
-        paths = [self._directory / LOG_FILE_NAME] + [
-            self._directory / f"{LOG_FILE_NAME}.{i}"
+        paths = [self._directory / self._file_name] + [
+            self._directory / f"{self._file_name}.{i}"
             for i in range(1, LOG_BACKUP_COUNT + 1)
         ]
         try:

@@ -92,8 +92,8 @@ Frame {
             StyledButton {
                 objectName: "showAllSavedSearchesButton"
                 labelObjectName: "searchCountLabel"
-                implicitWidth: 138
-                implicitHeight: 34
+                implicitWidth: Math.round(138 * EduStyle.Style.textScale)
+                implicitHeight: Math.round(34 * EduStyle.Style.textScale)
                 padding: 6
                 iconName: "list"
                 text: "Ver todas (" + root.searchModel.count + ")"
@@ -133,7 +133,7 @@ Frame {
                 Layout.preferredWidth: 96
                 Layout.minimumWidth: 88
                 Layout.maximumWidth: 104
-                implicitHeight: 40
+                implicitHeight: Math.round(40 * EduStyle.Style.textScale)
                 padding: 4
                 font.pixelSize: EduStyle.Style.smallFontSize
                 iconName: "delete_sweep"
@@ -255,7 +255,7 @@ Frame {
                             objectName: "removeSavedSearch_" + searchDelegate.index
                             text: "Quitar"
                             variant: "quiet"
-                            implicitHeight: 32
+                            implicitHeight: Math.round(32 * EduStyle.Style.textScale)
                             font.pixelSize: EduStyle.Style.smallFontSize
                             padding: 4
                             enabled: !root.operationRunning
@@ -397,7 +397,7 @@ Frame {
                         StyledButton {
                             text: "Quitar"
                             variant: "quiet"
-                            implicitHeight: 32
+                            implicitHeight: Math.round(32 * EduStyle.Style.textScale)
                             font.pixelSize: EduStyle.Style.smallFontSize
                             padding: 4
                             enabled: !root.operationRunning

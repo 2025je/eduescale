@@ -5,6 +5,7 @@ import sqlite3
 import sys
 from collections.abc import Callable
 from enum import Enum
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -52,6 +53,16 @@ from eduescale.gui.adapters.resources import resource_path, resource_url
 from eduescale.gui.adapters.standard_paths import prepare_standard_paths
 from eduescale.gui.adapters.system_tray import create_system_tray
 from eduescale.gui.adapters.travel_time import TravelTimes
+from eduescale.gui.cli_tools import (
+    RuntimeOptions,
+    apply_debug_qml,
+    logging_options,
+    open_logs,
+    print_paths,
+    run_checks,
+    run_headless_export,
+    use_data_directory,
+)
 from eduescale.gui.contracts.ports import (
     DistrictMapCatalogPort,
     DownloadRunnerPort,
@@ -125,6 +136,7 @@ def configure_source_app_id() -> None:
 class ApplicationContainer(containers.DeclarativeContainer):
     offline_mode = providers.Object(False)
     initial_theme: providers.Object[str | None] = providers.Object(None)
+    log_path: providers.Object[Path | None] = providers.Object(None)
     settings = providers.Singleton(QSettings)
     location_gateway = providers.Singleton(ESCALELocationProvider)
     location_service = providers.Factory(
@@ -234,6 +246,7 @@ class ApplicationContainer(containers.DeclarativeContainer):
         basemap=basemap,
         offline_mode=offline_mode,
         initial_theme=initial_theme,
+        log_path=log_path,
     )
 
 
@@ -326,10 +339,12 @@ def create_view_model(
     *,
     offline_mode: bool = False,
     initial_theme: str | None = None,
+    log_path: Path | None = None,
 ) -> SchoolFinderViewModel:
     container = ApplicationContainer()
     container.offline_mode.override(providers.Object(offline_mode))
     container.initial_theme.override(providers.Object(initial_theme))
+    container.log_path.override(providers.Object(log_path))
     if location_service is not None:
         container.location_service.override(providers.Object(location_service))
     if download_runner is not None:
@@ -383,7 +398,10 @@ def main(
     restore_window: bool = True,
     theme: str | None = None,
     offline: bool = False,
+    runtime: RuntimeOptions | None = None,
 ) -> int:
+    runtime = runtime or RuntimeOptions()
+    apply_debug_qml(runtime)
     startup_timer = TaskTimer("Iniciar interfaz")
     qSetMessagePattern(QT_MESSAGE_PATTERN)
     previous_qt_handler = qInstallMessageHandler(log_qt_message)
@@ -397,7 +415,10 @@ def main(
         application.setApplicationName("EduEscale")
         application.setApplicationDisplayName("Buscador de colegios - ESCALE")
         try:
-            data_directory, cache_directory = prepare_standard_paths(QSettings())
+            if runtime.data_dir is not None:
+                data_directory, cache_directory = use_data_directory(runtime.data_dir)
+            else:
+                data_directory, cache_directory = prepare_standard_paths(QSettings())
         except (OSError, sqlite3.Error) as error:
             startup_timer.finish("Fallida")
             LOGGER.exception("Could not migrate application data.")
@@ -408,7 +429,7 @@ def main(
             )
             return 1
         set_application_directories(data_directory, cache_directory)
-        log_path = configure_logging(level=log_level)
+        log_path = configure_logging(**logging_options(runtime, log_level))
         LOGGER.info("Starting EduEscale; log file: %s", log_path)
         if not configure_application_font(application):
             startup_timer.finish("Fallida")
@@ -424,7 +445,9 @@ def main(
         view_model = (
             view_model_factory()
             if view_model_factory is not None
-            else create_view_model(offline_mode=offline, initial_theme=theme)
+            else create_view_model(
+                offline_mode=offline, initial_theme=theme, log_path=log_path
+            )
         )
         tray = create_system_tray(application, view_model) if tray_enabled else None
         engine.setInitialProperties(
@@ -514,6 +537,17 @@ class Theme(str, Enum):
     dark = "dark"
 
 
+class LogFormat(str, Enum):
+    text = "text"
+    json = "json"
+
+
+class ColorChoice(str, Enum):
+    auto = "auto"
+    always = "always"
+    never = "never"
+
+
 def _show_version(value: bool) -> None:
     if value:
         typer.echo(f"EduEscale {eduescale_application_version()}")
@@ -537,11 +571,128 @@ def launch(
         ),
     ] = False,
     log_level: Annotated[
-        LogLevel,
+        LogLevel | None,
         typer.Option(
-            "--log-level", case_sensitive=False, help="Nivel de los registros."
+            "--log-level",
+            case_sensitive=False,
+            envvar="EDUESCALE_LOG_LEVEL",
+            help="Nivel de los registros (por defecto, INFO).",
         ),
-    ] = LogLevel.info,
+    ] = None,
+    verbose: Annotated[
+        bool,
+        typer.Option("--verbose", help="Equivale a --log-level DEBUG."),
+    ] = False,
+    quiet: Annotated[
+        int,
+        typer.Option(
+            "--quiet",
+            count=True,
+            help="Muestra solo advertencias; repetido, errores y fallos críticos.",
+        ),
+    ] = 0,
+    log_format: Annotated[
+        LogFormat,
+        typer.Option(
+            "--log-format",
+            case_sensitive=False,
+            envvar="EDUESCALE_LOG_FORMAT",
+            help="Formato de los registros en consola.",
+        ),
+    ] = LogFormat.text,
+    log_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--log-file",
+            dir_okay=False,
+            resolve_path=True,
+            envvar="EDUESCALE_LOG_FILE",
+            help="Archivo de registro de esta ejecución.",
+        ),
+    ] = None,
+    log_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--log-dir",
+            file_okay=False,
+            resolve_path=True,
+            envvar="EDUESCALE_LOG_DIR",
+            help="Carpeta de registros de esta ejecución.",
+        ),
+    ] = None,
+    no_console_log: Annotated[
+        bool,
+        typer.Option("--no-console-log", help="Escribir registros solo en archivo."),
+    ] = False,
+    color: Annotated[
+        ColorChoice,
+        typer.Option(
+            "--color",
+            case_sensitive=False,
+            envvar="EDUESCALE_COLOR",
+            help="Color en la consola; auto respeta NO_COLOR.",
+        ),
+    ] = ColorChoice.auto,
+    data_dir: Annotated[
+        Path | None,
+        typer.Option(
+            "--data-dir",
+            file_okay=False,
+            resolve_path=True,
+            envvar="EDUESCALE_DATA_DIR",
+            help="Datos, caché y configuración aislados en esta carpeta.",
+        ),
+    ] = None,
+    debug_qml: Annotated[
+        bool,
+        typer.Option(
+            "--debug-qml/--no-debug-qml",
+            envvar="EDUESCALE_DEBUG_QML",
+            help="Registrar mensajes detallados de QML.",
+        ),
+    ] = False,
+    print_paths_only: Annotated[
+        bool,
+        typer.Option("--print-paths", help="Mostrar las rutas usadas y salir."),
+    ] = False,
+    check: Annotated[
+        bool,
+        typer.Option("--check", help="Diagnosticar el entorno y salir."),
+    ] = False,
+    open_logs_only: Annotated[
+        bool,
+        typer.Option("--open-logs", help="Abrir la carpeta de registros y salir."),
+    ] = False,
+    search: Annotated[
+        Path | None,
+        typer.Option(
+            "--search",
+            exists=True,
+            dir_okay=False,
+            resolve_path=True,
+            help="Búsquedas JSON portables para ejecutar sin interfaz.",
+        ),
+    ] = None,
+    export: Annotated[
+        Path | None,
+        typer.Option(
+            "--export",
+            dir_okay=False,
+            resolve_path=True,
+            help="Destino .xlsx, .pdf o .eduescale de --search.",
+        ),
+    ] = None,
+    database: Annotated[
+        Path | None,
+        typer.Option(
+            "--database",
+            exists=True,
+            dir_okay=False,
+            resolve_path=True,
+            envvar="EDUESCALE_DATABASE",
+            help="Base offline para --search o --check.",
+        ),
+    ] = None,
     start_minimized: Annotated[
         bool,
         typer.Option("--start-minimized", help="Iniciar minimizada o en la bandeja."),
@@ -549,7 +700,10 @@ def launch(
     theme: Annotated[
         Theme | None,
         typer.Option(
-            "--theme", case_sensitive=False, help="Tema inicial de esta ejecución."
+            "--theme",
+            case_sensitive=False,
+            envvar="EDUESCALE_THEME",
+            help="Tema inicial de esta ejecución.",
         ),
     ] = None,
     no_restore_window: Annotated[
@@ -562,19 +716,78 @@ def launch(
     offline: Annotated[
         bool,
         typer.Option(
-            "--offline", help="Desactivar las funciones de red de la aplicación."
+            "--offline/--no-offline",
+            envvar="EDUESCALE_OFFLINE",
+            help="Desactivar las funciones de red de la aplicación.",
         ),
     ] = False,
 ) -> None:
+    if verbose and quiet:
+        raise typer.BadParameter("--verbose y --quiet no se pueden combinar.")
+    if log_file is not None and log_dir is not None:
+        file_source = ctx.get_parameter_source("log_file")
+        dir_source = ctx.get_parameter_source("log_dir")
+        if (
+            file_source is not None
+            and file_source.name == "COMMANDLINE"
+            and dir_source is not None
+            and dir_source.name == "ENVIRONMENT"
+        ):
+            log_dir = None
+        elif (
+            dir_source is not None
+            and dir_source.name == "COMMANDLINE"
+            and file_source is not None
+            and file_source.name == "ENVIRONMENT"
+        ):
+            log_file = None
+        else:
+            raise typer.BadParameter("--log-file y --log-dir no se pueden combinar.")
+    if (search is None) != (export is None):
+        raise typer.BadParameter("--search y --export deben usarse juntos.")
+    modes = [print_paths_only, check, open_logs_only, search is not None]
+    if sum(modes) > 1:
+        raise typer.BadParameter(
+            "--print-paths, --check, --open-logs y --search son excluyentes."
+        )
+    if log_level is not None:
+        level_name = log_level.value
+    elif quiet:
+        level_name = ("WARNING", "ERROR", "CRITICAL")[min(quiet, 3) - 1]
+    elif verbose or debug_qml:
+        level_name = "DEBUG"
+    else:
+        level_name = "INFO"
+    level = getattr(logging, level_name)
+    runtime = RuntimeOptions(
+        data_dir=data_dir,
+        log_dir=log_dir,
+        log_file=log_file,
+        log_format=log_format.value,
+        console_log=not no_console_log,
+        color=color.value,
+        debug_qml=debug_qml,
+    )
+    if print_paths_only:
+        raise typer.Exit(code=print_paths(runtime))
+    if open_logs_only:
+        raise typer.Exit(code=open_logs(runtime))
+    if check:
+        raise typer.Exit(code=run_checks(runtime, level, database))
+    if search is not None and export is not None:
+        raise typer.Exit(
+            code=run_headless_export(runtime, level, search, export, database)
+        )
     raise typer.Exit(
         code=main(
             tray_enabled=tray,
             qt_arguments=[sys.argv[0], *ctx.args],
-            log_level=getattr(logging, log_level.value),
+            log_level=level,
             start_minimized=start_minimized,
             restore_window=not no_restore_window,
             theme=theme.value if theme is not None else None,
             offline=offline,
+            runtime=runtime,
         )
     )
 

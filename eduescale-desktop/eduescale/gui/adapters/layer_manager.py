@@ -38,6 +38,7 @@ from eduescale.gui.adapters.maplibre_layers import (
     seed_default_layers,
 )
 from eduescale.gui.services.preferences import DesktopPreferencesPort
+from eduescale.infrastructure.runtime.type_guard import conforms
 
 LOGGER = logging.getLogger(__name__)
 _HISTORY_LIMIT = 100
@@ -144,6 +145,15 @@ class LayerManagerController(QObject):
     @Property(bool, notify=schoolsVisibleChanged)  # type: ignore[arg-type]
     def schoolsVisible(self) -> bool:
         return self._schools_visible
+
+    @Property(bool, notify=activeChanged)  # type: ignore[arg-type]
+    def reachVisible(self) -> bool:
+        return any(
+            layer.metadata.get("builtin") == "reach"
+            and layer.opacity > 0
+            and self._manager.effective_visibility(layer.id)
+            for layer in self._manager.layers()
+        )
 
     @Property(bool, notify=historyChanged)  # type: ignore[arg-type]
     def canUndo(self) -> bool:
@@ -355,8 +365,8 @@ class LayerManagerController(QObject):
                 filters = json.loads(filters_json or "[]")
             except ValueError as error:
                 raise LayerError("Los filtros no son JSON válido") from error
-            if not isinstance(filters, list):
-                raise LayerError("Los filtros deben ser una lista")
+            if not conforms(filters, list[dict[str, Any]]):
+                raise LayerError("Los filtros deben ser una lista de objetos")
             self._manager.set_filters(layer_id, filters)
 
         self._run(apply, label=f"Filtros de «{self._name(layer_id)}»")
@@ -478,7 +488,7 @@ class LayerManagerController(QObject):
             views = json.loads(self._preferences.ui_state("savedViews")).get("views")
         except ValueError:
             return []
-        return views if isinstance(views, list) else []
+        return views if conforms(views, list[dict[str, Any]]) else []
 
     def _write_views(self, views: list[dict[str, Any]]) -> bool:
         saved = self._preferences.save_ui_state(
@@ -507,7 +517,7 @@ class LayerManagerController(QObject):
         state = self._manager.to_dict()
         view = {
             "name": name,
-            "camera": camera if isinstance(camera, dict) else {},
+            "camera": camera if conforms(camera, dict[str, Any]) else {},
             "tree": state["tree"],
             "active": state.get("active"),
         }

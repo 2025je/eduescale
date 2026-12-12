@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Controls
+import EduEscale.Gui.Styles 1.0 as EduStyle
 
 // El listado de distritos del alcance queda minimizado como aviso sobre el mapa.
-Rectangle {
+Button {
     id: chip
     property int count: 0
     signal requested()
@@ -10,28 +11,24 @@ Rectangle {
     objectName: "travelDistrictSuggestionsChip"
     z: 50
     width: chipRow.implicitWidth + 28
-    height: 40
-    radius: 20
-    color: "#D97706"
-    border.color: "#FFFFFF"
-    border.width: 2
-    Accessible.role: Accessible.Button
+    height: Math.round(40 * EduStyle.Style.textScale)
     Accessible.name: "Ver distritos dentro del área de alcance"
+    onClicked: chip.requested()
 
-    SequentialAnimation on opacity {
-        running: chip.visible
-        loops: Animation.Infinite
-        NumberAnimation { to: 0.65; duration: 700 }
-        NumberAnimation { to: 1; duration: 700 }
+    background: Rectangle {
+        radius: height / 2
+        color: EduStyle.Style.highContrast ? EduStyle.Style.primaryColor : "#9A5000"
+        border.color: chip.activeFocus ? EduStyle.Style.textColor : EduStyle.Style.surfaceColor
+        border.width: 2
     }
 
-    Row {
+    contentItem: Row {
         id: chipRow
         anchors.centerIn: parent
         spacing: 8
         Label {
             text: "⚠"
-            color: "#FFFFFF"
+            color: EduStyle.Style.highContrast ? EduStyle.Style.primaryTextColor : "#FFFFFF"
             font.bold: true
             anchors.verticalCenter: parent.verticalCenter
         }
@@ -39,15 +36,10 @@ Rectangle {
             text: chip.count > 0
                 ? chip.count + " distritos en el alcance"
                 : "Distritos del alcance"
-            color: "#FFFFFF"
+            color: EduStyle.Style.highContrast ? EduStyle.Style.primaryTextColor : "#FFFFFF"
             font.bold: true
             anchors.verticalCenter: parent.verticalCenter
         }
     }
 
-    MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
-        onClicked: chip.requested()
-    }
 }

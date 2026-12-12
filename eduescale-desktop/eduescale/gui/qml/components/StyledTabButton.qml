@@ -36,6 +36,8 @@ TabButton {
                 : control.hovered
                 ? EduStyle.Style.primarySubtleColor
                 : "transparent"
+            border.width: control.activeFocus ? 2 : 0
+            border.color: EduStyle.Style.primaryColor
         }
 
         Rectangle {

@@ -209,7 +209,7 @@ Item {
                     clip: true
                     delegate: Rectangle {
                         required property string display
-                        implicitHeight: 34
+                        implicitHeight: Math.round(34 * root.window.textScale)
                         implicitWidth: 100
                         color: root.window.primarySubtleColor
                         Label {
@@ -238,16 +238,20 @@ Item {
                     boundsBehavior: Flickable.StopAtBounds
                     model: root.window.viewModel.schoolTable
                     columnWidthProvider: function(column) {
-                        return root.window.viewModel.schoolTable.columnWidth(column)
+                        return Math.round(root.window.viewModel.schoolTable.columnWidth(column) * root.window.textScale)
                     }
-                    rowHeightProvider: function() { return 32 }
+                    rowHeightProvider: function() { return Math.round(32 * root.window.textScale) }
+                    Connections {
+                        target: root.window
+                        function onTextScaleChanged() { schoolTableView.forceLayout() }
+                    }
                     ScrollBar.vertical: StyledScrollBar {}
                     ScrollBar.horizontal: StyledScrollBar {}
                     delegate: Rectangle {
                         required property int row
                         required property int column
                         required property string display
-                        implicitHeight: 32
+                        implicitHeight: Math.round(32 * root.window.textScale)
                         implicitWidth: 100
                         color: row === schoolTableView.selectedRow
                             ? root.window.primarySubtleHoverColor

@@ -40,7 +40,7 @@ def test_map_loads_track_independent_outcomes_and_shutdown(tmp_path, caplog):
 def test_timings_persist_in_actual_log_and_are_read_after_restart(tmp_path):
     logger = logging.getLogger("eduescale")
     original_level = logger.level
-    log_path = configure_logging(tmp_path)
+    log_path = configure_logging(tmp_path, console=False)
     handler = next(
         h
         for h in logger.handlers
