@@ -10,6 +10,25 @@ import java.util.Base64
 
 class EduEscaleSchoolReaderTest {
     @Test
+    fun readsOptionalBaseDistrictAndRejectsInvalidCoordinates() {
+        val schools = mutableListOf<EduEscaleSchool>()
+        val origin = """"distrito_base":{"nombre":"Lima · Lima · Lima","latitud":-12.0,"longitud":-77.0,"criterio":"Plaza de Armas"}"""
+        val document = """{"formato":"eduescale","version":1,$origin,"colegios":[]}"""
+        val parsed = EduEscaleSchoolReader.read(StringReader(document), schools::clear, schools::add)
+        assertEquals(EduEscaleBaseDistrict("Lima · Lima · Lima", -12.0, -77.0, "Plaza de Armas"), parsed.baseDistrict)
+        assertThrows(IllegalArgumentException::class.java) {
+            EduEscaleSchoolReader.read(StringReader(document.replace("-12.0", "91")), schools::clear, schools::add)
+        }
+        val old =
+            EduEscaleSchoolReader.read(
+                StringReader("""{"formato":"eduescale","version":1,"colegios":[]}"""),
+                schools::clear,
+                schools::add,
+            )
+        assertEquals(null, old.baseDistrict)
+    }
+
+    @Test
     fun readsRecordsWithoutMobilePresentationTypes() {
         val schools = mutableListOf<EduEscaleSchool>()
         val document =

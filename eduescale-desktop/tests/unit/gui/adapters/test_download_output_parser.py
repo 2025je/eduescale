@@ -41,6 +41,7 @@ def test_parses_total_and_progress_metrics():
         failed=4,
         resumed=1,
         retried=3,
+        accepted=50,
     )
 
 

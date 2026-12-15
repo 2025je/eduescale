@@ -285,9 +285,13 @@ uv run python -m scripts.maintenance.compile_resources
 
 El segundo comando genera los scripts del mapa y de Turf en un directorio
 temporal y actualiza los avisos en el recurso compilado, sin modificar el JSON
-del repositorio. La aplicación ejecutada desde el código fuente y los
+del repositorio. Comprueba que los QML y archivos `qmldir` estén declarados en
+el manifiesto y guarda una huella de las fuentes y del recurso compilado.
+La aplicación ejecutada desde el código fuente y los
 builds directos de wheel utilizan el `resources.rcc` existente; si cambian las
-dependencias, ejecuta el comando anterior primero. El build oficial de Windows
+dependencias, ejecuta el comando anterior primero. Los builds directos advierten
+si la huella no coincide o no puede verificarse, pero no bloquean el empaquetado.
+El build oficial de Windows
 con Nox lo ejecuta automáticamente en su entorno de empaquetado.
 
 Para crear el paquete fuente y un wheel a partir de él, ejecuta `uv build`
@@ -474,7 +478,15 @@ Antes de ejecutar una búsqueda o generar una exportación, EduEscale muestra un
 resumen de las ubicaciones, gestiones y niveles que se procesarán para que puedas
 confirmar o cancelar. Al pulsar **Ejecutar búsqueda**, solo se consultan y
 guardan temporalmente los resultados; no se crean archivos de exportación. Al
-finalizar, usa **Exportar Excel**,
+finalizar, el resumen de calidad indica los colegios sin coordenadas válidas y
+los registros idénticos repetidos (descartados durante la descarga o conservados
+en la base local). Las coincidencias de la descarga pueden deberse a filtros
+superpuestos. Para búsquedas offline también advierte si la base lleva siete días
+sin actualizarse o si no se conoce su fecha. Esa fecha corresponde a la base, no
+a cada colegio; la fecha individual no está disponible. Las advertencias no
+bloquean la exportación.
+
+Usa **Exportar Excel**,
 **Exportar PDF** o **Exportar .eduescale** para abrir un diálogo y elegir la
 carpeta y el nombre del archivo; se sugiere la última carpeta utilizada y un
 nombre predeterminado. Al confirmar, se genera únicamente el formato elegido y
@@ -486,13 +498,34 @@ distrito y, dentro de cada hoja, una tabla por cada nivel presente.
 Cada tabla indica el nivel y el distrito en su cabecera;
 sus columnas incluyen nombre del colegio, dirección, localidad, centro poblado
 (CP), turno, alumnos y secciones. La primera columna indica el orden de los
-colegios dentro de cada tabla, empezando en 1. Departamento, provincia y distrito solo
-aparecen en la cabecera de la tabla. En la confirmación de Excel o PDF se puede
+colegios dentro de cada tabla, empezando en 1. En Excel, departamento, provincia
+y distrito aparecen en la cabecera de cada tabla. En la confirmación de Excel o PDF se puede
 marcar **Añadir ubicación en Google Maps** para agregar un enlace por colegio a
 cada tabla; la celda queda vacía si faltan coordenadas válidas. La opción está
 desmarcada por defecto. El Excel se prepara en orientación horizontal y ajustado al ancho de página.
-El PDF conserva esta organización; cuando una tabla continúa en otra página,
-repite sus encabezados y mantiene cada fila de colegio completa.
+El PDF agrupa las tablas bajo títulos jerárquicos de departamento, provincia y
+distrito; cada tabla indica únicamente su nivel y gestión. Cuando una tabla
+continúa en otra página, repite sus encabezados, pero no los títulos geográficos,
+y mantiene cada fila completa. Las tablas y el título de cada distrito comparten
+un color, distinto al de otros distritos.
+
+Si los datos exportados contienen colegios con varios niveles, Excel añade la
+hoja **Varios niveles** y el PDF incluye un resumen antes del detalle. El resumen
+solo muestra los niveles presentes en la exportación y relaciona registros con
+código local, ubicación, nombre y gestión coincidentes; no agrupa por nombre
+cuando falta el código local.
+
+Antes de exportar desde la interfaz, pulsa **Elegir distrito base** sobre el
+mapa de resultados y haz clic en un distrito. Sus límites se muestran en el
+mapa. También puedes elegirlo en la capa **Origen**. Se usa su Plaza de Armas
+registrada; si no está disponible, se usa una localidad homónima o un punto interior, indicando
+el criterio empleado. Excel y PDF incluyen una lista de colegios ordenados por
+distancia desde ese origen. Puedes elegir línea recta o carretera; para esta
+última se usa el transporte configurado en el mapa y es necesario descargar la
+red vial. En el PDF la lista comienza en una página vertical nueva después del
+detalle horizontal. Los colegios sin coordenadas o sin ruta aparecen al final de
+la lista. El archivo
+`.eduescale` conserva el distrito base para que Android pueda usarlo en rutas.
 
 El botón **Historial** muestra las últimas 50 exportaciones y sus metadatos:
 fecha, formato, nombre del archivo, estado y resumen de filtros. No conserva
@@ -514,6 +547,12 @@ importadores de versiones anteriores. Por ejemplo,
 {
   "formato": "eduescale",
   "version": 1,
+  "distrito_base": {
+    "nombre": "Iquitos · Maynas · Loreto",
+    "latitud": -3.749,
+    "longitud": -73.253,
+    "criterio": "Plaza de Armas registrada en OpenStreetMap dentro del distrito."
+  },
   "metadatos": {
     "generado_en": "2026-11-11T17:00:00Z",
     "cantidad_colegios": 1,
@@ -615,7 +654,10 @@ Internet y conservan la atribución de cada proveedor en el mapa.
 El botón **Mapa offline** junto al selector extrae de Protomaps un único archivo
 PMTiles de Perú (zoom máximo 4–14, 10 por defecto; aprox. 5 MB en z8, 25 MB en
 z10, 110 MB en z12 y 450 MB en z14), más tipografías y sprites, en la carpeta de
-datos de la aplicación. Durante la extracción se rechazan directorios PMTiles
+datos de la aplicación. Las descargas de tipografías y sprites reintentan hasta
+tres veces ante fallos de conexión y errores HTTP 429 o 5xx, con espera creciente,
+`Retry-After` limitado a 30 segundos y cancelación durante la espera.
+Durante la extracción se rechazan directorios PMTiles
 corruptos o con más de un millón de entradas. Al terminar aparecen los estilos «Offline · Claro /
 Oscuro / Grises», que se leen mediante el esquema propio `eduescale-map://` de
 Qt WebEngine, sin servidor ni puertos. Por encima del zoom descargado el mapa se
@@ -655,12 +697,37 @@ datos geográficos, `scripts/fixtures/` para el contrato compartido y
 `scripts/maintenance/` para dependencias y recursos externos.
 
 ```powershell
-uv run --group mapdata python scripts/geo/build_district_map.py .\DISTRITO.gpkg
+uv run --group mapdata python scripts/geo/build_district_map.py .\DISTRITO.gpkg `
+  --source-provider INEI --source-url https://ide.inei.gob.pe/files/Distrito.rar `
+  --source-version "Actualizado al 2023"
 ```
 
-El generador también crea `eduescale/gui/assets/districts_map_hierarchy.json`
-con los límites disueltos por departamento y provincia que usa la navegación
-por etapas del mapa. Después, genera las teselas vectoriales de límites y el
+Indica esos valores solo si corresponden al GeoPackage utilizado. También se
+puede indicar `--source-date AAAA-MM-DD` si se conoce la fecha de la fuente;
+los datos omitidos quedan como desconocidos, no se asume la versión de 2023.
+La sección **Acerca de → Datos geográficos** muestra la fuente, versión, fecha
+de la fuente y fecha de generación de los límites y plazas; los valores no
+disponibles aparecen como desconocidos.
+
+El generador no modifica los recursos publicados: escribe los candidatos
+`build/geographic-update/districts_map.json` y `districts_map_hierarchy.json`,
+además de `districts_changes.json`. El informe enumera por UBIGEO los distritos
+añadidos, eliminados y con geometría modificada respecto a los límites publicados.
+La comparación es topológica: ignora el orden y orientación de los anillos;
+las geometrías inválidas se reparan para compararlas y se enumeran en el informe.
+Solo compara los límites simplificados generados, no la geometría original del
+GeoPackage. Se puede usar `--baseline`, `--output`, `--hierarchy-output` y
+`--report` para elegir la referencia y los archivos candidatos. Los dos
+límites aproximados se incorporan mientras la fuente no contenga sus UBIGEO.
+El informe incluye las huellas SHA-256 de la referencia y del candidato para
+identificar exactamente los archivos comparados.
+
+Revisa el informe y la cobertura frente a ESCALE antes de publicar. Una vez
+aprobados los cambios, copia manualmente ambos candidatos a
+`eduescale/gui/assets/`, actualiza la cobertura y plazas si corresponde y
+revisa las validaciones de recuento actuales. La comparación no actualiza las
+teselas, el índice ni las plazas automáticamente. Después, genera las teselas
+vectoriales de límites y el
 índice liviano que carga el mapa (no requiere servidor ni conexión):
 
 ```powershell
@@ -672,6 +739,21 @@ distritos hasta el zoom 10, unos 5 MB) y `eduescale/gui/assets/boundaries_index.
 (geometría simplificada, usada para ajustar la cámara, los puntos de origen y las
 sugerencias por tiempo de viaje). Los GeoJSON completos se siguen usando solo para
 los catálogos en Python.
+Tras actualizar los datos geográficos, ejecuta
+`uv run --group mapdata python -m scripts.geo.record_provenance` desde
+`eduescale-desktop` para registrar las fuentes y las huellas SHA-256 de los
+archivos generados. El archivo `geographic_provenance.json` se incluye en los
+recursos de la aplicación. La fecha de registro no es la fecha de la fuente;
+cuando no se conoce la fecha, versión o huella original, se registra `null`.
+Las próximas generaciones guardan la huella del GeoPackage y, para plazas, la
+huella de la respuesta Overpass y su fecha OSM cuando está disponible. Si se usa
+una caché antigua sin esa fecha, no se inventa.
+
+Después, recompila los recursos y ejecuta desde la raíz del repositorio
+`uv run --locked --group nox nox -s tests_integration`.
+Entre otras comprobaciones, la suite verifica la procedencia, el índice, las
+plazas y la geometría cuantizada de todas las teselas frente a los límites
+originales. No descarga datos externos.
 
 Los filtros `region_code`, `province_code`, `district_code`, `management` y
 `level` son opcionales. Los valores para gestión son `publica` (ambas gestiones

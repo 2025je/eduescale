@@ -4,6 +4,7 @@ import re
 import sqlite3
 import warnings
 from contextlib import closing
+from itertools import chain
 from pathlib import Path
 from typing import TypedDict
 
@@ -15,7 +16,13 @@ from openpyxl.utils.exceptions import WorkbookAlreadySaved
 from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
 from openpyxl.worksheet.worksheet import Worksheet
 
+from eduescale.application.exports.options import ExportOptions
+from eduescale.infrastructure.exports.distances import DISTANCE_HEADERS, distance_rows
 from eduescale.infrastructure.exports.files import create_temporary_export_path
+from eduescale.infrastructure.exports.multilevel import (
+    MultiLevelSchool,
+    multi_level_schools,
+)
 from eduescale.infrastructure.navigation import google_maps_url
 
 HEADERS = (
@@ -29,6 +36,15 @@ HEADERS = (
     "Secciones",
 )
 GOOGLE_MAPS_HEADER = "Google Maps"
+MULTILEVEL_HEADERS = (
+    "Departamento",
+    "Provincia",
+    "Distrito",
+    "Código local",
+    "Colegio",
+    "Gestión",
+    "Niveles incluidos",
+)
 EXCEL_MAX_ROWS = 1_048_576
 EXCEL_LEVEL_LABELS = {
     "inicial": "Inicial",
@@ -96,7 +112,11 @@ class _DistrictSheetState(TypedDict):
 
 
 def export_excel(
-    database_path: Path, output_path: Path, include_google_maps: bool = False
+    database_path: Path,
+    output_path: Path,
+    include_google_maps: bool = False,
+    *,
+    options: ExportOptions | None = None,
 ) -> None:
     headers = HEADERS + (GOOGLE_MAPS_HEADER,) if include_google_maps else HEADERS
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -250,6 +270,75 @@ def export_excel(
                     row.append(cell)
                 append_row(current_state, row)
 
+            with closing(multi_level_schools(database)) as summaries:
+                first_summary = next(summaries, None)
+                if first_summary is not None:
+                    sheet_name = _district_sheet_name(
+                        "Varios niveles", "", "", used_sheet_names
+                    )
+                    worksheet = workbook.create_sheet(sheet_name)
+                    worksheets.append(worksheet)
+                    for index, width in enumerate(
+                        (24, 24, 24, 16, 45, 18, 45), start=1
+                    ):
+                        worksheet.column_dimensions[
+                            get_column_letter(index)
+                        ].width = width
+                    heading = [
+                        _safe_cell(worksheet, header) for header in MULTILEVEL_HEADERS
+                    ]
+                    for cell in heading:
+                        cell.font = Font(bold=True, color="FFFFFF")
+                        cell.fill = PatternFill(fill_type="solid", fgColor="1E4D73")
+                    worksheet.append(heading)
+                    for row_index, school in enumerate(
+                        chain((first_summary,), summaries), start=2
+                    ):
+                        if row_index > EXCEL_MAX_ROWS:
+                            raise RuntimeError(
+                                "El resumen de varios niveles supera el límite de filas de Excel."
+                            )
+                        worksheet.append(
+                            [
+                                _safe_cell(worksheet, value)
+                                for value in multilevel_values(school)
+                            ]
+                        )
+
+            if options is not None:
+                sheet_name = _district_sheet_name(
+                    "Distancias", "", "", used_sheet_names
+                )
+                worksheet = workbook.create_sheet(sheet_name)
+                worksheets.append(worksheet)
+                for index, width in enumerate((24, 24, 24, 45, 16, 18, 22), start=1):
+                    worksheet.column_dimensions[get_column_letter(index)].width = width
+                method = (
+                    "línea recta" if options.distance == "straight" else "carretera"
+                )
+                if options.distance == "road":
+                    method += " (auto)" if options.transport == "auto" else " (a pie)"
+                worksheet.append(
+                    [
+                        _safe_cell(
+                            worksheet,
+                            f"Origen: {options.origin.nombre} · {method} · {options.origin.criterio}",
+                        )
+                    ]
+                )
+                worksheet.append(
+                    [_safe_cell(worksheet, value) for value in DISTANCE_HEADERS]
+                )
+                with closing(distance_rows(database, options)) as distances:
+                    for row_index, values in enumerate(distances, start=3):
+                        if row_index > EXCEL_MAX_ROWS:
+                            raise RuntimeError(
+                                "La lista de distancias supera el límite de filas de Excel."
+                            )
+                        worksheet.append(
+                            [_safe_cell(worksheet, value) for value in values]
+                        )
+
         if current_state is None:
             current_state = create_sheet_state("Sin datos")
             append_row(
@@ -310,6 +399,21 @@ def management_group(item: dict) -> str:
     if management == "privada":
         return "privada"
     return "sin_especificar"
+
+
+def multilevel_values(school: MultiLevelSchool) -> tuple[str, ...]:
+    management = {"publica": "Pública", "privada": "Particular"}.get(
+        school.management, "Sin especificar"
+    )
+    return (
+        school.region,
+        school.province,
+        school.district,
+        school.local_code,
+        school.name,
+        management,
+        ", ".join(EXCEL_LEVEL_LABELS[level] for level in school.levels),
+    )
 
 
 def _district_heading(

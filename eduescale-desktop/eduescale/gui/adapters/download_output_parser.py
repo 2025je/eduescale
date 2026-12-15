@@ -56,6 +56,7 @@ class DownloadOutputParser:
                     failed=event.failed,
                     resumed=event.resumed,
                     retried=event.retried,
+                    accepted=event.accepted,
                 )
             return event
         return None

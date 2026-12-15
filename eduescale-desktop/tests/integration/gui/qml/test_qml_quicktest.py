@@ -48,6 +48,7 @@ def test_qml_with_qt_quick_test(tmp_path):
         "ErrorDialog::test_detailsAndClose",
         "ExportConfirmation::test_cancelDoesNotConfirm",
         "ExportConfirmation::test_confirmWithMaps",
+        "ExportConfirmation::test_roadRequiresDownloadedNetwork",
         "ExportHistory::test_entriesWarningAndClose",
         "ExportOptions::test_compressionAndCancel",
         "ExportOptions::test_passwordValidationAndCleanup",

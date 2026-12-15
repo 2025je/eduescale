@@ -3,6 +3,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
 
+from eduescale.application.exports.options import ExportOptions
 from eduescale.application.ports import ExportType
 from eduescale.application.use_cases.export_data import ExportData
 
@@ -24,6 +25,7 @@ class _ExportJob(QRunnable):
         password: str | None = None,
         compressed: bool = False,
         include_google_maps: bool = False,
+        options: ExportOptions | None = None,
     ):
         super().__init__()
         self.export_type: ExportType = export_type
@@ -33,6 +35,7 @@ class _ExportJob(QRunnable):
         self.password = password
         self.compressed = compressed
         self.include_google_maps = include_google_maps
+        self.options = options
         self.signals = _ExportSignals()
 
     def run(self):
@@ -44,6 +47,7 @@ class _ExportJob(QRunnable):
                 self.password,
                 self.compressed,
                 self.include_google_maps,
+                **({"options": self.options} if self.options is not None else {}),
             )
         except Exception as error:
             LOGGER.exception(
@@ -79,6 +83,7 @@ class ExportRunner(QObject):
         password: str | None = None,
         compressed: bool = False,
         include_google_maps: bool = False,
+        options: ExportOptions | None = None,
     ):
         if self._active_job is not None:
             self.failed.emit(export_type, "Ya hay una exportación en curso.", "")
@@ -91,6 +96,7 @@ class ExportRunner(QObject):
             password,
             compressed=compressed,
             include_google_maps=include_google_maps,
+            options=options,
         )
         job.signals.completed.connect(self._export_completed)
         job.signals.failed.connect(self._export_failed)

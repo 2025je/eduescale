@@ -14,6 +14,10 @@ StyledDialog {
     property string continueLabel: "Continuar"
     property bool showGoogleMapsOption: false
     property alias includeGoogleMaps: googleMapsCheckBox.checked
+    property bool showDistanceOption: false
+    property string originLabel: ""
+    property bool roadAvailable: false
+    readonly property string distanceMethod: distanceCombo.currentIndex === 0 ? "straight" : "road"
 
     signal confirmed()
 
@@ -63,6 +67,29 @@ StyledDialog {
             text: "Añadir ubicación en Google Maps"
         }
 
+        Label {
+            Layout.fillWidth: true
+            text: "Distrito base: " + root.originLabel
+            wrapMode: Text.WordWrap
+            color: EduStyle.Style.textColor
+        }
+
+        StyledComboBox {
+            id: distanceCombo
+            objectName: "exportDistanceMethod"
+            Layout.fillWidth: true
+            visible: root.showDistanceOption
+            model: ["Distancia en línea recta", "Distancia por carretera"]
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: root.showDistanceOption && root.distanceMethod === "road" && !root.roadAvailable
+            text: "En la capa Áreas alcanzables, activa Por carretera y descarga la red vial antes de exportar."
+            wrapMode: Text.WordWrap
+            color: EduStyle.Style.textColor
+        }
+
         RowLayout {
             Layout.alignment: Qt.AlignRight
             spacing: 8
@@ -78,6 +105,7 @@ StyledDialog {
                 objectName: "confirmActionButton"
                 text: root.continueLabel
                 variant: "primary"
+                enabled: !root.showDistanceOption || root.distanceMethod !== "road" || root.roadAvailable
                 onClicked: {
                     root.confirmed()
                     root.close()

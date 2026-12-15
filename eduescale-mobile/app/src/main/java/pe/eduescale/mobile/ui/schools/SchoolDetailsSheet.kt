@@ -46,6 +46,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -117,6 +118,9 @@ internal fun SchoolDetailsSheet(
     onMarkAsVisited: (String, String) -> Unit = { _, _ -> },
     onScheduleVisit: (String, String, Long) -> Unit = { _, _, _ -> },
     onReportPermissionDenied: (String, String, String) -> Unit = { _, _, _ -> },
+    baseDistrictName: String? = null,
+    useBaseOrigin: Boolean = false,
+    onUseBaseOrigin: (Boolean) -> Unit = {},
 ) {
     if (school == null) return
     val matchingRoute =
@@ -166,6 +170,21 @@ internal fun SchoolDetailsSheet(
                     .padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (baseDistrictName != null) {
+                Text("Origen de la ruta", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !useBaseOrigin,
+                        onClick = { onUseBaseOrigin(false) },
+                        label = { Text("Ubicación GPS") },
+                    )
+                    FilterChip(
+                        selected = useBaseOrigin,
+                        onClick = { onUseBaseOrigin(true) },
+                        label = { Text("Distrito base: $baseDistrictName") },
+                    )
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

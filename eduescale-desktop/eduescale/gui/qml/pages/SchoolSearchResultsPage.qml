@@ -21,6 +21,18 @@ Item {
     visible: window.workflowStep >= 2
     property bool showTable: false
     function saveMapState() { liveSchoolsMap.saveState() }
+    function exportOrigin() {
+        if (!liveSchoolsMap.travelHasOrigin || !liveSchoolsMap.travelOriginDistrict
+                || !liveSchoolsMap.travelOriginCriterion)
+            return null
+        return {
+            nombre: liveSchoolsMap.travelOriginDistrict,
+            latitud: liveSchoolsMap.travelLatitude,
+            longitud: liveSchoolsMap.travelLongitude,
+            criterio: liveSchoolsMap.travelOriginCriterion,
+            transporte: liveSchoolsMap.exportTransport
+        }
+    }
 
     function openSchool(row) {
         var details = window.viewModel.schoolDetails(
@@ -112,6 +124,16 @@ Item {
         }
 
         Label {
+            objectName: "schoolDataQualitySummary"
+            Layout.fillWidth: true
+            visible: root.window.workflowStep === 3
+                && root.window.schoolWizardState === "completed"
+            text: root.window.viewModel.schoolDataQualitySummary
+            color: root.window.mutedTextColor
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
             Layout.fillWidth: true
             visible: root.window.schoolWizardErrorDetails.length > 0
             text: root.window.schoolWizardErrorDetails
@@ -149,6 +171,34 @@ Item {
             }
 
             Item { Layout.fillWidth: true }
+
+            StyledButton {
+                objectName: "chooseBaseDistrictButton"
+                enabled: liveSchoolsMap.mapReady
+                text: liveSchoolsMap.waitingForTravelOrigin ? "Cancelar selección"
+                    : liveSchoolsMap.travelHasOrigin && liveSchoolsMap.travelOriginCriterion
+                    ? "Cambiar distrito base" : "Elegir distrito base"
+                onClicked: {
+                    if (liveSchoolsMap.waitingForTravelOrigin) {
+                        liveSchoolsMap.cancelTravelDistrictSelection()
+                    } else {
+                        root.showTable = false
+                        liveSchoolsMap.selectTravelDistrict(true)
+                    }
+                }
+            }
+        }
+
+        Label {
+            objectName: "baseDistrictStatus"
+            Layout.fillWidth: true
+            visible: liveSchoolsMap.waitingForTravelOrigin
+                || (liveSchoolsMap.travelHasOrigin && liveSchoolsMap.travelOriginCriterion.length > 0)
+            text: liveSchoolsMap.waitingForTravelOrigin ? "Haz clic dentro de un distrito en el mapa."
+                : "Distrito base: " + liveSchoolsMap.travelOriginDistrict
+                    + " · " + liveSchoolsMap.travelOriginCriterion
+            color: root.window.textColor
+            wrapMode: Text.WordWrap
         }
 
         Item {
@@ -164,6 +214,7 @@ Item {
                 objectName: "liveSchoolsMap"
                 anchors.fill: parent
                 schoolMode: true
+                mapLevel: "district"
                 travelEnabled: true
                 autoSuggestTravelDistricts: root.window.workflowStep === 3
                 travelController: root.window.viewModel.travelTimes.results

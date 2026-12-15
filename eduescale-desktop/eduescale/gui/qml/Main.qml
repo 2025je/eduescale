@@ -415,6 +415,16 @@ ApplicationWindow {
 
     function openPendingConfirmation() {
         var operation = pendingAction
+        var origin = schoolWizardPage.exportOrigin()
+        if (!origin) {
+            pendingEduEscalePassword = ""
+            pendingEduEscaleProtected = false
+            pendingEduEscaleCompressed = false
+            errorDialog.title = "Selecciona un distrito base"
+            errorDialog.details = "Elige un distrito de origen en el mapa de resultados antes de exportar."
+            errorDialog.open()
+            return
+        }
         exportConfirmationDialog.title = operation === "excel"
             ? "Confirmar exportación Excel"
             : operation === "pdf"
@@ -432,6 +442,10 @@ ApplicationWindow {
         exportConfirmationDialog.showGoogleMapsOption = operation === "excel" || operation === "pdf"
         exportConfirmationDialog.includeGoogleMaps = exportConfirmationDialog.showGoogleMapsOption
             && includeGoogleMapsDefault
+        exportConfirmationDialog.originLabel = origin.nombre
+        exportConfirmationDialog.showDistanceOption = operation === "excel" || operation === "pdf"
+        exportConfirmationDialog.roadAvailable = viewModel.travelTimes.results.roadGraph.supported
+            && viewModel.travelTimes.results.roadGraph.available
         exportConfirmationDialog.open()
     }
 
@@ -655,14 +669,17 @@ ApplicationWindow {
         objectName: "exportConfirmationDialog"
         onConfirmed: {
             if (window.pendingAction === "excel") {
-                window.viewModel.exportExcelFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps)
+                window.viewModel.exportExcelFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps,
+                    JSON.stringify(schoolWizardPage.exportOrigin()), exportConfirmationDialog.distanceMethod)
             } else if (window.pendingAction === "pdf") {
-                window.viewModel.exportPdfFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps)
+                window.viewModel.exportPdfFile(window.pendingOutputUrl, exportConfirmationDialog.includeGoogleMaps,
+                    JSON.stringify(schoolWizardPage.exportOrigin()), exportConfirmationDialog.distanceMethod)
             } else if (window.pendingAction === "eduescale") {
                 window.viewModel.exportEduEscaleFile(
                         window.pendingOutputUrl,
                         window.pendingEduEscalePassword,
-                        window.pendingEduEscaleCompressed
+                        window.pendingEduEscaleCompressed,
+                        JSON.stringify(schoolWizardPage.exportOrigin())
                 )
             }
         }
@@ -715,6 +732,7 @@ ApplicationWindow {
 
     ErrorDialog {
         id: errorDialog
+        objectName: "errorDialog"
         hostWindow: window
     }
 

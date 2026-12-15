@@ -1,4 +1,6 @@
 import json
+import logging
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -7,6 +9,7 @@ from urllib.parse import quote
 
 import httpx
 from pydantic import BaseModel, Field
+from tenacity import RetryCallState, Retrying, retry_if_exception, stop_after_attempt
 
 from eduescale.application.errors import SearchCancelled
 from eduescale.infrastructure.basemap.pmtiles import (
@@ -15,6 +18,7 @@ from eduescale.infrastructure.basemap.pmtiles import (
     plan_extract,
     write_extract,
 )
+from eduescale.infrastructure.http_retry import retry_after_seconds
 
 BUILDS_URL = "https://build.protomaps.com"
 ASSETS_URL = "https://protomaps.github.io/basemaps-assets"
@@ -27,6 +31,8 @@ DEFAULT_MAX_ZOOM = 10
 MIN_MAX_ZOOM = 4
 MAX_MAX_ZOOM = 14
 BUILD_LOOKBACK_DAYS = 14
+ASSET_RETRIES = 3
+LOGGER = logging.getLogger(__name__)
 
 
 class BasemapManifest(BaseModel):
@@ -89,6 +95,55 @@ def _asset_paths() -> list[str]:
     return paths
 
 
+def _asset_retrying(cancelled: Callable[[], bool]) -> Retrying:
+    def retry(error: BaseException) -> bool:
+        if cancelled():
+            raise SearchCancelled
+        if isinstance(error, httpx.TransportError):
+            return True
+        return isinstance(error, httpx.HTTPStatusError) and (
+            error.response.status_code == 429
+            or 500 <= error.response.status_code <= 599
+        )
+
+    def before_sleep(state: RetryCallState) -> None:
+        assert state.outcome is not None
+        error = state.outcome.exception()
+        assert isinstance(error, httpx.HTTPError)
+        delay = min(0.5 * (2 ** (state.attempt_number - 1)), 8.0)
+        if isinstance(error, httpx.HTTPStatusError):
+            try:
+                server_delay = retry_after_seconds(
+                    error.response.headers.get("Retry-After", ""), 30.0
+                )
+            except ValueError:
+                LOGGER.warning("Invalid Retry-After header for basemap asset download.")
+            else:
+                if server_delay is not None:
+                    delay = max(delay, server_delay)
+        LOGGER.warning(
+            "Error al descargar recurso del mapa: %s. Reintentando (%d/%d)...",
+            error,
+            state.attempt_number,
+            ASSET_RETRIES,
+        )
+        while delay > 0:
+            if cancelled():
+                raise SearchCancelled
+            interval = min(delay, 0.1)
+            time.sleep(interval)
+            delay -= interval
+        if cancelled():
+            raise SearchCancelled
+
+    return Retrying(
+        stop=stop_after_attempt(ASSET_RETRIES + 1),
+        retry=retry_if_exception(retry),
+        before_sleep=before_sleep,
+        reraise=True,
+    )
+
+
 def _download_assets(files: BasemapFiles, cancelled: Callable[[], bool]) -> None:
     with httpx.Client(
         headers={"User-Agent": USER_AGENT}, timeout=60, follow_redirects=True
@@ -99,8 +154,12 @@ def _download_assets(files: BasemapFiles, cancelled: Callable[[], bool]) -> None
             target = files.directory / relative
             if target.is_file():
                 continue
-            response = client.get(f"{ASSETS_URL}/{quote(relative)}")
-            response.raise_for_status()
+            for attempt in _asset_retrying(cancelled):
+                with attempt:
+                    if cancelled():
+                        raise SearchCancelled
+                    response = client.get(f"{ASSETS_URL}/{quote(relative)}")
+                    response.raise_for_status()
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(response.content)
 

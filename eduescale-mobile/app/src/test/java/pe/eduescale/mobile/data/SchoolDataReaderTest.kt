@@ -17,6 +17,21 @@ import java.util.zip.ZipOutputStream
 
 class SchoolDataReaderTest {
     @Test
+    fun keepsBaseDistrictInImportedSchoolFile() {
+        val json =
+            """
+            {"formato":"eduescale","version":1,
+             "distrito_base":{"nombre":"Lima","latitud":-12.0,"longitud":-77.0,"criterio":"Plaza"},
+             "colegios":[]}
+            """.trimIndent()
+        val origin = SchoolDataReader.read(StringReader(json)).baseDistrict
+        assertEquals("Lima", origin?.name)
+        assertEquals(-12.0, origin?.latitude)
+        assertEquals(-77.0, origin?.longitude)
+        assertEquals("Plaza", origin?.criterion)
+    }
+
+    @Test
     fun readsVersionTwoAndPreservesManagementLevelPairsWhenGrouping() {
         val json =
             """

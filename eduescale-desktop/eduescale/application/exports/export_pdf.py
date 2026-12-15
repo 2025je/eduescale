@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from eduescale.application.exports.options import ExportOptions
 from eduescale.application.ports import ExportGateway
 
 
@@ -15,7 +16,14 @@ class ExportPdf:
         *,
         password: str | None = None,
         compressed: bool = False,
+        options: ExportOptions | None = None,
     ) -> None:
         self._gateway.export(
-            "pdf", database_path, output_path, password, compressed, include_google_maps
+            "pdf",
+            database_path,
+            output_path,
+            password,
+            compressed,
+            include_google_maps,
+            **({"options": options} if options is not None else {}),
         )

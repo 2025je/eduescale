@@ -246,9 +246,14 @@ class RoadRoutingViewModel
         fun updateSelectedRoute(
             school: SchoolRecord?,
             origin: SchoolCoordinates?,
+            forceOriginChange: Boolean = false,
         ) {
-            if (selectedSchool == school &&
-                (selectedOrigin == origin || mutableState.value.route != null || mutableState.value.routeCalculating)
+            if (
+                selectedSchool == school &&
+                (
+                    selectedOrigin == origin ||
+                        (!forceOriginChange && (mutableState.value.route != null || mutableState.value.routeCalculating))
+                )
             ) {
                 return
             }

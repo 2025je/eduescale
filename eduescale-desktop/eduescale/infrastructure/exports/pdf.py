@@ -5,6 +5,7 @@ import tempfile
 from contextlib import closing
 from datetime import datetime
 from html import escape
+from itertools import chain
 from pathlib import Path
 
 from PySide6.QtCore import QMarginsF, QRect, Qt
@@ -20,6 +21,8 @@ from PySide6.QtGui import (
     QTextDocument,
 )
 
+from eduescale.application.exports.options import ExportOptions
+from eduescale.infrastructure.exports.distances import DISTANCE_HEADERS, distance_rows
 from eduescale.infrastructure.exports.excel import (
     EXCEL_FIELDS,
     EXCEL_LEVEL_LABELS,
@@ -28,9 +31,12 @@ from eduescale.infrastructure.exports.excel import (
     LEVEL_ORDER_SQL,
     MANAGEMENT_LABELS,
     MANAGEMENT_ORDER_SQL,
+    MULTILEVEL_HEADERS,
     google_maps_url,
     management_group,
+    multilevel_values,
 )
+from eduescale.infrastructure.exports.multilevel import multi_level_schools
 
 PAGE_RESOLUTION = 120
 PAGE_MARGIN_MM = 5
@@ -63,11 +69,24 @@ class _PdfRenderer:
         self.y = self.page_rect.y()
         self.page_number = 1
         self.page_has_content = False
-        self.current_heading: tuple[str, str, str, str, str] | None = None
+        self.current_heading: tuple[str, str] | None = None
+        self.current_district: tuple[str, str, str] | None = None
+        self.last_district: tuple[str, str, str] | None = None
+        self.district_colors: dict[tuple[str, str, str], QColor] = {}
+        self.table_color = QColor("#1E4D73")
         self.row_index = 0
         self.title_font = QFont("Sans Serif")
         self.title_font.setPointSizeF(8.5)
         self.title_font.setBold(True)
+        self.region_title_font = QFont("Sans Serif")
+        self.region_title_font.setPointSizeF(14)
+        self.region_title_font.setBold(True)
+        self.province_title_font = QFont("Sans Serif")
+        self.province_title_font.setPointSizeF(11)
+        self.province_title_font.setBold(True)
+        self.district_title_font = QFont("Sans Serif")
+        self.district_title_font.setPointSizeF(9.5)
+        self.district_title_font.setBold(True)
         self.summary_title_font = QFont("Sans Serif")
         self.summary_title_font.setPointSizeF(14)
         self.summary_title_font.setBold(True)
@@ -149,27 +168,122 @@ class _PdfRenderer:
         self.y += 8
 
     def start_table(self, region, province, district, level, management, first_row):
+        district_key = (region, province, district)
+        self.current_district = district_key
+        if district_key not in self.district_colors:
+            index = len(self.district_colors)
+            self.district_colors[district_key] = QColor.fromHsl(
+                (index * 137) % 360,
+                165 + 7 * ((index // 2160) % 6),
+                50 + 3 * ((index // 360) % 6),
+            )
+        self.table_color = self.district_colors[district_key]
         self.current_heading = (
-            f"Departamento: {region}",
-            f"Provincia: {province}",
-            f"Distrito: {district}",
             f"Nivel: {level}",
             f"Gestión: {management}",
         )
         self.row_index = 0
-        required_height = (
+        table_height = (
             self._heading_height()
             + self._row_height(self.headers, self.header_font)
             + self._row_height((1, *first_row), self.body_font)
         )
+        titles = self._section_titles(district_key)
+        title_heights = [
+            self._row_height((text,), font, (sum(self.widths),))
+            for text, font, _color in titles
+        ]
         page_height = self.content_bottom - self.page_rect.y()
+        required_height = table_height + sum(title_heights)
         if required_height > page_height:
             raise RuntimeError(
                 "Una fila del colegio es demasiado alta para caber en una página PDF."
             )
         if self.y + required_height > self.content_bottom:
             self._next_page()
+        for (text, font, color), height in zip(titles, title_heights):
+            self._draw_section_title(text, font, color, height)
+        self.last_district = district_key
         self._draw_table_headers()
+
+    def draw_multilevel_summary(self, schools):
+        self._draw_listing(
+            "Colegios con varios niveles (datos exportados)",
+            MULTILEVEL_HEADERS,
+            (multilevel_values(school) for school in schools),
+            (1.0, 1.0, 1.0, 0.75, 1.6, 0.8, 1.4),
+        )
+
+    def draw_distances(self, rows, options):
+        method = "línea recta" if options.distance == "straight" else "carretera"
+        if options.distance == "road":
+            method += " (auto)" if options.transport == "auto" else " (a pie)"
+        title = f"Distancias desde {options.origin.nombre} ({method}) · {options.origin.criterio}"
+        self._draw_listing(
+            title,
+            DISTANCE_HEADERS,
+            (
+                (*row[:5], f"{row[5]:.2f}" if row[5] is not None else "—", row[6])
+                for row in rows
+            ),
+            (1.0, 1.0, 1.0, 1.6, 0.8, 0.8, 1.0),
+            new_page=True,
+        )
+
+    def _draw_listing(self, heading, headers, rows, ratios, *, new_page=False):
+        first = next(rows, None)
+        if first is None:
+            return
+        if new_page:
+            self._next_page(QPageLayout.Orientation.Portrait)
+        total_width = sum(self.widths)
+        widths = tuple(total_width * ratio / sum(ratios) for ratio in ratios)
+        title = (heading,)
+        title_width = (total_width,)
+        title_height = self._row_height(title, self.title_font, title_width)
+        header_height = self._row_height(headers, self.header_font, widths)
+
+        def draw_headers():
+            self._draw_row(
+                headers,
+                self.header_font,
+                QColor("#E5EDF3"),
+                HEADER_FLAGS,
+                widths=widths,
+            )
+
+        first_height = self._row_height(first, self.body_font, widths)
+        page_height = self.content_bottom - self.page_rect.y()
+        if title_height + header_height + first_height > page_height:
+            raise RuntimeError("Una fila del resumen es demasiado alta para el PDF.")
+        if self.y + title_height + header_height + first_height > self.content_bottom:
+            self._next_page()
+        self._draw_row(
+            title,
+            self.title_font,
+            QColor("#1E4D73"),
+            CELL_FLAGS,
+            widths=title_width,
+            text_color=QColor("#FFFFFF"),
+        )
+        draw_headers()
+        for index, values in enumerate(chain((first,), rows)):
+            row_height = self._row_height(values, self.body_font, widths)
+            if header_height + row_height > page_height:
+                raise RuntimeError(
+                    "Una fila del resumen es demasiado alta para el PDF."
+                )
+            if self.y + row_height > self.content_bottom:
+                self._next_page()
+                draw_headers()
+            self._draw_row(
+                values,
+                self.body_font,
+                QColor("#FFFFFF" if index % 2 == 0 else "#F1F5F8"),
+                CELL_FLAGS,
+                widths=widths,
+            )
+        self.y += 8
 
     def draw_row(self, values, map_url=None):
         row_height = self._row_height((self.row_index + 1, *values), self.body_font)
@@ -183,7 +297,7 @@ class _PdfRenderer:
         if self.y + row_height > self.content_bottom:
             self._next_page()
             self._draw_table_headers()
-        fill = QColor("#FFFFFF" if self.row_index % 2 == 0 else "#F1F5F8")
+        fill = QColor("#FFFFFF") if self.row_index % 2 == 0 else self._table_tint(0.06)
         if map_url:
             self._draw_row(
                 (self.row_index + 1, *values),
@@ -224,6 +338,39 @@ class _PdfRenderer:
             minimum=24,
         )
 
+    def _section_titles(self, district_key):
+        region, province, district = district_key
+        previous = self.last_district
+        titles = []
+        if previous is None or previous[0] != region:
+            titles.append(
+                (f"Departamento: {region}", self.region_title_font, QColor("#172B3A"))
+            )
+        if previous is None or previous[:2] != district_key[:2]:
+            titles.append(
+                (f"Provincia: {province}", self.province_title_font, QColor("#172B3A"))
+            )
+        if previous != district_key:
+            titles.append(
+                (f"Distrito: {district}", self.district_title_font, self.table_color)
+            )
+        return titles
+
+    def _draw_section_title(self, text, font, color, height):
+        self.painter.save()
+        self.painter.setFont(font)
+        self.painter.setPen(color)
+        rect = QRect(
+            self.page_rect.x() + CELL_PADDING,
+            round(self.y),
+            round(sum(self.widths) - 2 * CELL_PADDING),
+            round(height),
+        )
+        self.painter.drawText(rect, CELL_FLAGS, text)
+        self.painter.restore()
+        self.y += height
+        self.page_has_content = True
+
     def _row_height(self, values, font, widths=None, minimum=24):
         widths = self.widths if widths is None else widths
         metrics = QFontMetrics(font, self.painter.device())
@@ -246,7 +393,7 @@ class _PdfRenderer:
         self._draw_row(
             (self._heading_text(),),
             self.title_font,
-            QColor("#1E4D73"),
+            self.table_color,
             CELL_FLAGS,
             widths=(sum(self.widths),),
             text_color=QColor("#FFFFFF"),
@@ -255,10 +402,17 @@ class _PdfRenderer:
         self._draw_row(
             self.headers,
             self.header_font,
-            QColor("#E5EDF3"),
+            self._table_tint(0.14),
             HEADER_FLAGS,
         )
         self.page_has_content = True
+
+    def _table_tint(self, strength: float) -> QColor:
+        return QColor.fromRgbF(
+            1 - (1 - self.table_color.redF()) * strength,
+            1 - (1 - self.table_color.greenF()) * strength,
+            1 - (1 - self.table_color.blueF()) * strength,
+        )
 
     def _heading_text(self):
         return ", ".join(self.current_heading or ())
@@ -329,17 +483,27 @@ class _PdfRenderer:
         )
         self.painter.restore()
 
-    def _next_page(self):
+    def _next_page(self, orientation=None):
         self._draw_footer()
+        if orientation is not None and not self.writer.setPageOrientation(orientation):
+            raise RuntimeError("No se pudo cambiar la orientación del archivo PDF.")
         if not self.writer.newPage():
             raise RuntimeError("No se pudo crear una página del archivo PDF.")
+        if orientation is not None:
+            self.page_rect = QRect(0, 0, self.writer.width(), self.writer.height())
+            self.content_bottom = self.page_rect.height() - FOOTER_HEIGHT
+            self.widths = self._column_widths()
         self.page_number += 1
         self.y = self.page_rect.y()
         self.page_has_content = False
 
 
 def export_pdf(
-    database_path: Path, output_path: Path, include_google_maps: bool = False
+    database_path: Path,
+    output_path: Path,
+    include_google_maps: bool = False,
+    *,
+    options: ExportOptions | None = None,
 ) -> None:
     if QGuiApplication.instance() is None:
         raise RuntimeError("La exportación PDF requiere una aplicación gráfica activa.")
@@ -418,6 +582,8 @@ def export_pdf(
                 district_count,
                 level_counts,
             )
+            with closing(multi_level_schools(database)) as summaries:
+                renderer.draw_multilevel_summary(summaries)
             cursor = database.execute(
                 f"""
                 SELECT region, province, district, payload
@@ -466,6 +632,10 @@ def export_pdf(
                     current_management = management
                 renderer.draw_row(values, map_url)
                 found_records = True
+
+            if options is not None:
+                with closing(distance_rows(database, options)) as distances:
+                    renderer.draw_distances(distances, options)
 
         if not found_records:
             renderer.draw_empty()

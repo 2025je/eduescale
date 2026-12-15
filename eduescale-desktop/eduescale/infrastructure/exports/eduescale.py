@@ -8,6 +8,7 @@ from pathlib import Path
 
 from eduescale_contracts.eduescale import EDUESCALE_FORMAT_VERSION
 from eduescale_contracts.eduescale.encryption import encrypt_file
+from eduescale_contracts.eduescale.origin import BaseDistrict
 from eduescale_contracts.eduescale.schools import (
     EduEscaleMetadata,
     school_record,
@@ -22,6 +23,7 @@ def export_eduescale(
     output_path: Path,
     password: str | None = None,
     compressed: bool = False,
+    origin: BaseDistrict | None = None,
 ) -> None:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     temporary_json_path = create_temporary_export_path(output_path, ".json")
@@ -64,8 +66,12 @@ def export_eduescale(
                 output_file.write(
                     f'{{"formato":"eduescale","version":'
                     f"{2 if has_new_levels else EDUESCALE_FORMAT_VERSION},"
-                    '"metadatos":'
                 )
+                if origin is not None:
+                    output_file.write('"distrito_base":')
+                    output_file.write(origin.model_dump_json())
+                    output_file.write(",")
+                output_file.write('"metadatos":')
                 json.dump(
                     EduEscaleMetadata(
                         generado_en=generated_at,

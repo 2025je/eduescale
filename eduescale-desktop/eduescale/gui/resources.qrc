@@ -65,6 +65,7 @@
     <file alias="assets/districts_map_hierarchy.json">assets/districts_map_hierarchy.json</file>
     <file alias="assets/boundaries_index.json">assets/boundaries_index.json</file>
     <file alias="assets/district_plazas.json">assets/district_plazas.json</file>
+    <file alias="assets/geographic_provenance.json">assets/geographic_provenance.json</file>
     <file alias="assets/limites.pmtiles">assets/limites.pmtiles</file>
     <file alias="assets/edutrack-logo.ico">assets/edutrack-logo.ico</file>
     <file alias="assets/edutrack-logo.png">assets/edutrack-logo.png</file>

@@ -1,13 +1,16 @@
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 
 from eduescale.application.errors import DataAccessError
+from eduescale.application.schools.data_quality import SchoolDataQuality
 from eduescale.application.schools.get_school_details import GetSchoolDetails
 from eduescale.application.schools.school_map import SchoolMapState
 from eduescale.gui.contracts.ports import DataSource, OfflineMapRunnerPort
 from eduescale.gui.models.school_table import SchoolTableModel
+from eduescale.gui.services.database_reminder import database_freshness
 from eduescale.gui.services.offline_database_update import (
     OfflineDatabaseUpdateServicePort,
 )
@@ -60,6 +63,11 @@ class SearchOperationsViewModel(QObject):
         self.cancel_requested = False
         self._school_search_active = False
         self._school_map = SchoolMapState()
+        self._quality = SchoolDataQuality(check_duplicates=False)
+        self._quality_source: DataSource = "online"
+        self._quality_freshness = "unknown"
+        self._quality_offline_path: Path | None = None
+        self._online_duplicates: int | None = None
         self._get_school_details = GetSchoolDetails(self._school_map)
         self.school_table = SchoolTableModel(self)
         self._database_update_target: Path | None = None
@@ -86,6 +94,7 @@ class SearchOperationsViewModel(QObject):
         filter_sets: list[dict[str, object]],
         data_source: DataSource,
         offline_database_path: Path | None,
+        offline_updated_at: str | None,
     ) -> None:
         if self.running or self._exports.running:
             self.errorRaised.emit(
@@ -106,6 +115,17 @@ class SearchOperationsViewModel(QObject):
         self.cancel_requested = False
         self._school_search_active = True
         self._school_map.clear()
+        self._quality = SchoolDataQuality(check_duplicates=data_source == "offline")
+        self._quality_source = data_source
+        self._quality_offline_path = (
+            offline_database_path if data_source == "offline" else None
+        )
+        self._quality_freshness = (
+            database_freshness(offline_updated_at, datetime.now(timezone.utc))
+            if data_source == "offline"
+            else "unknown"
+        )
+        self._online_duplicates = None
         self.school_table.clear()
         self._database_update_target = None
         self.running = True
@@ -223,6 +243,8 @@ class SearchOperationsViewModel(QObject):
             return
         try:
             new_points = self._school_map.add_batch(records)
+            self._quality.add_records(records)
+            self._quality.update_schools(self._school_map.changed_schools)
         except (TypeError, ValueError) as error:
             LOGGER.exception("Could not prepare school locations for the map.")
             self.errorRaised.emit(
@@ -236,6 +258,14 @@ class SearchOperationsViewModel(QObject):
     @Slot(object)
     def _progress(self, progress: SearchProgress) -> None:
         metrics = progress.metrics
+        if progress.operation == "online_search" and metrics.accepted is not None:
+            if metrics.accepted < metrics.unique:
+                LOGGER.error(
+                    "Invalid download progress: accepted records below unique."
+                )
+                self._online_duplicates = None
+            else:
+                self._online_duplicates = metrics.accepted - metrics.unique
         LOGGER.debug(
             "Download progress: %d/%d results received across %d pages.",
             metrics.received,
@@ -249,6 +279,52 @@ class SearchOperationsViewModel(QObject):
         self.progress_message = message
         self.status_text = message
         self.stateChanged.emit()
+
+    def initial_metadata_loaded(self, path: Path, metadata: dict[str, str]) -> None:
+        if path == self._quality_offline_path:
+            self._quality_freshness = database_freshness(
+                metadata.get("updated_at"), datetime.now(timezone.utc)
+            )
+            self.stateChanged.emit()
+
+    @property
+    def quality_summary(self) -> str:
+        unlocated = self._quality.unlocated_schools
+        school_label = "colegio" if unlocated == 1 else "colegios"
+        parts = [f"{unlocated:,} {school_label} sin coordenadas válidas"]
+        if self._quality_source == "offline":
+            count = self._quality.duplicate_records
+            parts.append(
+                f"{count:,} "
+                + (
+                    "registro idéntico repetido"
+                    if count == 1
+                    else "registros idénticos repetidos"
+                )
+            )
+            parts.append(
+                {
+                    "stale": "base local sin actualizar durante 7 días o más",
+                    "recent": "base local actualizada hace menos de 7 días",
+                    "unknown": "fecha de actualización de la base local desconocida",
+                }[self._quality_freshness]
+            )
+        elif self._online_duplicates is None:
+            parts.append("duplicados descartados: información no disponible")
+        else:
+            count = self._online_duplicates
+            parts.append(
+                f"{count:,} "
+                + (
+                    "registro idéntico descartado"
+                    if count == 1
+                    else "registros idénticos descartados"
+                )
+                + " "
+                "(pueden provenir de filtros superpuestos)"
+            )
+        parts.append("fecha de actualización de cada colegio desconocida")
+        return "Calidad de datos · " + " · ".join(parts) + "."
 
     @staticmethod
     def _format_progress_message(progress: SearchProgress) -> str:
@@ -309,6 +385,7 @@ class SearchOperationsViewModel(QObject):
             )
         self.stateChanged.emit()
         if self._school_search_active:
+            self._quality.finish()
             self._school_search_active = False
             self.schoolSearchCompleted.emit()
 
@@ -342,6 +419,7 @@ class SearchOperationsViewModel(QObject):
         )
         self.stateChanged.emit()
         if self._school_search_active:
+            self._quality.finish()
             self._school_search_active = False
             self.schoolSearchStopped.emit("cancelled")
 
@@ -371,6 +449,7 @@ class SearchOperationsViewModel(QObject):
         self.stateChanged.emit()
         self.errorRaised.emit(title, details)
         if self._school_search_active:
+            self._quality.finish()
             self._school_search_active = False
             self.schoolSearchStopped.emit("failed")
 

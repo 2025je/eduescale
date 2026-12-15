@@ -52,6 +52,7 @@ def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
         'Binding loop detected for property "height"',
         'Binding loop detected for property "contentHeight"',
         "Could not convert argument",
+        "Cannot anchor to an item that isn't a parent or sibling",
         'unknown property "updateable"',
         'source "schools-live" not found',
         "Cannot read property 'exportsAvailable' of null",

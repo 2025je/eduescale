@@ -46,4 +46,19 @@ TestCase {
         tryCompare(dialog, "visible", false)
         compare(confirmed.count, 0)
     }
+
+    function test_roadRequiresDownloadedNetwork() {
+        dialog.showDistanceOption = true
+        var method = findChild(dialog, "exportDistanceMethod")
+        var button = findChild(dialog, "confirmActionButton")
+        compare(dialog.distanceMethod, "straight")
+        compare(button.enabled, true)
+        method.currentIndex = 1
+        compare(dialog.distanceMethod, "road")
+        compare(button.enabled, false)
+        dialog.roadAvailable = true
+        compare(button.enabled, true)
+        button.click()
+        compare(confirmed.count, 1)
+    }
 }

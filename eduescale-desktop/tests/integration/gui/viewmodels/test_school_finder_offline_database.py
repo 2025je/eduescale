@@ -164,6 +164,21 @@ def test_offline_source_filters_the_selected_local_database(
         ProgressMetrics(received=2, total=5, unique=1, pages=0)
     )
     assert view_model.progressMessage == "Base offline · 2 de 5 registros · 1 coinciden"
+    school = {"nombre": "Colegio", "codigo_local": "123", "nivel": "primaria"}
+    local_runner.schoolsReceived.emit([school, school])
+    local_runner.completed.emit(str(tmp_path / "results.sqlite3"), 2, 2, 0)
+    assert "1 colegio sin coordenadas válidas" in view_model.schoolDataQualitySummary
+    assert "1 registro idéntico repetido" in view_model.schoolDataQualitySummary
+    assert "fecha de actualización de la base local desconocida" in (
+        view_model.schoolDataQualitySummary
+    )
+    view_model._initial_database_metadata_pending = True
+    view_model._initial_database_metadata_loaded(
+        database_path, {"updated_at": "2000-01-01T00:00:00Z"}
+    )
+    assert "base local sin actualizar durante 7 días o más" in (
+        view_model.schoolDataQualitySummary
+    )
 
 
 def test_offline_map_reloads_after_database_update(

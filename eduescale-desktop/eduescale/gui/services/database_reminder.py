@@ -14,18 +14,25 @@ def _stop_scheduler(scheduler: BackgroundScheduler, *_args: object) -> None:
         scheduler.shutdown(wait=False)
 
 
-def reminder_due(updated_at: str | None, now: datetime) -> bool:
+def database_freshness(updated_at: str | None, now: datetime) -> str:
     if not updated_at:
-        return False
+        return "unknown"
     try:
         updated = datetime.fromisoformat(updated_at.replace("Z", "+00:00"))
     except ValueError:
         LOGGER.warning("Invalid offline database update date: %r", updated_at)
-        return False
+        return "unknown"
     if updated.tzinfo is None:
         LOGGER.warning("Offline database update date has no timezone: %r", updated_at)
-        return False
-    return now >= updated + REMINDER_INTERVAL
+        return "unknown"
+    if updated > now:
+        LOGGER.warning("Offline database update date is in the future: %r", updated_at)
+        return "unknown"
+    return "stale" if now - updated >= REMINDER_INTERVAL else "recent"
+
+
+def reminder_due(updated_at: str | None, now: datetime) -> bool:
+    return database_freshness(updated_at, now) == "stale"
 
 
 class DatabaseReminder(QObject):
@@ -47,6 +54,10 @@ class DatabaseReminder(QObject):
     def set_metadata(self, metadata: dict[str, str] | None) -> None:
         self._updated_at = metadata.get("updated_at") if metadata else None
         self.check()
+
+    @property
+    def updated_at(self) -> str | None:
+        return self._updated_at
 
     @Slot()
     def check(self) -> None:

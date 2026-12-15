@@ -23,4 +23,12 @@ data class EduEscaleSchoolDocument(
     val totalCount: Int,
     val formatVersion: Int,
     val applicationVersion: String?,
+    val baseDistrict: EduEscaleBaseDistrict? = null,
+)
+
+data class EduEscaleBaseDistrict(
+    val name: String,
+    val latitude: Double,
+    val longitude: Double,
+    val criterion: String,
 )

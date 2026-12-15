@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from eduescale.application.exports.options import ExportOptions
 from eduescale.application.ports import ExportGateway
 
 
@@ -15,6 +16,7 @@ class ExportExcel:
         *,
         password: str | None = None,
         compressed: bool = False,
+        options: ExportOptions | None = None,
     ) -> None:
         self._gateway.export(
             "excel",
@@ -23,4 +25,5 @@ class ExportExcel:
             password,
             compressed,
             include_google_maps,
+            **({"options": options} if options is not None else {}),
         )

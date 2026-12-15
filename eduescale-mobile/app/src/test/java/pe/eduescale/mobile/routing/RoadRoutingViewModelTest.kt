@@ -28,6 +28,32 @@ class RoadRoutingViewModelTest {
     private val origin = SchoolCoordinates(-12.0, -77.0)
 
     @Test
+    fun explicitlyChangingRouteOriginRecalculatesTheSelectedSchool() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val model = createModel(FakeRouting { emptyList() })
+                val selected = school(1)
+                val base = SchoolCoordinates(-12.1, -77.1)
+                model.updateSelectedRoute(selected, origin)
+                advanceUntilIdle()
+                model.updateSelectedRoute(selected, base, forceOriginChange = true)
+                advanceUntilIdle()
+                assertEquals(base, model.state.value.routeOrigin)
+                assertEquals(
+                    base,
+                    model.state.value.route
+                        ?.origin,
+                )
+                model.updateSelectedRoute(selected, origin, forceOriginChange = true)
+                advanceUntilIdle()
+                assertEquals(origin, model.state.value.routeOrigin)
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
     fun ordersReachableSchoolsBeforeUnreachableAndUnlocatedSchools() =
         runTest {
             Dispatchers.setMain(StandardTestDispatcher(testScheduler))

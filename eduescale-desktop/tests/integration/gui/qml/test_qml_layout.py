@@ -68,6 +68,9 @@ def run_scenario(tmp_path, scenario, phase=None):
     assert 'Binding loop detected for property "height"' not in result.stderr
     assert 'Binding loop detected for property "contentHeight"' not in result.stderr
     assert "Could not convert argument" not in result.stderr
+    assert (
+        "Cannot anchor to an item that isn't a parent or sibling" not in result.stderr
+    )
     assert 'unknown property "updateable"' not in result.stderr
     assert 'source "schools-live" not found' not in result.stderr
     assert "Cannot read property 'exportsAvailable' of null" not in result.stderr

@@ -54,6 +54,7 @@ object SchoolDataReader {
                 formatVersion = document.formatVersion,
                 applicationVersion = document.applicationVersion,
                 schoolsWithoutCoordinates = groupedSchools.filterNot(SchoolRecord::hasCoordinates),
+                baseDistrict = document.baseDistrict,
             )
         }
     }

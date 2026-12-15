@@ -10,3 +10,4 @@ class ProgressMetrics:
     failed: int = 0
     resumed: int = 0
     retried: int = 0
+    accepted: int | None = None

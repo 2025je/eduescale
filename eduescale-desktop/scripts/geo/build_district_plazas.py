@@ -8,6 +8,7 @@ interior del distrito. El resultado es offline: la aplicación solo lee el JSON.
 Datos © colaboradores de OpenStreetMap (ODbL).
 """
 
+import hashlib
 import json
 import re
 import unicodedata
@@ -59,7 +60,7 @@ def element_point(element: dict[str, Any]) -> Point | None:
     return Point(float(lon), float(lat))
 
 
-def fetch_elements() -> list[dict[str, Any]]:
+def fetch_data() -> dict[str, Any]:
     response = requests.post(
         OVERPASS_URL,
         data={"data": QUERY},
@@ -70,7 +71,7 @@ def fetch_elements() -> list[dict[str, Any]]:
         timeout=600,
     )
     response.raise_for_status()
-    return list(response.json()["elements"])
+    return response.json()
 
 
 def load_districts(path: Path) -> list[tuple[str, str, Any]]:
@@ -139,11 +140,12 @@ def main(
     ] = None,
 ) -> None:
     if cache and cache.is_file():
-        elements = json.loads(cache.read_text(encoding="utf-8"))["elements"]
+        source_data = json.loads(cache.read_text(encoding="utf-8"))
     else:
-        elements = fetch_elements()
+        source_data = fetch_data()
         if cache:
-            cache.write_text(json.dumps({"elements": elements}), encoding="utf-8")
+            cache.write_text(json.dumps(source_data), encoding="utf-8")
+    elements = source_data["elements"]
     loaded = load_districts(districts)
     plazas, counts = build(loaded, elements)
     missing = {ubigeo for ubigeo, _, _ in loaded} - set(plazas)
@@ -153,6 +155,17 @@ def main(
         "metadata": {
             "source": "OpenStreetMap contributors (ODbL)",
             "generated": date.today().isoformat(),
+            "osm_data_timestamp": source_data.get("osm3s", {}).get(
+                "timestamp_osm_base"
+            ),
+            "source_sha256": hashlib.sha256(
+                json.dumps(
+                    source_data,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest(),
             "kinds": ["plaza", "localidad", "centro"],
             "district_count": len(plazas),
             "by_kind": {

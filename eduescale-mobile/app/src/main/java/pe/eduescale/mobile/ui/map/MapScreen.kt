@@ -78,6 +78,9 @@ import kotlin.math.roundToInt
 internal fun MapScreen(
     state: EduEscaleUiState,
     roadState: RoadRoutingState,
+    routeOrigin: pe.eduescale.mobile.data.SchoolCoordinates?,
+    useBaseOrigin: Boolean,
+    onUseBaseOrigin: (Boolean) -> Unit,
     activityState: SchoolActivityUiState,
     offlineMapsState: OfflineMapsUiState,
     onMapTopOverlayBottomChanged: (Float) -> Unit,
@@ -393,7 +396,10 @@ internal fun MapScreen(
 
     SchoolDetailsSheet(
         school = state.selectedSchool,
-        userLocation = state.userLocation,
+        userLocation = routeOrigin,
+        baseDistrictName = state.schoolFile?.baseDistrict?.name,
+        useBaseOrigin = useBaseOrigin,
+        onUseBaseOrigin = onUseBaseOrigin,
         roadState = roadState,
         onSheetShown = onSchoolDetailsSheetShown,
         onDismiss = onClearSelection,

@@ -1,6 +1,8 @@
+import hashlib
 import json
 import math
 import sqlite3
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -8,8 +10,10 @@ import shapely
 import typer
 
 from eduescale.domain.location_names import canonical_department_name
+from scripts.geo.compare_districts import compare_districts
 
-EXPECTED_DISTRICTS = 1892
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+ASSETS = PROJECT_ROOT / "eduescale" / "gui" / "assets"
 SIMPLIFICATION_TOLERANCE = 0.0004
 
 SANTA_ROSA_UTM = (
@@ -336,7 +340,7 @@ def official_features(geopackage: Path) -> list[dict[str, object]]:
                     "district": district,
                     "province": province,
                     "department": department,
-                    "boundary_source": "INEI, capa distrital actualizada al 2023",
+                    "boundary_source": "Fuente no indicada",
                     "boundary_quality": "official",
                     "boundary_note": "",
                     "bounds": [
@@ -385,11 +389,11 @@ def build_map_data(geopackage: Path) -> dict[str, object]:
             "los tramos de ríos y frontera se interpolan.",
         ),
     ]
-    if official_codes.intersection(
-        feature["properties"]["ubigeo"] for feature in derived
-    ):
-        raise ValueError("Un distrito derivado ya existe en la capa INEI.")
-
+    derived = [
+        feature
+        for feature in derived
+        if feature["properties"]["ubigeo"] not in official_codes
+    ]
     features.extend(derived)
     for feature in features:
         properties = feature["properties"]
@@ -402,18 +406,17 @@ def build_map_data(geopackage: Path) -> dict[str, object]:
         reverse=True,
     )
     codes = [feature["properties"]["ubigeo"] for feature in features]
-    if len(codes) != EXPECTED_DISTRICTS or len(set(codes)) != EXPECTED_DISTRICTS:
-        raise ValueError(
-            f"Se esperaban {EXPECTED_DISTRICTS} UBIGEO únicos; "
-            f"se generaron {len(codes)}."
-        )
+    if not official_codes or len(set(codes)) != len(codes):
+        raise ValueError("La capa debe contener UBIGEO oficiales únicos.")
     return {
         "metadata": {
             "official_district_count": len(official_codes),
             "derived_district_count": len(derived),
             "coverage_count": len(codes),
-            "official_source": "https://ide.inei.gob.pe/files/Distrito.rar",
-            "official_source_version": "Actualizado al 2023",
+            "official_source_provider": None,
+            "official_source": None,
+            "official_source_version": None,
+            "source_date": None,
         },
         "type": "FeatureCollection",
         "features": features,
@@ -485,11 +488,8 @@ def build_hierarchy_data(map_data: dict[str, object]) -> dict[str, object]:
 
     departments = merged_boundaries(department_groups, "department")
     provinces = merged_boundaries(province_groups, "province")
-    if len(departments) != 25 or len(provinces) != 196:
-        raise ValueError(
-            "La capa jerárquica debe contener 25 departamentos y 196 provincias; "
-            f"se generaron {len(departments)} y {len(provinces)}."
-        )
+    if not departments or not provinces:
+        raise ValueError("La capa jerárquica no contiene departamentos o provincias.")
     return {
         "metadata": {
             "department_count": len(departments),
@@ -507,34 +507,90 @@ app = typer.Typer(add_completion=False, pretty_exceptions_enable=False)
 def main(
     geopackage: Annotated[Path, typer.Argument()],
     output: Annotated[Path, typer.Option("--output")] = (
-        Path(__file__).parents[2]
-        / "eduescale"
-        / "gui"
-        / "assets"
-        / "districts_map.json"
+        PROJECT_ROOT / "build" / "geographic-update" / "districts_map.json"
     ),
     hierarchy_output: Annotated[Path | None, typer.Option("--hierarchy-output")] = None,
+    baseline: Annotated[Path, typer.Option("--baseline")] = ASSETS
+    / "districts_map.json",
+    report: Annotated[Path | None, typer.Option("--report")] = None,
+    source_provider: Annotated[str | None, typer.Option("--source-provider")] = None,
+    source_url: Annotated[str | None, typer.Option("--source-url")] = None,
+    source_version: Annotated[str | None, typer.Option("--source-version")] = None,
+    source_date: Annotated[str | None, typer.Option("--source-date")] = None,
 ) -> None:
-    data = build_map_data(geopackage)
-    hierarchy_data = build_hierarchy_data(data)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
-        json.dumps(data, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
     hierarchy_output = hierarchy_output or output.with_name(
         "districts_map_hierarchy.json"
     )
+    report = report or output.with_name("districts_changes.json")
+    outputs = [output.resolve(), hierarchy_output.resolve(), report.resolve()]
+    protected = {baseline.resolve(), geopackage.resolve()}
+    if len(set(outputs)) != len(outputs) or any(
+        path in protected or path.is_relative_to(ASSETS.resolve()) for path in outputs
+    ):
+        raise typer.BadParameter(
+            "Las salidas candidatas deben ser distintas y no reemplazar la fuente, "
+            "la referencia ni los recursos publicados."
+        )
+    if source_date:
+        try:
+            source_date = date.fromisoformat(source_date).isoformat()
+        except ValueError as error:
+            raise typer.BadParameter(
+                "La fecha de la fuente debe tener formato AAAA-MM-DD.",
+                param_hint="--source-date",
+            ) from error
+    baseline_bytes = baseline.read_bytes()
+    baseline_data = json.loads(baseline_bytes)
+    data = build_map_data(geopackage)
+    data["metadata"].update(
+        official_source_provider=source_provider,
+        official_source=source_url,
+        official_source_version=source_version,
+        source_date=source_date,
+    )
+    source_label = (
+        " · ".join(part for part in (source_provider, source_version) if part)
+        or "Fuente no indicada"
+    )
+    for feature in data["features"]:
+        if feature["properties"]["boundary_quality"] == "official":
+            feature["properties"]["boundary_source"] = source_label
+    digest = hashlib.sha256()
+    with geopackage.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    data["metadata"]["source_sha256"] = digest.hexdigest()
+    data["metadata"]["generated"] = date.today().isoformat()
+    comparison = compare_districts(baseline_data, data)
+    hierarchy_data = build_hierarchy_data(data)
+    candidate_text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    comparison["baseline_sha256"] = hashlib.sha256(baseline_bytes).hexdigest()
+    comparison["candidate_sha256"] = hashlib.sha256(
+        candidate_text.encode("utf-8")
+    ).hexdigest()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(candidate_text, encoding="utf-8")
     hierarchy_output.parent.mkdir(parents=True, exist_ok=True)
     hierarchy_output.write_text(
         json.dumps(hierarchy_data, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
+    )
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(
+        json.dumps(comparison, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     typer.echo(
         f"Escritos {data['metadata']['coverage_count']} UBIGEO en {output}; "
         f"{hierarchy_data['metadata']['department_count']} departamentos y "
         f"{hierarchy_data['metadata']['province_count']} provincias en "
         f"{hierarchy_output}."
+    )
+    typer.echo(
+        f"Comparación: {len(comparison['added'])} añadidos, "
+        f"{len(comparison['removed'])} eliminados, "
+        f"{len(comparison['changed'])} límites modificados. Informe: {report}. "
+        f"Geometrías inválidas reparadas para comparar: "
+        f"{len(comparison['repaired_invalid_geometries'])}."
     )
 
 

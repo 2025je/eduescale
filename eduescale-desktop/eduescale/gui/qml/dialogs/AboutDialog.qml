@@ -10,7 +10,20 @@ StyledDialog {
     objectName: "aboutDialog"
     required property var viewModel
     readonly property var info: viewModel.aboutInfo
-    property bool showLicense: false
+    property string section: "components"
+
+    function sourceValue(value) {
+        return value ? value : "Desconocida"
+    }
+
+    function sourceDescription(title, source) {
+        return title + "\n"
+            + "Proveedor: " + sourceValue(source.provider) + "\n"
+            + "Fuente: " + sourceValue(source.url) + "\n"
+            + "Versión: " + sourceValue(source.version) + "\n"
+            + "Fecha de la fuente: " + sourceValue(source.source_date) + "\n"
+            + "Fecha de generación: " + sourceValue(source.generated_at)
+    }
 
     title: "Acerca de EduEscale"
     modal: true
@@ -18,7 +31,7 @@ StyledDialog {
     width: Math.min(parent.width - 40, 820)
     height: Math.min(parent.height - 40, 640)
     standardButtons: Dialog.NoButton
-    onClosed: showLicense = false
+    onClosed: section = "components"
 
     contentItem: ColumnLayout {
         spacing: 12
@@ -115,21 +128,28 @@ StyledDialog {
             StyledButton {
                 objectName: "aboutComponentsButton"
                 text: "Componentes (" + root.info.components.length + ")"
-                variant: root.showLicense ? "secondary" : "primary"
-                onClicked: root.showLicense = false
+                variant: root.section === "components" ? "primary" : "secondary"
+                onClicked: root.section = "components"
             }
 
             StyledButton {
                 objectName: "aboutLicenseButton"
                 text: "Licencia de EduEscale"
-                variant: root.showLicense ? "primary" : "secondary"
-                onClicked: root.showLicense = true
+                variant: root.section === "license" ? "primary" : "secondary"
+                onClicked: root.section = "license"
+            }
+
+            StyledButton {
+                objectName: "aboutGeographicButton"
+                text: "Datos geográficos"
+                variant: root.section === "geographic" ? "primary" : "secondary"
+                onClicked: root.section = "geographic"
             }
         }
 
         Label {
             Layout.fillWidth: true
-            visible: !root.showLicense
+            visible: root.section === "components"
             text: "EduEscale usa los siguientes componentes de terceros, "
                 + "cada uno bajo su propia licencia. Las dependencias compartidas "
                 + "aparecen en cada proyecto que las utiliza; «Directa» y «Transitiva» "
@@ -143,7 +163,7 @@ StyledDialog {
             objectName: "aboutComponentList"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !root.showLicense
+            visible: root.section === "components"
             clip: true
             spacing: 4
             model: root.info.components
@@ -216,7 +236,7 @@ StyledDialog {
         ScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.showLicense
+            visible: root.section === "license"
             clip: true
 
             TextArea {
@@ -225,6 +245,31 @@ StyledDialog {
                 selectByMouse: true
                 wrapMode: TextEdit.Wrap
                 text: root.info.application.licenseText
+                color: EduStyle.Style.textColor
+                background: null
+            }
+        }
+
+        ScrollView {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: root.section === "geographic"
+            clip: true
+
+            TextArea {
+                objectName: "aboutGeographicText"
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
+                textFormat: TextEdit.PlainText
+                text: root.sourceDescription("Límites distritales", root.info.geographicSources.districts)
+                    + "\nLímites derivados: "
+                    + (root.info.geographicSources.districts.derived_boundaries.length
+                       ? root.info.geographicSources.districts.derived_boundaries.join(", ")
+                       : "Ninguno registrado")
+                    + "\nLos límites derivados son aproximados y no sirven para fines legales o catastrales."
+                    + "\n\n"
+                    + root.sourceDescription("Plazas", root.info.geographicSources.plazas)
                 color: EduStyle.Style.textColor
                 background: null
             }

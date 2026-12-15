@@ -1,9 +1,11 @@
+import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from eduescale_contracts.eduescale import EDUESCALE_FORMAT_VERSION
+from eduescale_contracts.eduescale.origin import BaseDistrict
 from PySide6.QtCore import (
     Property,
     QObject,
@@ -19,6 +21,7 @@ from eduescale.application.export_policy import (
     android_data_path,
     eduescale_application_version,
 )
+from eduescale.application.exports.options import ExportOptions
 from eduescale.application.models import OfflineDatabaseLocationSummary
 from eduescale.gui.adapters.about import load_about_info
 from eduescale.gui.adapters.basemap import BasemapManager
@@ -263,6 +266,7 @@ class SchoolFinderViewModel(QObject):
         self._initial_database_metadata_pending = False
         self._offline_database_stats = self._database_stats_text(path, metadata)
         self._database_reminder.set_metadata(metadata)
+        self._operations.initial_metadata_loaded(path, metadata)
         self.stateChanged.emit()
 
     @Slot(object, str)
@@ -324,6 +328,10 @@ class SchoolFinderViewModel(QObject):
     @Property(QObject, constant=True)
     def schoolTable(self) -> QObject:
         return self._operations.school_table
+
+    @Property(str, notify=stateChanged)
+    def schoolDataQualitySummary(self) -> str:
+        return self._operations.quality_summary
 
     @Property(QObject, constant=True)
     def layerStyles(self) -> QObject:
@@ -875,7 +883,11 @@ class SchoolFinderViewModel(QObject):
         filter_sets: list[dict[str, object]],
     ):
         self._operations.start_search(
-            output_url, filter_sets, self._data_source, self._offline_database_path
+            output_url,
+            filter_sets,
+            self._data_source,
+            self._offline_database_path,
+            self._database_reminder.updated_at,
         )
 
     @Slot(str, result=bool)
@@ -906,31 +918,90 @@ class SchoolFinderViewModel(QObject):
 
     @Slot(str)
     @Slot(str, bool)
-    def exportExcelFile(self, output_url: str, include_google_maps: bool = False):
+    @Slot(str, bool, str, str)
+    def exportExcelFile(
+        self,
+        output_url: str,
+        include_google_maps: bool = False,
+        origin_json: str = "",
+        distance: str = "straight",
+    ):
+        options = self._export_options(origin_json, distance) if origin_json else None
+        if origin_json and options is None:
+            return
         self._exports.start(
-            "excel", output_url, include_google_maps=include_google_maps
+            "excel",
+            output_url,
+            include_google_maps=include_google_maps,
+            options=options,
         )
 
     @Slot(str)
     @Slot(str, str)
     @Slot(str, str, bool)
+    @Slot(str, str, bool, str)
     def exportEduEscaleFile(
         self,
         output_url: str,
         password: str = "",
         compressed: bool = False,
+        origin_json: str = "",
     ):
+        options = self._export_options(origin_json, "straight") if origin_json else None
+        if origin_json and options is None:
+            return
         self._exports.start(
             "eduescale",
             output_url,
             password=password or None,
             compressed=compressed,
+            options=options,
         )
 
     @Slot(str)
     @Slot(str, bool)
-    def exportPdfFile(self, output_url: str, include_google_maps: bool = False):
-        self._exports.start("pdf", output_url, include_google_maps=include_google_maps)
+    @Slot(str, bool, str, str)
+    def exportPdfFile(
+        self,
+        output_url: str,
+        include_google_maps: bool = False,
+        origin_json: str = "",
+        distance: str = "straight",
+    ):
+        options = self._export_options(origin_json, distance) if origin_json else None
+        if origin_json and options is None:
+            return
+        self._exports.start(
+            "pdf", output_url, include_google_maps=include_google_maps, options=options
+        )
+
+    def _export_options(self, origin_json: str, distance: str) -> ExportOptions | None:
+        try:
+            payload = json.loads(origin_json)
+            if not isinstance(payload, dict):
+                raise TypeError("El distrito base no es válido.")
+            transport = payload.pop("transporte", None)
+            if transport not in ("auto", "pedestrian"):
+                raise ValueError("El medio de transporte no es válido.")
+            method: Literal["straight", "road"]
+            if distance == "straight":
+                method = "straight"
+            elif distance == "road":
+                method = "road"
+            else:
+                raise ValueError("El método de distancia no es válido.")
+            origin = BaseDistrict.model_validate(payload)
+            graph = self._travel_times.graph
+            if distance == "road" and (not graph.supported or not graph.available):
+                raise ValueError(
+                    "Descarga la red vial antes de exportar por carretera."
+                )
+            return ExportOptions(
+                origin, method, transport, graph.path if method == "road" else None
+            )
+        except (ValueError, TypeError) as error:
+            self.errorRaised.emit("No se pudo preparar la exportación", str(error))
+            return None
 
     @Slot()
     def shutdown(self):

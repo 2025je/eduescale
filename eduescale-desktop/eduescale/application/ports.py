@@ -4,6 +4,7 @@ from typing import Literal, Protocol
 
 from eduescale_contracts.schools import SchoolFilters
 
+from eduescale.application.exports.options import ExportOptions
 from eduescale.domain.offline_search import LocalSearchFilter
 
 LocationList = list[tuple[str, str]]
@@ -65,6 +66,7 @@ class ExportGateway(Protocol):
         password: str | None = None,
         compressed: bool = False,
         include_google_maps: bool = False,
+        options: ExportOptions | None = None,
     ) -> None: ...
 
 

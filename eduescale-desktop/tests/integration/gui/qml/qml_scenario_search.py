@@ -88,6 +88,19 @@ def run(qtbot):
         )
 
     def select_school_in_maximized_map():
+        base_button = child("fullscreenBaseDistrictButton")
+        assert base_button.property("visible")
+        surface = live_schools_map.property("mapSurfaceItem")
+        legend = live_schools_map.findChild(QObject, "travelBandsLegend")
+        maximize_button = child("liveMapMaximizeButton")
+        assert base_button.parentItem() == surface
+        assert legend.parentItem() == surface
+        assert base_button.y() >= maximize_button.y() + maximize_button.height()
+        assert legend.y() >= base_button.y() + base_button.height()
+        base_button.click()
+        assert live_schools_map.property("waitingForTravelOrigin")
+        base_button.click()
+        assert not live_schools_map.property("waitingForTravelOrigin")
         assert QMetaObject.invokeMethod(
             live_map_bridge, "selectSchoolFromWeb", Q_ARG("QVariant", school_id)
         )
@@ -343,6 +356,50 @@ def run(qtbot):
 
     qtbot.waitUntil(lambda: bool(live_schools_map.property("mapReady")), timeout=15000)
     live_webview = child("liveSchoolsMapWebView")
+    base_button = child("chooseBaseDistrictButton")
+    assert base_button.property("visible")
+    assert base_button.property("enabled")
+    assert QMetaObject.invokeMethod(
+        live_webview,
+        "runJavaScript",
+        Q_ARG(str, "window.mapTestScripts.showLimaForBaseDistrict()"),
+    )
+    wait_for_live_condition(
+        "window.mapTestScripts.hasLimaDistrictOutline()",
+        "Los límites distritales deben ser visibles en el mapa de resultados",
+    )
+    base_button.click()
+    qtbot.waitUntil(lambda: live_schools_map.property("waitingForTravelOrigin"))
+    assert "Haz clic" in child("baseDistrictStatus").property("text")
+    wait_for_live_condition(
+        "window.mapTestScripts.baseDistrictPickActive()",
+        "Debe activarse la selección del distrito base",
+    )
+    base_button.click()
+    assert not live_schools_map.property("waitingForTravelOrigin")
+    wait_for_live_condition(
+        "!window.mapTestScripts.baseDistrictPickActive()",
+        "Debe poder cancelarse la selección del distrito base",
+    )
+    base_button.click()
+    wait_for_live_condition(
+        "window.mapTestScripts.baseDistrictPickActive()",
+        "Debe reactivarse la selección del distrito base",
+    )
+    assert QMetaObject.invokeMethod(
+        live_webview,
+        "runJavaScript",
+        Q_ARG(str, "window.mapTestScripts.clickLimaForBaseDistrict()"),
+    )
+    qtbot.waitUntil(
+        lambda: (
+            not live_schools_map.property("waitingForTravelOrigin")
+            and "LIMA" in live_schools_map.property("travelOriginDistrict").upper()
+            and bool(live_schools_map.property("travelOriginCriterion"))
+        ),
+        timeout=10000,
+    )
+    assert "Cambiar distrito base" == base_button.property("text")
     wait_for_live_condition(
         'JSON.parse(window.searchPlaces("Colegio Ejemplo")).some(item => item.label === "Colegio Ejemplo")',
         "El colegio debe estar disponible para búsqueda",
@@ -423,6 +480,9 @@ def run(qtbot):
     database_path = Path(sys.argv[2]).parent / "schools.sqlite3"
     download_runner.completed.emit(str(database_path), 1, 1, 1)
     assert window.property("workflowStep") == 3
+    quality_summary = child("schoolDataQualitySummary")
+    assert quality_summary.property("visible")
+    assert "colegios sin coordenadas válidas" in quality_summary.property("text")
     assert not live_schools_map.property("autoSuggestTravelDistricts")
     qtbot.waitUntil(
         lambda: bool(live_schools_map.property("schoolMapBoundsJson")), timeout=10000
@@ -772,6 +832,21 @@ def run(qtbot):
     assert window.findChild(QObject, "downloadPdfButton") is None
     assert window.findChild(QObject, "downloadEduEscaleButton") is None
 
+    live_schools_map.setProperty("travelOriginCriterion", "")
+    window.setProperty("pendingAction", "excel")
+    window.setProperty("pendingEduEscalePassword", "temporal")
+    assert QMetaObject.invokeMethod(window, "openPendingConfirmation")
+    error_dialog = child("errorDialog")
+    qtbot.waitUntil(lambda: error_dialog.property("visible"))
+    assert error_dialog.property("title") == "Selecciona un distrito base"
+    assert window.property("pendingEduEscalePassword") == ""
+    assert QMetaObject.invokeMethod(error_dialog, "close")
+    live_schools_map.setProperty("travelHasOrigin", True)
+    live_schools_map.setProperty("travelLatitude", -12.0)
+    live_schools_map.setProperty("travelLongitude", -77.0)
+    live_schools_map.setProperty("travelOriginDistrict", "Lima · Lima · Lima")
+    live_schools_map.setProperty("travelOriginCriterion", "Plaza de Armas")
+
     for kind, suffix in (("excel", ".xlsx"), ("pdf", ".pdf")):
         selected_path = default_export_path.parent / ("maps" + suffix)
         window.setProperty("pendingAction", kind)
@@ -791,12 +866,15 @@ def run(qtbot):
                 and export_runner.started_requests[-1][0] == kind
             )
         )
-        assert export_runner.started_requests[-1] == (
+        assert export_runner.started_requests[-1][:-1] == (
             kind,
             database_path,
             selected_path,
             True,
         )
+        options = export_runner.started_requests[-1][-1]
+        assert options.origin.nombre == "Lima · Lima · Lima"
+        assert options.distance == "straight"
         view_model._exports.running = False
         view_model.stateChanged.emit()
 
@@ -837,13 +915,14 @@ def run(qtbot):
     qtbot.waitUntil(lambda: confirmation_dialog.property("visible"))
     child("confirmActionButton").click()
     qtbot.waitUntil(lambda: bool(export_runner.started_requests))
-    assert export_runner.started_requests[-1] == (
+    assert export_runner.started_requests[-1][:-1] == (
         "eduescale",
         database_path,
         protected_path,
         "clave-prueba",
         False,
     )
+    assert export_runner.started_requests[-1][-1].origin.nombre == "Lima · Lima · Lima"
     assert window.property("pendingEduEscalePassword") == ""
     view_model._exports.running = False
     view_model.stateChanged.emit()
@@ -861,13 +940,14 @@ def run(qtbot):
     qtbot.waitUntil(lambda: confirmation_dialog.property("visible"))
     child("confirmActionButton").click()
     qtbot.waitUntil(lambda: bool(export_runner.started_requests))
-    assert export_runner.started_requests[-1] == (
+    assert export_runner.started_requests[-1][:-1] == (
         "eduescale",
         database_path,
         compressed_path,
         None,
         True,
     )
+    assert export_runner.started_requests[-1][-1].origin.nombre == "Lima · Lima · Lima"
     view_model._exports.running = False
     view_model.stateChanged.emit()
     export_runner.started_requests.clear()

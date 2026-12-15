@@ -11,6 +11,8 @@ La interfaz usa la familia `sans-serif` de Android, basada en Roboto.
   permisos de almacenamiento.
 - Lee el JSON versionado del archivo `.eduescale` en streaming, valida los
   metadatos si están presentes y sigue admitiendo JSON anterior y ZIP.
+- Cuando el archivo incluye un distrito base, permite elegirlo o usar el GPS
+  como origen de la ruta desde la ficha de un colegio.
 - Muestra la versión del formato y la versión de Desktop que generó el archivo;
   en archivos anteriores sin metadatos indica que esta última no está disponible.
 - Importa archivos `.eduescale` protegidos con contraseña, verifica el cifrado

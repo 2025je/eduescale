@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "registered_at": "2026-12-12",
+  "sources": {
+    "districts": {
+      "provider": "INEI",
+      "url": "https://ide.inei.gob.pe/files/Distrito.rar",
+      "version": "Actualizado al 2023",
+      "source_date": null,
+      "source_sha256": null,
+      "generated_at": null,
+      "derived_boundaries": [
+        "Ley 31644 (2022)",
+        "Ley 32403 (2025)"
+      ]
+    },
+    "plazas": {
+      "provider": "OpenStreetMap contributors (ODbL)",
+      "url": "https://overpass-api.de/api/interpreter",
+      "version": null,
+      "source_date": null,
+      "source_sha256": null,
+      "generated_at": "2026-12-09"
+    }
+  },
+  "artifacts": {
+    "districts_map.json": "cd78ac8b86f5a05f477e22ffc447efc551ebf8f09c98e1cd571ce8a5816800f2",
+    "districts_map_hierarchy.json": "f00cede15df57370560fff5e261f331c47817fb5dacc75db90a4a9e6caaab2e4",
+    "boundaries_index.json": "196c90124a6f2329b9dc34e014bc0ea8143b98df11d66cb0b68453167ef4c259",
+    "limites.pmtiles": "78d3852960b8bc65614e0397046f6ae56c347988caa8b4eb8a8526c83e756d36",
+    "district_plazas.json": "2e0f0a25e49ea8dadd9fdf74f4e990083f654fc13b7f7b28e4a4d7f06d9a1765"
+  }
+}

@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -45,6 +46,7 @@ import pe.eduescale.mobile.BuildConfig
 import pe.eduescale.mobile.activity.SchoolActivityViewModel
 import pe.eduescale.mobile.activity.SchoolComment
 import pe.eduescale.mobile.activity.SchoolReminder
+import pe.eduescale.mobile.data.SchoolCoordinates
 import pe.eduescale.mobile.data.SchoolFilters
 import pe.eduescale.mobile.data.SchoolRecord
 import pe.eduescale.mobile.map.OfflineMapBounds
@@ -123,11 +125,19 @@ fun EduEscaleApp(
     val themeError by themeViewModel.error.collectAsStateWithLifecycle()
     val reminderPrompt by reminderViewModel.prompt.collectAsStateWithLifecycle()
     val roadState by roadRoutingViewModel.state.collectAsStateWithLifecycle()
+    var useBaseOrigin by remember(state.schoolFile) { mutableStateOf(false) }
+    val baseDistrict = state.schoolFile?.baseDistrict
+    val routeOrigin =
+        if (useBaseOrigin && baseDistrict != null) {
+            SchoolCoordinates(baseDistrict.latitude, baseDistrict.longitude)
+        } else {
+            state.userLocation
+        }
     LaunchedEffect(state.visibleSchools, state.userLocation) {
         roadRoutingViewModel.updateInputs(state.visibleSchools, state.userLocation)
     }
     LaunchedEffect(state.routeSchool, state.userLocation) {
-        roadRoutingViewModel.updateSelectedRoute(state.routeSchool, state.userLocation)
+        roadRoutingViewModel.updateSelectedRoute(state.routeSchool, routeOrigin)
     }
     val systemDarkTheme = isSystemInDarkTheme()
     val darkTheme = themeMode.isDark(systemDarkTheme)
@@ -176,6 +186,22 @@ fun EduEscaleApp(
                     MapScreen(
                         state = state,
                         roadState = roadState,
+                        routeOrigin = routeOrigin,
+                        useBaseOrigin = useBaseOrigin,
+                        onUseBaseOrigin = { useBase ->
+                            useBaseOrigin = useBase
+                            val selectedOrigin =
+                                if (useBase && baseDistrict != null) {
+                                    SchoolCoordinates(baseDistrict.latitude, baseDistrict.longitude)
+                                } else {
+                                    state.userLocation
+                                }
+                            roadRoutingViewModel.updateSelectedRoute(
+                                state.routeSchool,
+                                selectedOrigin,
+                                forceOriginChange = true,
+                            )
+                        },
                         activityState = activityState,
                         offlineMapsState = offlineMapsState,
                         onMapTopOverlayBottomChanged = onMapTopOverlayBottomChanged,

@@ -347,7 +347,7 @@
       "version": "9.2.1",
       "license": "Apache-2.0",
       "category": "Desktop · Python",
-      "direct": false,
+      "direct": true,
       "url": "https://github.com/jd/tenacity"
     },
     {

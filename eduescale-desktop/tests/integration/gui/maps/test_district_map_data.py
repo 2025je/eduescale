@@ -1,9 +1,24 @@
+import gzip
 import json
+from collections import Counter
 from pathlib import Path
 
+import mapbox_vector_tile
+import pytest
+import shapely
+from pmtiles.reader import MmapSource, all_tiles
 from PySide6.QtCore import QFile, QIODevice, QResource
+from shapely.geometry import Point, shape
 
 from eduescale.gui.adapters.resources import read_resource_bytes
+from scripts.geo.build_boundary_tiles import (
+    build_index,
+    build_tiles,
+    encode_tile,
+    load_levels,
+    prepare_features,
+)
+from scripts.geo.record_provenance import build_provenance
 from scripts.maintenance import compile_resources
 
 MAP_DATA_PATH = (
@@ -17,6 +32,71 @@ MAPLIBRE_ASSETS_PATH = (
 GENERATED_MAP_PATH = Path(__file__).parents[4] / ".map-build"
 
 
+def _tile_geometries(data):
+    features = Counter()
+    for name, layer in mapbox_vector_tile.decode(data).items():
+        for feature in layer["features"]:
+            properties = feature["properties"]
+            geometry = shapely.normalize(shape(feature["geometry"]))
+            features[
+                (name, properties["mapLevel"], properties["mapId"], geometry.wkb)
+            ] += 1
+    return features
+
+
+@pytest.mark.filterwarnings(
+    r"ignore:The 'shapely\.ops\.transform\(\)' function is deprecated:DeprecationWarning:mapbox_vector_tile\.encoder"
+)
+def test_tile_geometry_comparison_rejects_moved_polygon():
+    def tile(x):
+        return {
+            "boundaries": [
+                {
+                    "geometry": shape(
+                        {
+                            "type": "Polygon",
+                            "coordinates": [
+                                [[x, 0], [x + 10, 0], [x + 10, 10], [x, 10], [x, 0]]
+                            ],
+                        }
+                    ),
+                    "properties": {"mapLevel": "district", "mapId": "123456"},
+                }
+            ]
+        }
+
+    original = gzip.decompress(encode_tile(10, 512, 512, tile(0)))
+    moved = gzip.decompress(encode_tile(10, 512, 512, tile(500)))
+    assert _tile_geometries(original) != _tile_geometries(moved)
+
+
+@pytest.mark.filterwarnings(
+    r"ignore:The 'shapely\.ops\.transform\(\)' function is deprecated:DeprecationWarning:mapbox_vector_tile\.encoder"
+)
+def test_all_tile_geometries_match_original_boundaries():
+    expected = build_tiles(prepare_features(load_levels()))
+    with MAP_DATA_PATH.with_name("limites.pmtiles").open("rb") as tiles:
+        for tile_id, data in all_tiles(MmapSource(tiles)):
+            assert tile_id in expected, f"Tesela inesperada: {tile_id}"
+            reference = gzip.decompress(encode_tile(*tile_id, expected.pop(tile_id)))
+            assert _tile_geometries(gzip.decompress(data)) == _tile_geometries(
+                reference
+            ), f"Geometría distinta en tesela {tile_id}"
+    assert not expected, f"Faltan teselas: {list(expected)[:10]}"
+
+
+def test_geographic_provenance_matches_bundled_artifacts():
+    assets = MAP_DATA_PATH.parent
+    provenance = json.loads(
+        (assets / "geographic_provenance.json").read_text(encoding="utf-8")
+    )
+    assert provenance == build_provenance(assets, provenance["registered_at"])
+    assert (
+        json.loads(read_resource_bytes("assets/geographic_provenance.json"))
+        == provenance
+    )
+
+
 def test_every_district_has_a_plaza_inside_peru_and_is_bundled():
     plazas = json.loads(
         MAP_DATA_PATH.with_name("district_plazas.json").read_text(encoding="utf-8")
@@ -25,6 +105,10 @@ def test_every_district_has_a_plaza_inside_peru_and_is_bundled():
 
     assert set(plazas) == {f["properties"]["ubigeo"] for f in districts}
     assert all(-82 < lon < -68 and -19 < lat < 0.1 for lon, lat, _ in plazas.values())
+    for feature in districts:
+        lon, lat, kind = plazas[feature["properties"]["ubigeo"]]
+        assert kind in (0, 1, 2)
+        assert shape(feature["geometry"]).covers(Point(lon, lat))
     assert json.loads(read_resource_bytes("assets/district_plazas.json"))["districts"]
 
 
@@ -152,8 +236,37 @@ def test_boundary_index_and_tiles_cover_every_boundary():
         f["properties"]["code"] for f in hierarchy["provinces"]["features"]
     }
     assert len(index["departments"]["features"]) == 25
+    assert index == build_index(
+        {
+            "department": hierarchy["departments"]["features"],
+            "province": hierarchy["provinces"]["features"],
+            "district": map_data["features"],
+        }
+    )
     header = MAP_DATA_PATH.with_name("limites.pmtiles").read_bytes()[:8]
     assert header == b"PMTiles\x03"
+    expected = {
+        "department": {
+            f["properties"]["code"] for f in hierarchy["departments"]["features"]
+        },
+        "province": {
+            f["properties"]["code"] for f in hierarchy["provinces"]["features"]
+        },
+        "district": {f["properties"]["ubigeo"] for f in map_data["features"]},
+    }
+    found = {
+        layer: {level: set() for level in expected}
+        for layer in ("boundaries", "labels")
+    }
+    with MAP_DATA_PATH.with_name("limites.pmtiles").open("rb") as tiles:
+        for (zoom, _x, _y), blob in all_tiles(MmapSource(tiles)):
+            if zoom != 10:
+                continue
+            for name, layer in mapbox_vector_tile.decode(gzip.decompress(blob)).items():
+                for feature in layer["features"]:
+                    properties = feature["properties"]
+                    found[name][properties["mapLevel"]].add(properties["mapId"])
+    assert found == {"boundaries": expected, "labels": expected}
 
 
 def test_maplibre_uses_unlabeled_basemap_and_centered_boundary_labels():

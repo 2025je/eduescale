@@ -85,6 +85,7 @@ object EduEscaleSchoolReader {
         var format: String? = null
         var version: Int? = null
         var metadata: EduEscaleMetadata? = null
+        var baseDistrict: EduEscaleBaseDistrict? = null
         var totalCount: Int? = null
         var containsInitial = false
         reader.beginObject()
@@ -93,6 +94,7 @@ object EduEscaleSchoolReader {
                 "formato" -> format = readText(reader)
                 "version" -> version = readText(reader)?.toIntOrNull()
                 "metadatos" -> metadata = readMetadata(reader)
+                "distrito_base" -> baseDistrict = readBaseDistrict(reader)
                 "colegios" -> {
                     if (reader.peek() != JsonToken.BEGIN_ARRAY) {
                         throw IllegalArgumentException("El campo colegios debe ser una lista.")
@@ -136,7 +138,42 @@ object EduEscaleSchoolReader {
         if (metadata != null && metadata.recordCount != count) {
             throw IllegalArgumentException("La cantidad de colegios no coincide con los metadatos del archivo.")
         }
-        return EduEscaleSchoolDocument(count, version, metadata?.applicationVersion)
+        return EduEscaleSchoolDocument(count, version, metadata?.applicationVersion, baseDistrict)
+    }
+
+    private fun readBaseDistrict(reader: JsonReader): EduEscaleBaseDistrict {
+        require(reader.peek() == JsonToken.BEGIN_OBJECT) { "El distrito base debe ser un objeto." }
+        var name: String? = null
+        var latitude: Double? = null
+        var longitude: Double? = null
+        var criterion: String? = null
+        reader.beginObject()
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "nombre" -> {
+                    require(reader.peek() == JsonToken.STRING) { "El nombre del distrito base no es válido." }
+                    name = reader.nextString()
+                }
+                "latitud" -> {
+                    require(reader.peek() == JsonToken.NUMBER) { "La latitud del distrito base no es válida." }
+                    latitude = reader.nextDouble()
+                }
+                "longitud" -> {
+                    require(reader.peek() == JsonToken.NUMBER) { "La longitud del distrito base no es válida." }
+                    longitude = reader.nextDouble()
+                }
+                "criterio" -> {
+                    require(reader.peek() == JsonToken.STRING) { "El criterio del distrito base no es válido." }
+                    criterion = reader.nextString()
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        require(!name.isNullOrBlank() && !criterion.isNullOrBlank()) { "El distrito base no está identificado." }
+        require(latitude != null && latitude.isFinite() && latitude in -90.0..90.0) { "La latitud del distrito base no es válida." }
+        require(longitude != null && longitude.isFinite() && longitude in -180.0..180.0) { "La longitud del distrito base no es válida." }
+        return EduEscaleBaseDistrict(name, latitude, longitude, criterion)
     }
 
     private fun readMetadata(reader: JsonReader): EduEscaleMetadata {

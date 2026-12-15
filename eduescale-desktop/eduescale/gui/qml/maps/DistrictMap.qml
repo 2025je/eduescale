@@ -57,8 +57,10 @@ Rectangle {
     property real travelLongitude: 0
     property string travelOriginDistrict: ""
     property string travelOriginCriterion: ""
+    readonly property string exportTransport: travelTransport.currentIndex === 0 ? "auto" : "pedestrian"
     property int travelOriginRevision: 0
     property bool waitingForTravelOrigin: false
+    property bool shortcutOriginSelection: false
     property string travelError: ""
     property var selectedSchoolForTravel: null
     readonly property bool travelStraightEnabled: travelStraightCheckBox.checked
@@ -136,6 +138,24 @@ Rectangle {
         if (root.mapReady && root.travelEnabled)
             root.webView.runJavaScript(
                 "window.setTravelOriginAt(" + Number(longitude) + "," + Number(latitude) + ")")
+    }
+    function selectTravelDistrict(shortcut) {
+        if (!mapReady || !travelEnabled)
+            return
+        if (measuring)
+            setMeasuring(false)
+        shortcutOriginSelection = shortcut
+        waitingForTravelOrigin = true
+        travelError = "Haz clic dentro de un distrito."
+        webView.runJavaScript("window.pickTravelOrigin('district')")
+    }
+    function cancelTravelDistrictSelection() {
+        if (!mapReady)
+            return
+        waitingForTravelOrigin = false
+        shortcutOriginSelection = false
+        travelError = ""
+        webView.runJavaScript("window.pickTravelOrigin('')")
     }
     property real cursorLatitude: 0
     property real cursorLongitude: 0
@@ -727,7 +747,9 @@ Rectangle {
             }
             if (root.waitingForTravelOrigin) {
                 root.waitingForTravelOrigin = false
-                controlPanel.showTravelSettings("reach")
+                if (!root.shortcutOriginSelection)
+                    controlPanel.showTravelSettings("reach")
+                root.shortcutOriginSelection = false
             }
         }
 
@@ -792,6 +814,7 @@ Rectangle {
 
         function reportTravelError(message) {
             root.waitingForTravelOrigin = false
+            root.shortcutOriginSelection = false
             root.findingTravelDistricts = false
             root.travelError = String(message)
             controlPanel.showTravelSettings("origin")
@@ -1052,7 +1075,8 @@ Rectangle {
             map: root
             layerStyles: mapLayerStyles
             anchors.right: parent.right
-            anchors.top: maximizeButton.bottom
+            anchors.top: fullscreenBaseDistrictButton.visible
+                ? fullscreenBaseDistrictButton.bottom : maximizeButton.bottom
             anchors.rightMargin: 12
             anchors.topMargin: 8
             width: Math.min(205, parent.width - 24)
@@ -1098,6 +1122,28 @@ Rectangle {
                     fullscreenPopup.close()
                 else
                     fullscreenPopup.open()
+            }
+        }
+
+        StyledButton {
+            id: fullscreenBaseDistrictButton
+            objectName: root.schoolMode ? "fullscreenBaseDistrictButton" : ""
+            anchors.top: maximizeButton.bottom
+            anchors.right: parent.right
+            anchors.topMargin: 8
+            anchors.rightMargin: 12
+            visible: root.schoolMode && root.travelEnabled && root.maximized
+            enabled: root.mapReady
+            z: 5
+            text: root.waitingForTravelOrigin ? "Haz clic en el mapa · Cancelar"
+                : root.travelHasOrigin && root.travelOriginCriterion
+                ? "Cambiar distrito base" : "Elegir distrito base"
+            variant: "map"
+            onClicked: {
+                if (root.waitingForTravelOrigin)
+                    root.cancelTravelDistrictSelection()
+                else
+                    root.selectTravelDistrict(true)
             }
         }
 

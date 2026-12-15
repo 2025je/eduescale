@@ -45,11 +45,8 @@ ColumnLayout {
             objectName: "pickTravelDistrictButton"
             Layout.fillWidth: true
             text: "Elegir distrito"
-            onClicked: {
-                settings.map.waitingForTravelOrigin = true
-                settings.map.travelError = "Haz clic dentro de un distrito."
-                settings.mapView.runJavaScript("window.pickTravelOrigin('district')")
-            }
+            enabled: settings.map.mapReady
+            onClicked: settings.map.selectTravelDistrict(false)
         }
     }
 

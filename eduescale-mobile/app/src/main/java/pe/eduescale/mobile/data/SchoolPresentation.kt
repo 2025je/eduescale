@@ -1,5 +1,6 @@
 package pe.eduescale.mobile.data
 
+import pe.eduescale.contracts.eduescale.EduEscaleBaseDistrict
 import pe.eduescale.contracts.eduescale.EduEscaleSchool
 
 data class SchoolRecord(
@@ -56,6 +57,7 @@ data class SchoolFile(
     val formatVersion: Int,
     val applicationVersion: String? = null,
     val schoolsWithoutCoordinates: List<SchoolRecord> = emptyList(),
+    val baseDistrict: EduEscaleBaseDistrict? = null,
 )
 
 private data class SchoolGroupKey(

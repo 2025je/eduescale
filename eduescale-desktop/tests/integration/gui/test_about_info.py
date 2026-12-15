@@ -93,7 +93,7 @@ def test_python_notices_group_dependencies_by_project():
     }
 
     assert groups["Desktop · Python"]["pyside6-essentials"] is True
-    assert groups["Desktop · Python"]["tenacity"] is False
+    assert groups["Desktop · Python"]["tenacity"] is True
     assert groups["Downloader · Python"]["tenacity"] is True
     assert groups["Downloader · Python"]["pydantic-xml"] is True
     assert groups["Downloader · Python"]["typer"] is True
@@ -123,3 +123,8 @@ def test_about_info_reads_bundled_resources():
     names = {component["name"] for component in info["components"]}
     assert {"maplibre-gl", "Roboto"} <= names
     assert any(name.lower().startswith("pyside6") for name in names)
+    districts = info["geographicSources"]["districts"]
+    assert districts["provider"] == "INEI"
+    assert districts["source_date"] is None
+    assert "Ley 31644 (2022)" in districts["derived_boundaries"]
+    assert info["geographicSources"]["plazas"]["provider"].startswith("OpenStreetMap")

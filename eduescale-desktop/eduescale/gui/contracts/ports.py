@@ -4,6 +4,7 @@ from typing import Literal, Protocol, TypedDict, runtime_checkable
 from eduescale_contracts.schools import SchoolFilters
 from PySide6.QtCore import SignalInstance
 
+from eduescale.application.exports.options import ExportOptions
 from eduescale.application.models import OfflineDatabaseLocationSummary
 from eduescale.application.ports import ExportType
 from eduescale.domain.offline_search import LocalSearchFilter
@@ -131,6 +132,7 @@ class ExportRunnerPort(Protocol):
         password: str | None = None,
         compressed: bool = False,
         include_google_maps: bool = False,
+        options: ExportOptions | None = None,
     ) -> None: ...
 
     def shutdown(self) -> None: ...

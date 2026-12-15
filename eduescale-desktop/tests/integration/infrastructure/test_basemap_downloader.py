@@ -74,6 +74,7 @@ def test_downloads_required_glyphs_and_sprites(tmp_path, mocker):
 
 def test_assets_stop_on_cancellation_or_http_error(tmp_path, mocker):
     mocker.patch.object(downloader, "_asset_paths", return_value=["a", "b"])
+    mocker.patch.object(downloader.time, "sleep")
     client_type = httpx.Client
     mocker.patch.object(
         downloader.httpx,
@@ -89,6 +90,78 @@ def test_assets_stop_on_cancellation_or_http_error(tmp_path, mocker):
     with pytest.raises(httpx.HTTPStatusError):
         downloader._download_assets(downloader.BasemapFiles(tmp_path), lambda: False)
     assert not list(tmp_path.iterdir())
+
+
+def test_asset_retries_transient_error_with_retry_after(tmp_path, mocker):
+    mocker.patch.object(downloader, "_asset_paths", return_value=["a"])
+    sleep = mocker.patch.object(downloader.time, "sleep")
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(429, headers={"Retry-After": "2"})
+        return httpx.Response(200, content=b"asset")
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    mocker.patch.object(downloader.httpx, "Client", return_value=client)
+    downloader._download_assets(downloader.BasemapFiles(tmp_path), lambda: False)
+    assert len(calls) == 2
+    assert sum(call.args[0] for call in sleep.call_args_list) == pytest.approx(2)
+    assert (tmp_path / "a").read_bytes() == b"asset"
+
+
+def test_asset_permanent_error_is_not_retried(tmp_path, mocker):
+    mocker.patch.object(downloader, "_asset_paths", return_value=["a"])
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        return httpx.Response(404)
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    mocker.patch.object(downloader.httpx, "Client", return_value=client)
+    with pytest.raises(httpx.HTTPStatusError):
+        downloader._download_assets(downloader.BasemapFiles(tmp_path), lambda: False)
+    assert len(calls) == 1
+    assert not (tmp_path / "a").exists()
+
+
+def test_asset_connection_failures_exhaust_retries(tmp_path, mocker):
+    mocker.patch.object(downloader, "_asset_paths", return_value=["a"])
+    mocker.patch.object(downloader.time, "sleep")
+    calls = []
+
+    def handle(request):
+        calls.append(request)
+        raise httpx.ConnectError("offline", request=request)
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    mocker.patch.object(downloader.httpx, "Client", return_value=client)
+    with pytest.raises(httpx.ConnectError, match="offline"):
+        downloader._download_assets(downloader.BasemapFiles(tmp_path), lambda: False)
+    assert len(calls) == downloader.ASSET_RETRIES + 1
+    assert not (tmp_path / "a").exists()
+
+
+def test_asset_retry_can_be_cancelled_during_backoff(tmp_path, mocker):
+    mocker.patch.object(downloader, "_asset_paths", return_value=["a"])
+    cancelled = False
+
+    def stop(_):
+        nonlocal cancelled
+        cancelled = True
+
+    mocker.patch.object(downloader.time, "sleep", side_effect=stop)
+    client = httpx.Client(
+        transport=httpx.MockTransport(lambda request: httpx.Response(503))
+    )
+    mocker.patch.object(downloader.httpx, "Client", return_value=client)
+    with pytest.raises(SearchCancelled):
+        downloader._download_assets(
+            downloader.BasemapFiles(tmp_path), lambda: cancelled
+        )
+    assert not (tmp_path / "a").exists()
 
 
 @pytest.mark.parametrize(("requested", "expected"), [(2, 4), (30, 14)])

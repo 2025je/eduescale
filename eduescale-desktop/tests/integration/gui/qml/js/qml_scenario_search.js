@@ -1,5 +1,24 @@
 window.mapTestScripts = window.mapTestScripts || {};
 Object.assign(window.mapTestScripts, {
+    showLimaForBaseDistrict() {
+        map.jumpTo({center: [-77.03, -12.05], zoom: 10});
+    },
+    hasLimaDistrictOutline() {
+        return map.getLayoutProperty("boundary-outline", "visibility") !== "none"
+            && map.queryRenderedFeatures({layers: ["boundary-outline"]})
+                .some(feature => String(feature.properties.mapId) === "150101");
+    },
+    baseDistrictPickActive() {
+        return travelLayer.pickMode === "district";
+    },
+    clickLimaForBaseDistrict() {
+        const point = map.project([-77.03, -12.05]);
+        map.fire("click", {
+            point,
+            lngLat: map.unproject(point),
+            originalEvent: {target: map.getCanvas()}
+        });
+    },
     checkClusteringInitiallyDisabled() {
         return (Promise.resolve().then(() => {
             if (schoolLayer.clustering || map.getSource('schools-live').workerOptions.geojsonVtOptions.cluster) {

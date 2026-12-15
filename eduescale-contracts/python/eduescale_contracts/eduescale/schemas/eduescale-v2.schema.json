@@ -6,6 +6,16 @@
   "properties": {
     "formato": {"const": "eduescale"},
     "version": {"const": 2},
+    "distrito_base": {
+      "type": "object",
+      "required": ["nombre", "latitud", "longitud", "criterio"],
+      "properties": {
+        "nombre": {"type": "string", "pattern": "\\S"},
+        "latitud": {"type": "number", "minimum": -90, "maximum": 90},
+        "longitud": {"type": "number", "minimum": -180, "maximum": 180},
+        "criterio": {"type": "string", "pattern": "\\S"}
+      }
+    },
     "metadatos": {
       "type": "object",
       "required": ["generado_en", "cantidad_colegios", "crs", "aplicacion", "version_aplicacion"],

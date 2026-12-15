@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from eduescale.application.export_policy import android_data_path
+from eduescale.application.exports.options import ExportOptions
 from eduescale.application.ports import ExportType
 from eduescale.gui.contracts.ports import ExportRunnerPort
 from eduescale.gui.services.export_formats import (
@@ -135,6 +136,7 @@ class ExportViewModel(QObject):
         password: str | None = None,
         compressed: bool = False,
         include_google_maps: bool = False,
+        options: ExportOptions | None = None,
     ) -> None:
         if self.running or self._operation_running():
             self.errorRaised.emit(
@@ -174,7 +176,17 @@ class ExportViewModel(QObject):
             extra={"export_type": export_type, "compressed": compressed},
         )
         try:
-            if include_google_maps:
+            if options is not None:
+                self._runner.start(
+                    export_type,
+                    self.dataset_path,
+                    output_path,
+                    password=password,
+                    compressed=compressed,
+                    include_google_maps=include_google_maps,
+                    options=options,
+                )
+            elif include_google_maps:
                 self._runner.start(
                     export_type,
                     self.dataset_path,

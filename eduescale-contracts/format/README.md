@@ -15,6 +15,12 @@ no pueden abrir archivos v2. El campo opcional `gestion_dependencia` conserva
 el código de ESCALE para distinguir gestión pública directa y por convenio;
 los archivos antiguos pueden no contenerlo.
 
+Ambas versiones admiten opcionalmente `distrito_base`, un objeto con `nombre`,
+`latitud`, `longitud` y `criterio`. Identifica el origen elegido en Desktop;
+el criterio explica si se utilizó una plaza registrada, una localidad homónima
+o un punto interior. Las coordenadas usan EPSG:4326. Los archivos antiguos
+pueden omitirlo y los lectores anteriores ignoran este campo adicional.
+
 Las búsquedas guardadas compartidas usan el formato
 `eduescale.saved-searches`: la versión 2 admite los niveles y subtipos nuevos.
 Desktop y Android siguen leyendo la versión 1; para compartir filtros nuevos

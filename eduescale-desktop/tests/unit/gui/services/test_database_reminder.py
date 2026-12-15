@@ -2,7 +2,11 @@ from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import QThread
 
-from eduescale.gui.services.database_reminder import DatabaseReminder, reminder_due
+from eduescale.gui.services.database_reminder import (
+    DatabaseReminder,
+    database_freshness,
+    reminder_due,
+)
 
 
 def test_reminder_uses_weekly_threshold_and_valid_timestamps():
@@ -12,6 +16,12 @@ def test_reminder_uses_weekly_threshold_and_valid_timestamps():
     assert not reminder_due(None, now)
     assert not reminder_due("bad", now)
     assert not reminder_due("2026-01-01T00:00:00", now)
+    assert database_freshness("2026-01-01T00:00:00Z", now) == "stale"
+    assert database_freshness((now - timedelta(days=6)).isoformat(), now) == "recent"
+    assert database_freshness(None, now) == "unknown"
+    assert database_freshness("bad", now) == "unknown"
+    assert database_freshness("2026-01-01T00:00:00", now) == "unknown"
+    assert database_freshness((now + timedelta(days=1)).isoformat(), now) == "unknown"
 
 
 def test_reminder_updates_when_metadata_changes(qtbot):

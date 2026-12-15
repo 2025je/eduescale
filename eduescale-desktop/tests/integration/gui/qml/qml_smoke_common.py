@@ -126,12 +126,15 @@ class FakeExportRunner(QObject):
         password=None,
         compressed=False,
         include_google_maps=False,
+        options=None,
     ):
         request = (export_type, database_path, output_path)
         if password is not None or compressed:
             request += (password, compressed)
         if include_google_maps:
             request += (include_google_maps,)
+        if options is not None:
+            request += (options,)
         self.started_requests.append(request)
 
     def shutdown(self):
@@ -602,6 +605,13 @@ def assert_about_accessible(qtbot):
     updates._release = None
     updates._status = ""
     updates.stateChanged.emit()
+    child("aboutGeographicButton").click()
+    geographic = child("aboutGeographicText")
+    qtbot.waitUntil(lambda: geographic.property("visible"))
+    assert "INEI" in geographic.property("text")
+    assert "Fecha de la fuente: Desconocida" in geographic.property("text")
+    assert "aproximados" in geographic.property("text")
+    assert "OpenStreetMap" in geographic.property("text")
     child("aboutLicenseButton").click()
     qtbot.waitUntil(
         lambda: (

@@ -202,6 +202,36 @@ def test_download_completed_makes_results_available_without_exporting_files(
     assert view_model.exportsAvailable
 
 
+def test_online_quality_summary_tracks_unlocated_and_deduplicated_records(
+    view_model_components, tmp_path
+):
+    view_model, runner, _ = view_model_components
+    view_model.startSearch(
+        QUrl.fromLocalFile(str(tmp_path / "request.xlsx")).toString(),
+        [{"management": "publica", "level": "primaria"}],
+    )
+    runner.schoolsReceived.emit(
+        [{"nombre": "Colegio", "codigo_local": "123", "nivel": "primaria"}]
+    )
+    runner.progressChanged.emit(
+        ProgressMetrics(received=3, total=3, accepted=3, unique=1, pages=1)
+    )
+    runner.completed.emit(str(tmp_path / "schools.sqlite3"), 3, 1, 1)
+
+    assert "1 colegio sin coordenadas válidas" in view_model.schoolDataQualitySummary
+    assert "2 registros idénticos descartados" in view_model.schoolDataQualitySummary
+    assert "fecha de actualización de cada colegio desconocida" in (
+        view_model.schoolDataQualitySummary
+    )
+
+    view_model.startSearch(
+        QUrl.fromLocalFile(str(tmp_path / "another.xlsx")).toString(),
+        [{"management": "publica", "level": "primaria"}],
+    )
+    assert "0 colegios sin coordenadas válidas" in view_model.schoolDataQualitySummary
+    assert "información no disponible" in view_model.schoolDataQualitySummary
+
+
 def test_search_lifecycle_signals_and_failure_are_forwarded(
     view_model_components, qtbot
 ):
