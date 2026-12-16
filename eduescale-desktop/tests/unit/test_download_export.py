@@ -2,6 +2,7 @@ import sys
 
 import pytest
 from eduescale_contracts.schools import SchoolFilters
+from rich.text import Text
 
 from eduescale import download_export
 
@@ -40,7 +41,13 @@ def test_export_uses_snapshot_extension(tmp_path, monkeypatch, mocker):
     assert importer.call_args.args[:2] == (snapshot, output)
 
 
-def test_export_rejects_non_output_operation(monkeypatch, capsys):
+@pytest.mark.parametrize("force_color", [False, True])
+def test_export_rejects_non_output_operation(monkeypatch, capsys, force_color):
+    if force_color:
+        monkeypatch.setenv("FORCE_COLOR", "1")
+        monkeypatch.setenv("TERM", "xterm")
+    else:
+        monkeypatch.delenv("FORCE_COLOR", raising=False)
     monkeypatch.setattr(
         sys, "argv", ["eduescale-download-export", "--locations", "regions"]
     )
@@ -49,4 +56,4 @@ def test_export_rejects_non_output_operation(monkeypatch, capsys):
         download_export.main()
 
     assert error.value.code == 2
-    assert "Se requiere --output" in capsys.readouterr().err
+    assert "Se requiere --output" in Text.from_ansi(capsys.readouterr().err).plain

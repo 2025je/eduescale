@@ -15,6 +15,7 @@ TestCase {
     QtObject {
         id: fakeViewModel
         property string dataSource: "online"
+        property bool offlineMode: false
         property bool operationRunning: false
         property bool exportRunning: false
         property bool offlineDatabaseAvailable: false
@@ -41,6 +42,7 @@ TestCase {
 
     function init() {
         fakeViewModel.dataSource = "online"
+        fakeViewModel.offlineMode = false
         fakeViewModel.operationRunning = false
         fakeViewModel.exportRunning = false
         fakeViewModel.offlineDatabaseAvailable = false
@@ -91,5 +93,13 @@ TestCase {
         compare(findChild(panel, "updateOfflineDatabaseButton").enabled, false)
         panel.workflowStep = WorkflowStepper.Review
         compare(panel.visible, false)
+    }
+
+    function test_offlineModeDisablesOnlineControls() {
+        fakeViewModel.offlineMode = true
+        compare(findChild(panel, "offlineModeLabel").visible, true)
+        compare(findChild(panel, "dataSourceCombo").enabled, false)
+        fakeViewModel.dataSource = "offline"
+        compare(findChild(panel, "updateOfflineDatabaseButton").enabled, false)
     }
 }

@@ -39,6 +39,14 @@ def test_qml_with_qt_quick_test(tmp_path):
     assert 'Detected function "onSavedSearchesLoaded"' not in (
         report + result.stdout + result.stderr
     ), report
+    for line in (report + result.stdout + result.stderr).splitlines():
+        assert not (
+            "AboutDialog.qml:" in line and "Cannot read property 'districts'" in line
+        ), line
+        assert not (
+            "DataSourcePanel.qml:" in line
+            and "Unable to assign [undefined] to bool" in line
+        ), line
     for error in WEBENGINE_CACHE_ERRORS:
         assert error not in result.stdout + result.stderr, (
             f"{result.stdout}\n{result.stderr}"

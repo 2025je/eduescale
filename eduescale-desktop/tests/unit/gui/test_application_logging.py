@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from PySide6.QtQuick import QQuickWindow
+from rich.text import Text
 from typer.testing import CliRunner
 
 from eduescale.gui import application as app_module
@@ -623,11 +624,17 @@ def test_gui_cli_propagates_startup_failure(mocker):
     assert CliRunner().invoke(app_module.app, ["--tray"]).exit_code == 1
 
 
-def test_gui_cli_help_does_not_start_application(mocker):
+@pytest.mark.parametrize("force_color", [False, True])
+def test_gui_cli_help_does_not_start_application(mocker, monkeypatch, force_color):
+    if force_color:
+        monkeypatch.setenv("FORCE_COLOR", "1")
+        monkeypatch.setenv("TERM", "xterm")
+    else:
+        monkeypatch.delenv("FORCE_COLOR", raising=False)
     main = mocker.patch.object(app_module, "main")
     result = CliRunner().invoke(app_module.app, ["--help"])
     assert result.exit_code == 0
-    assert "--tray" in result.output
+    assert "--tray" in Text.from_ansi(result.output).plain
     main.assert_not_called()
 
 

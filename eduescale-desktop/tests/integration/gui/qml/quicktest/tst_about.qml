@@ -25,7 +25,14 @@ TestCase {
             application: { name: "EduEscale", version: "1.0", license: "MIT",
                 copyright: "Copyright", licenseText: "Texto de licencia" },
             components: [{ name: "Qt", version: "6", direct: true,
-                license: "LGPL", category: "Interfaz" }]
+                license: "LGPL", category: "Interfaz" }],
+            geographicSources: {
+                districts: { provider: "INEI", url: "https://example.test/distritos",
+                    version: "2023", source_date: null, generated_at: null,
+                    derived_boundaries: [] },
+                plazas: { provider: "OpenStreetMap", url: "https://example.test/plazas",
+                    version: null, source_date: null, generated_at: null }
+            }
         })
     }
     Component {
@@ -71,16 +78,22 @@ TestCase {
         verify(findByText(list.itemAtIndex(0), "LGPL") !== null)
         compare(license.visible, false)
         findChild(dialog, "aboutLicenseButton").click()
-        compare(dialog.showLicense, true)
+        compare(dialog.section, "license")
         compare(list.visible, false)
         compare(license.visible, true)
         compare(license.text, "Texto de licencia")
         findChild(dialog, "closeAboutButton").click()
         tryCompare(dialog, "visible", false)
-        compare(dialog.showLicense, false)
+        compare(dialog.section, "components")
         dialog.open()
         tryCompare(dialog, "visible", true)
         compare(list.visible, true)
+        findChild(dialog, "aboutGeographicButton").click()
+        compare(dialog.section, "geographic")
+        var geographic = findChild(dialog, "aboutGeographicText")
+        verify(geographic.visible)
+        verify(geographic.text.indexOf("INEI") >= 0)
+        verify(geographic.text.indexOf("OpenStreetMap") >= 0)
     }
 
     function test_updateControlsFollowState() {

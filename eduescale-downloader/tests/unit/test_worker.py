@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from eduescale_contracts.events import EVENT_MARKER, FailedEvent, decode_event
 from eduescale_contracts.schools import SchoolFilters
+from rich.text import Text
 
 from eduescale_downloader import worker as download_worker
 
@@ -169,12 +170,18 @@ def test_worker_completes_checkpoint(tmp_path, monkeypatch, mocker):
     complete.assert_called_once_with(checkpoint)
 
 
-def test_worker_help_lists_existing_options(monkeypatch, capsys):
+@pytest.mark.parametrize("force_color", [False, True])
+def test_worker_help_lists_existing_options(monkeypatch, capsys, force_color):
+    if force_color:
+        monkeypatch.setenv("FORCE_COLOR", "1")
+        monkeypatch.setenv("TERM", "xterm")
+    else:
+        monkeypatch.delenv("FORCE_COLOR", raising=False)
     monkeypatch.setattr(sys, "argv", ["eduescale-downloader", "--help"])
 
     download_worker.main()
 
-    help_text = capsys.readouterr().out
+    help_text = Text.from_ansi(capsys.readouterr().out).plain
     for option in (
         "--output",
         "--locations",
