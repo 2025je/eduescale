@@ -132,7 +132,10 @@ def test_resource_compilation_embeds_newly_generated_scripts(tmp_path, monkeypat
     monkeypatch.setattr(compile_resources, "_compile_javascript", generate_scripts)
     monkeypatch.setattr(compile_resources, "build_notices", dict)
     output = tmp_path / "resources.rcc"
+    repeated_output = tmp_path / "resources-repeated.rcc"
     compile_resources.compile_resources(output)
+    compile_resources.compile_resources(repeated_output)
+    assert output.read_bytes() == repeated_output.read_bytes()
 
     root = "/test-generated-map"
     assert QResource.registerResource(str(output), root)

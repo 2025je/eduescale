@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -16,6 +17,8 @@ OUTPUT_FILE = RESOURCE_DIRECTORY / "resources.rcc"
 NOTICES_ALIAS = "assets/legal/third_party.json"
 MAP_SCRIPTS_PREFIX = "assets/maplibre/generated/"
 TURF_ALIAS = "assets/maplibre/vendor/turf/eduescale-geo.js"
+# Qt stores source modification times in RCC metadata.
+GENERATED_RESOURCE_TIMESTAMP = 946684800
 
 
 def validate_qml_manifest(
@@ -70,6 +73,16 @@ def compile_resources(output: Path = OUTPUT_FILE) -> None:
         _compile_javascript(temporary)
         notices = temporary / "third_party.json"
         notices.write_text(render(build_notices()), encoding="utf-8", newline="\n")
+        generated_resources = [
+            notices,
+            temporary / "eduescale-geo.js",
+            *temporary.glob("map/*.js"),
+        ]
+        for resource in generated_resources:
+            os.utime(
+                resource,
+                (GENERATED_RESOURCE_TIMESTAMP, GENERATED_RESOURCE_TIMESTAMP),
+            )
 
         notice_count = 0
         for resource in manifest.iter("file"):

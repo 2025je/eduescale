@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.10", "3.11", "3.12", "3.14"]
+        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -57,6 +57,7 @@ jobs:
         run: uv run --locked --group nox nox -s tests_architecture
 
   windows:
+    needs: python-tests
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -73,9 +74,6 @@ jobs:
           node-version: "24"
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
-      - name: Install JavaScript dependencies
-        run: npm ci
-        working-directory: eduescale-desktop
       - name: Run JavaScript tests with coverage
         run: uv run --locked --group nox nox -s js_tests
       - name: Run lint and Windows builds
@@ -172,9 +170,60 @@ jobs:
         shell: pwsh
         working-directory: eduescale-desktop
         run: |
-          $installer = Get-ChildItem ".\dist\installer\EduEscale-Setup-*.exe" -File
+          $installer = Get-ChildItem ".\dist\installer\EduEscale-Setup-*.exe" -File |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
           if ($null -eq $installer) {
             throw "The Inno Setup installer was not generated."
+          }
+          $checksumPath = "$($installer.FullName).sha256"
+          if (-not (Test-Path -LiteralPath $checksumPath -PathType Leaf)) {
+            throw "The installer SHA-256 sidecar was not generated."
+          }
+          $expectedHash = ((Get-Content -LiteralPath $checksumPath -Raw).Trim() -split '\s+')[0]
+          $actualHash = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash
+          if ($expectedHash -ne $actualHash) {
+            throw "The installer SHA-256 sidecar does not match the installer."
+          }
+      - name: Install and launch Windows application
+        shell: pwsh
+        working-directory: eduescale-desktop
+        run: |
+          $installer = Get-ChildItem ".\dist\installer\EduEscale-Setup-*.exe" -File |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+          $installDirectory = Join-Path $env:RUNNER_TEMP "eduescale-installer-smoke"
+          $install = Start-Process `
+            -FilePath $installer.FullName `
+            -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=$installDirectory") `
+            -Wait `
+            -PassThru
+          if ($install.ExitCode -ne 0) {
+            throw "The EduEscale installer exited with code $($install.ExitCode)."
+          }
+          $guiExecutable = Join-Path $installDirectory "eduescale-gui.exe"
+          $downloaderExecutable = Join-Path $installDirectory "eduescale-downloader\eduescale-downloader.exe"
+          foreach ($file in @($guiExecutable, $downloaderExecutable)) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+              throw "The installed application is missing: $file"
+            }
+          }
+          $guiProcess = Start-Process `
+            -FilePath $guiExecutable `
+            -WorkingDirectory $installDirectory `
+            -PassThru
+          try {
+            Start-Sleep -Seconds 15
+            $guiProcess.Refresh()
+            if ($guiProcess.HasExited) {
+              throw "The installed GUI exited during startup with code $($guiProcess.ExitCode)."
+            }
+          }
+          finally {
+            $guiProcess.Refresh()
+            if (-not $guiProcess.HasExited) {
+              Stop-Process -Id $guiProcess.Id -Force
+            }
           }
       - name: Smoke-test downloader executable
         run: .\dist\eduescale-downloader\eduescale-downloader.exe --help

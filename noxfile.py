@@ -1,3 +1,5 @@
+import hashlib
+import json
 import os
 import shutil
 import tempfile
@@ -16,7 +18,12 @@ MOBILE_ROOT = REPO_ROOT / "eduescale-mobile"
 
 
 def _sync_project(
-    session: Session, project: Path, group: str, *, non_editable: tuple[str, ...] = ()
+    session: Session,
+    project: Path,
+    group: str,
+    *,
+    additional_groups: tuple[str, ...] = (),
+    non_editable: tuple[str, ...] = (),
 ) -> None:
     session.env["UV_PROJECT_ENVIRONMENT"] = session.virtualenv.location
     session.env["UV_PYTHON"] = session.virtualenv.location
@@ -27,9 +34,9 @@ def _sync_project(
         str(project),
         "--locked",
         "--no-default-groups",
-        "--group",
-        group,
     ]
+    for selected_group in (group, *additional_groups):
+        args.extend(("--group", selected_group))
     if non_editable:
         args.append("--no-editable")
         for package in non_editable:
@@ -57,6 +64,160 @@ def _find_inno_compiler() -> str | None:
         if compiler.is_file():
             return str(compiler)
     return None
+
+
+def _sha256_files(paths: tuple[Path, ...] | list[Path]) -> str:
+    digest = hashlib.sha256()
+    for path in sorted(paths):
+        digest.update(path.relative_to(PROJECT_ROOT).as_posix().encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _javascript_lock_digest() -> str:
+    return _sha256_files(
+        [PROJECT_ROOT / "package.json", PROJECT_ROOT / "package-lock.json"]
+    )
+
+
+def _maplibre_build_inputs() -> list[Path]:
+    source_directory = (
+        PROJECT_ROOT / "eduescale" / "gui" / "assets" / "maplibre" / "src"
+    )
+    return [
+        PROJECT_ROOT / "package.json",
+        PROJECT_ROOT / "package-lock.json",
+        PROJECT_ROOT / "scripts" / "maplibre" / "build.mjs",
+        PROJECT_ROOT / "scripts" / "geo" / "build.mjs",
+        PROJECT_ROOT / "scripts" / "geo" / "entry.mjs",
+        *source_directory.glob("*.ts"),
+    ]
+
+
+def _maplibre_build_outputs() -> list[Path]:
+    output_directory = PROJECT_ROOT / ".map-build"
+    generated_directory = output_directory / "generated"
+    return [
+        *(
+            generated_directory / f"{name}.js"
+            for name in (
+                "map-styles",
+                "map-boundaries",
+                "map-layers",
+                "map-schools",
+                "map-travel",
+                "map",
+            )
+        ),
+        output_directory / "eduescale-geo.js",
+    ]
+
+
+def _maplibre_outputs_are_current(
+    marker: Path, input_digest: str, outputs: list[Path]
+) -> bool:
+    try:
+        manifest = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return False
+    if not isinstance(manifest, dict):
+        return False
+    if manifest.get("inputs") != input_digest or not all(
+        output.is_file() for output in outputs
+    ):
+        return False
+    output_digests = {
+        output.relative_to(PROJECT_ROOT).as_posix(): _sha256_files([output])
+        for output in outputs
+    }
+    return manifest.get("outputs") == output_digests
+
+
+def _ensure_javascript_dependencies(session: Session, npm: str) -> None:
+    node_modules = PROJECT_ROOT / "node_modules"
+    marker = node_modules / ".eduescale-lock.sha256"
+    lock_digest = _javascript_lock_digest()
+    required_packages = ("esbuild", "eslint", "typescript", "vitest")
+    if (
+        all((node_modules / package).is_dir() for package in required_packages)
+        and marker.is_file()
+        and marker.read_text(encoding="ascii").strip() == lock_digest
+    ):
+        return
+
+    session.log("Installing JavaScript dependencies from package-lock.json.")
+    session.run(npm, "ci", external=True)
+    marker.write_text(f"{lock_digest}\n", encoding="ascii")
+
+
+def _run_desktop_tests(session: Session) -> None:
+    session.run(
+        "pytest",
+        "tests",
+        "--cov=eduescale",
+        "--cov-report=term-missing",
+        *session.posargs,
+    )
+
+
+def _run_javascript_tests(session: Session, npm: str, *posargs: str) -> None:
+    session.run(
+        npm,
+        "exec",
+        "--",
+        "vitest",
+        "run",
+        "--coverage",
+        *posargs,
+        external=True,
+    )
+
+
+def _write_sha256_sidecar(path: Path) -> None:
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    sidecar = path.with_name(f"{path.name}.sha256")
+    sidecar.write_text(
+        f"{digest.hexdigest()}  {path.name}\n", encoding="ascii", newline="\n"
+    )
+
+
+def _package_windows(session: Session, compiler: str) -> None:
+    session.run(
+        "pyinstaller",
+        "--noconfirm",
+        "--clean",
+        str(PROJECT_ROOT / "packaging" / "eduescale-gui.spec"),
+    )
+    session.run(
+        "pyinstaller",
+        "--noconfirm",
+        "--clean",
+        str(PROJECT_ROOT / "packaging" / "eduescale-downloader.spec"),
+    )
+    version = session.run(
+        "uv",
+        "version",
+        "--short",
+        external=True,
+        silent=True,
+    )
+    if not version or not version.strip():
+        session.error("Could not read the project version with `uv version --short`.")
+    version = version.strip()
+    session.run(
+        compiler,
+        f"/DAppVersion={version}",
+        str(PROJECT_ROOT / "installer" / "eduescale.iss"),
+        external=True,
+    )
+    installer = PROJECT_ROOT / "dist" / "installer" / f"EduEscale-Setup-{version}.exe"
+    if not installer.is_file():
+        session.error(f"The Windows installer was not generated at {installer}.")
+    _write_sha256_sidecar(installer)
 
 
 @session
@@ -87,13 +248,29 @@ def tests_desktop(session: Session) -> None:
     _sync_project(session, PROJECT_ROOT, "test")
     _prepare_maplibre(session)
     _compile_resources(session)
-    session.run(
-        "pytest",
-        "tests",
-        "--cov=eduescale",
-        "--cov-report=term-missing",
-        *session.posargs,
+    _run_desktop_tests(session)
+
+
+@session(default=False)
+def release_desktop(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    compiler = _find_inno_compiler()
+    if compiler is None:
+        session.error(
+            "Inno Setup 6 is required to build the Windows installer. "
+            "Install it and make ISCC.exe available on PATH."
+        )
+    _sync_project(
+        session,
+        PROJECT_ROOT,
+        "test",
+        additional_groups=("build",),
     )
+    npm = _prepare_maplibre(session)
+    _compile_resources(session)
+    _run_desktop_tests(session)
+    _run_javascript_tests(session, npm)
+    _package_windows(session, compiler)
 
 
 @session(default=False)
@@ -136,6 +313,20 @@ def tests_integration(session: Session) -> None:
 
 
 @session(default=False)
+def validate_geo(session: Session) -> None:
+    session.chdir(PROJECT_ROOT)
+    _sync_project(session, PROJECT_ROOT, "test")
+    _prepare_maplibre(session)
+    _compile_resources(session)
+    session.run(
+        "pytest",
+        "tests/integration/infrastructure/test_geo_commands.py",
+        "tests/integration/gui/maps/test_district_map_data.py",
+        *session.posargs,
+    )
+
+
+@session(default=False)
 def benchmarks(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
     _sync_project(session, PROJECT_ROOT, "test")
@@ -152,16 +343,7 @@ def benchmarks(session: Session) -> None:
 def js_tests(session: Session) -> None:
     session.chdir(PROJECT_ROOT)
     npm = _prepare_maplibre(session)
-    session.run(
-        npm,
-        "exec",
-        "--",
-        "vitest",
-        "run",
-        "--coverage",
-        *session.posargs,
-        external=True,
-    )
+    _run_javascript_tests(session, npm, *session.posargs)
 
 
 @session(default=False)
@@ -336,15 +518,31 @@ def _prepare_maplibre(session: Session) -> str:
     npm = shutil.which("npm")
     if npm is None:
         session.error("Node.js/npm is required to build the desktop map scripts.")
-    node_modules = PROJECT_ROOT / "node_modules"
-    if any(
-        not (node_modules / package).is_dir()
-        for package in ("esbuild", "eslint", "typescript", "vitest")
-    ):
-        session.run(npm, "ci", external=True)
+    session.chdir(PROJECT_ROOT)
+    _ensure_javascript_dependencies(session, npm)
     session.run(npm, "run", "typecheck:maplibre", external=True)
-    session.run(npm, "run", "build:maplibre", external=True)
-    session.run(npm, "run", "build:geo", external=True)
+    inputs = _maplibre_build_inputs()
+    outputs = _maplibre_build_outputs()
+    input_digest = _sha256_files(inputs)
+    marker = PROJECT_ROOT / ".map-build" / "build-manifest.json"
+    if not _maplibre_outputs_are_current(marker, input_digest, outputs):
+        session.run(npm, "run", "build:maplibre", external=True)
+        session.run(npm, "run", "build:geo", external=True)
+        output_digests = {
+            output.relative_to(PROJECT_ROOT).as_posix(): _sha256_files([output])
+            for output in outputs
+        }
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(
+            json.dumps(
+                {"inputs": input_digest, "outputs": output_digests},
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    else:
+        session.log("Reusing map scripts built from the current lockfile and sources.")
     return npm
 
 
@@ -383,33 +581,7 @@ def build(session: Session) -> None:
 
     _prepare_maplibre(session)
     _compile_resources(session)
-    session.run(
-        "pyinstaller",
-        "--noconfirm",
-        "--clean",
-        str(PROJECT_ROOT / "packaging" / "eduescale-gui.spec"),
-    )
-    session.run(
-        "pyinstaller",
-        "--noconfirm",
-        "--clean",
-        str(PROJECT_ROOT / "packaging" / "eduescale-downloader.spec"),
-    )
-    version = session.run(
-        "uv",
-        "version",
-        "--short",
-        external=True,
-        silent=True,
-    )
-    if version is None:
-        session.error("Could not read the project version with `uv version --short`.")
-    session.run(
-        compiler,
-        f"/DAppVersion={version.strip()}",
-        str(PROJECT_ROOT / "installer" / "eduescale.iss"),
-        external=True,
-    )
+    _package_windows(session, compiler)
 
 
 @session(default=False)

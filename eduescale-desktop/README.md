@@ -291,6 +291,30 @@ si la huella no coincide o no puede verificarse, pero no bloquean el empaquetado
 El build oficial de Windows
 con Nox lo ejecuta automáticamente en su entorno de empaquetado.
 
+Los artefactos generados tienen ciclos distintos:
+
+| Artefacto | Cómo se genera | Política |
+| --- | --- | --- |
+| `.map-build/` | Scripts npm del mapa y Turf | Intermedio local; está excluido de Git. |
+| `eduescale/gui/resources.rcc` y `resources.build.json` | `scripts.maintenance.compile_resources` | Generados conjuntamente y versionados para que los builds directos de wheel usen recursos actualizados. |
+| `dist/` e `installer/EduEscale-Setup-<versión>.exe` | PyInstaller e Inno Setup | Salidas de distribución; no son fuentes del proyecto. |
+| `installer/EduEscale-Setup-<versión>.exe.sha256` | Nox, después de compilar el instalador | Hash SHA-256 para publicar y verificar junto al instalador. |
+| Datos geográficos publicados en `eduescale/gui/assets/` | Scripts de `scripts/geo/`, después de revisión | Datos de runtime versionados; no se regeneran en el build normal. |
+
+Para ejecutar las pruebas Desktop y JavaScript y luego crear la distribución de
+Windows, usa una única sesión Nox:
+
+```powershell
+uv run --locked --group nox nox -s release_desktop
+```
+
+`build` por sí solo empaqueta, pero no ejecuta las suites de pruebas. Nox instala
+las dependencias JavaScript desde `package-lock.json` cuando cambian los
+manifiestos y reutiliza los scripts compilados solo si sus huellas de entrada y
+salida coinciden. En CI, el job de Windows espera a que finalice correctamente
+la suite Python; además, instala el instalador generado en un directorio limpio,
+verifica su SHA-256 y comprueba que la GUI permanezca activa durante su inicio.
+
 Para crear el paquete fuente y un wheel a partir de él, ejecuta `uv build`
 desde `eduescale-desktop`. El wheel incluye el `resources.rcc` existente.
 
@@ -743,11 +767,17 @@ Las próximas generaciones guardan la huella del GeoPackage y, para plazas, la
 huella de la respuesta Overpass y su fecha OSM cuando está disponible. Si se usa
 una caché antigua sin esa fecha, no se inventa.
 
-Después, recompila los recursos y ejecuta desde la raíz del repositorio
-`uv run --locked --group nox nox -s tests_integration`.
-Entre otras comprobaciones, la suite verifica la procedencia, el índice, las
-plazas y la geometría cuantizada de todas las teselas frente a los límites
-originales. No descarga datos externos.
+Después de publicar los datos y registrar su procedencia, valida la actualización
+desde la raíz del repositorio:
+
+```powershell
+uv run --locked --group nox nox -s validate_geo
+```
+
+La sesión reconstruye los scripts del mapa y `resources.rcc`, y verifica la
+procedencia, el índice, las plazas y la geometría de las teselas frente a los
+límites originales. No descarga datos externos. Para ejecutar además toda la
+integración del proyecto, usa `nox -s tests_integration`.
 
 Los filtros `region_code`, `province_code`, `district_code`, `management` y
 `level` son opcionales. Los valores para gestión son `publica` (ambas gestiones
@@ -970,7 +1000,9 @@ uv run --locked --group nox nox -s build
 
 La carpeta `dist` contendrá las carpetas `eduescale-gui` y `eduescale-downloader`
 con los ejecutables y sus dependencias, y
-`installer\EduEscale-Setup-<versión>.exe`. El instalador coloca ambos componentes
+`installer\EduEscale-Setup-<versión>.exe` junto con su archivo `.sha256`. Publica
+ambos archivos en la GitHub Release; el hash permite comprobar que el instalador
+descargado coincide con el generado. El instalador coloca ambos componentes
 juntos en `Program Files`, crea accesos directos en el menú Inicio y permite
 crear uno en el escritorio. La interfaz usa `QProcess` para iniciar el worker
 de extracción como proceso separado y recibir su progreso; por eso el ejecutable
