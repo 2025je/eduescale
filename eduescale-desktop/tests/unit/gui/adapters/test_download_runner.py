@@ -181,6 +181,7 @@ def test_runner_emits_structured_progress_metrics(application, qtbot):
             unique=48,
             pages=1,
             failed=1,
+            accepted=50,
         )
     ]
     assert signal.args == progress

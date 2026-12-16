@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import EduEscale.Gui.Panels 1.0
+import EduEscale.Gui.Components 1.0
 
 TestCase {
     id: testCase
@@ -30,7 +31,7 @@ TestCase {
         DataSourcePanel {
             width: 600
             windowWidth: 640
-            workflowStep: 0
+            workflowStep: WorkflowStepper.Filters
             viewModel: fakeViewModel
         }
     }
@@ -88,7 +89,7 @@ TestCase {
         fakeViewModel.exportRunning = true
         compare(findChild(panel, "dataSourceCombo").enabled, false)
         compare(findChild(panel, "updateOfflineDatabaseButton").enabled, false)
-        panel.workflowStep = 1
+        panel.workflowStep = WorkflowStepper.Review
         compare(panel.visible, false)
     }
 }

@@ -59,7 +59,7 @@ ApplicationWindow {
     property alias selectedDepartmentCodes: searchConfiguration.selectedDepartmentCodes
     property alias selectedProvinceCodes: searchConfiguration.selectedProvinceCodes
     property alias selectedDistrictCodes: searchConfiguration.selectedDistrictCodes
-    property int workflowStep: 0
+    property int workflowStep: WorkflowStepper.BaseDistrict
     property string schoolWizardState: "starting"
     property var selectedSchoolDetails: ({})
     property alias selectedOfflineSchoolDetails: searchConfiguration.selectedOfflineSchoolDetails
@@ -389,9 +389,10 @@ ApplicationWindow {
         syncTravelDistrictMetrics();
     }
 
-    // El listado queda minimizado: un aviso en el mapa lo abre cuando el usuario quiera.
     function alertTravelSuggestions() {
-        if (!travelDistrictSuggestionsDialog.visible)
+        if (workflowStep === WorkflowStepper.Suggestions)
+            openTravelDistrictSuggestions();
+        else if (!travelDistrictSuggestionsDialog.visible)
             travelSuggestionsAlert = true;
     }
 
@@ -405,6 +406,17 @@ ApplicationWindow {
         travelDistrictSuggestionsDialog.minimized = true;
         travelDistrictSuggestionsDialog.close();
         travelSuggestionsAlert = true;
+    }
+
+    function startDistrictSuggestions() {
+        if (!schoolWizardPage.exportOrigin()) {
+            workflowStep = WorkflowStepper.BaseDistrict
+            return
+        }
+        travelDistrictSuggestionModel.clear()
+        travelSuggestionsAlert = false
+        travelDistrictSuggestionsDialog.errorMessage = ""
+        workflowStep = WorkflowStepper.Suggestions
     }
 
     function fileNameFromUrl(url) {
@@ -421,7 +433,7 @@ ApplicationWindow {
             pendingEduEscaleProtected = false
             pendingEduEscaleCompressed = false
             errorDialog.title = "Selecciona un distrito base"
-            errorDialog.details = "Elige un distrito de origen en el mapa de resultados antes de exportar."
+            errorDialog.details = "Elige un distrito de origen antes de exportar."
             errorDialog.open()
             return
         }
@@ -450,19 +462,23 @@ ApplicationWindow {
     }
 
     function startSchoolSearch() {
+        if (!schoolWizardPage.exportOrigin()) {
+            workflowStep = WorkflowStepper.BaseDistrict
+            return
+        }
         schoolWizardState = "starting"
         selectedSchoolDetails = ({})
         schoolWizardErrorTitle = ""
         schoolWizardErrorDetails = ""
         schoolWizardPage.clearSchoolLocations()
-        workflowStep = 2
+        workflowStep = WorkflowStepper.Searching
         viewModel.startSearch(pendingOutputUrl, pendingSearches)
-        if (!viewModel.operationRunning && workflowStep === 2)
-            workflowStep = 1
+        if (!viewModel.operationRunning && workflowStep === WorkflowStepper.Searching)
+            workflowStep = WorkflowStepper.Review
     }
 
     function returnToSearchConfiguration() {
-        workflowStep = 0
+        workflowStep = WorkflowStepper.Filters
         selectedSchoolDetails = ({})
         schoolWizardState = "starting"
         schoolWizardErrorTitle = ""
@@ -474,7 +490,7 @@ ApplicationWindow {
         pendingOutputUrl = outputUrl
         pendingSearches = selectedFilterSets()
         if (operation === "search") {
-            workflowStep = 1
+            workflowStep = WorkflowStepper.Review
             return
         }
         openPendingConfirmation()
@@ -554,7 +570,7 @@ ApplicationWindow {
 
         SearchActionBar {
             id: searchActionBar
-            visible: window.workflowStep === 0
+            visible: window.workflowStep === WorkflowStepper.Filters
             Layout.fillWidth: true
             viewModel: window.viewModel
             windowWidth: window.width
@@ -563,6 +579,7 @@ ApplicationWindow {
             onSearchRequested: window.requestConfirmation(
                 "search", window.viewModel.defaultOutputUrl
             )
+            onBaseDistrictRequested: window.startDistrictSuggestions()
         }
     }
 
@@ -759,7 +776,7 @@ ApplicationWindow {
     Shortcut {
         objectName: "exportShortcut"
         sequence: "Ctrl+E"
-        enabled: !window.dialogOpen && window.workflowStep === 3
+        enabled: !window.dialogOpen && window.workflowStep === WorkflowStepper.Results
             && window.viewModel.exportsAvailable && !window.viewModel.exportRunning
         onActivated: excelSaveDialog.open()
     }
@@ -768,16 +785,28 @@ ApplicationWindow {
         objectName: "previousStepShortcut"
         sequence: "Alt+Left"
         enabled: !window.dialogOpen
-            && (window.workflowStep === 1 || window.workflowStep === 3)
+            && (window.workflowStep === WorkflowStepper.Suggestions
+                || window.workflowStep === WorkflowStepper.Filters
+                || window.workflowStep === WorkflowStepper.Review
+                || window.workflowStep === WorkflowStepper.Results)
             && !window.viewModel.operationRunning
-        onActivated: window.returnToSearchConfiguration()
+        onActivated: {
+            if (window.workflowStep === WorkflowStepper.Suggestions)
+                window.workflowStep = WorkflowStepper.BaseDistrict
+            else if (window.workflowStep === WorkflowStepper.Filters)
+                window.startDistrictSuggestions()
+            else
+                window.returnToSearchConfiguration()
+        }
     }
 
     Connections {
         target: window.viewModel
 
         function onErrorRaised(title, details) {
-            if (schoolWizardPage.visible && window.workflowStep >= 2) {
+            if (schoolWizardPage.visible
+                    && (window.workflowStep === WorkflowStepper.Searching
+                        || window.workflowStep === WorkflowStepper.Results)) {
                 window.schoolWizardErrorTitle = title
                 window.schoolWizardErrorDetails = details
                 return

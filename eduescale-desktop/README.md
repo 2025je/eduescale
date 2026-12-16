@@ -23,15 +23,12 @@ uv run eduescale-gui
 ```
 
 Se abrirá una ventana con paneles redondeados y superficies adaptadas a los temas
-claro y oscuro para crear combinaciones de ubicación,
-gestión y nivel educativo. La ubicación se puede seleccionar desde la pestaña
-«Mapa» o desde «Por ubicación», que contiene combobox encadenados de departamento,
-provincia y distrito. El mapa muestra todos los distritos y añade sus geometrías
-progresivamente en lotes para quedar interactivo antes de completar la carga.
-Haz clic en los que quieras incluir. Arrastra el mapa para moverlo y usa la rueda
-del ratón para acercar o alejar. En los controles del mapa, **Limpiar distritos**
-quita toda la selección del mapa sin modificar la pestaña «Por ubicación» ni las
-búsquedas guardadas. La búsqueda usa la
+claro y oscuro. Primero se elige el distrito base y se revisan las sugerencias
+de distritos alcanzables. Después se configuran las combinaciones de ubicación,
+gestión y nivel educativo sin mostrar el mapa: se pueden usar las sugerencias o
+los selectores encadenados de departamento, provincia y distrito. El mapa carga
+sus geometrías progresivamente para quedar interactivo antes de completar la carga.
+La búsqueda usa la
 pestaña activa; si no seleccionas una ubicación, cubre todo el país. Cada distrito
 seleccionado se consulta por separado y los colegios repetidos se guardan una
 sola vez. La extracción se ejecuta en
@@ -368,22 +365,13 @@ base y periódicamente mientras la aplicación está abierta. La actualización
 solo se inicia tras confirmarla; en modo offline está deshabilitada. Las bases
 sin fecha válida no generan el recordatorio.
 
-Selecciona la ubicación desde la pestaña «Mapa» o con los tres combobox de
+Selecciona la ubicación desde «Distritos sugeridos» o con los tres combobox de
 departamento, provincia y distrito. Luego elige gestión pública directa, pública
 de gestión privada o privada, y uno o varios niveles: Inicial, Primaria,
 Secundaria, Básica Alternativa, Educación Especial, Superior Pedagógica,
 Superior Artística, Superior Tecnológica o CETPRO.
-Al usar una base offline, la casilla **Mostrar colegios de la base offline**
-del mapa de selección permite mostrar u ocultar sus colegios con coordenadas
-válidas. Está marcada por defecto. Se construye un índice espacial temporal sin
-modificar la base original y se cargan por lotes los colegios de la extensión
-visible. Si hay más de 10 000 colegios en la vista, el mapa pide acercarse antes
-de mostrarlos.
-Haz clic en un colegio para ver su ficha; al hacer clic fuera de los colegios
-puedes seguir seleccionando los límites geográficos. Los
-puntos visibles corresponden a la base completa, antes de aplicar los filtros de
-búsqueda.
-En ambos mapas, **Agrupar colegios** permite activar o desactivar los grupos;
+En el mapa de resultados, haz clic en un colegio para ver su ficha.
+**Agrupar colegios** permite activar o desactivar los grupos;
 está desmarcada por defecto y muestra los puntos individuales.
 La ficha de cada colegio con coordenadas válidas incluye dos códigos QR,
 para abrir su ubicación en Google Maps y Waze desde otro dispositivo. La sección
@@ -393,15 +381,12 @@ conexión. Si faltan coordenadas válidas, la ficha lo indica.
 La ficha también permite copiar la dirección y, al desplegar los QR, las
 coordenadas y los enlaces de Google Maps y Waze.
 En el mapa de resultados, **Mostrar colegios** permite ocultar y volver a
-mostrar los puntos sin eliminar los datos ni las áreas de alcance. En el mapa
-de selección, la casilla de la base offline también puede ocultarlos sin quitar
-el área de alcance.
+mostrar los puntos sin eliminar los datos ni las áreas de alcance.
 
 El **tiempo de viaje** se configura en las capas **Origen** y **Áreas alcanzables**
-(sección «Capas»), para el mapa de selección y el de resultados. El origen siempre es
+(sección «Capas»), en el mapa del distrito base y de resultados. El origen siempre es
 la Plaza de Armas del distrito elegido: se elige un distrito con el botón de la capa
-Origen o con Ctrl/Mayús/Alt + clic sobre el distrito en el mapa. El clic simple solo
-añade o quita el distrito de la selección y no cambia el origen. Los datos salen de `district_plazas.json`
+Origen o con Ctrl/Mayús/Alt + clic sobre el distrito en el mapa. Los datos salen de `district_plazas.json`
 (generado con `scripts/geo/build_district_plazas.py`); solo parte de los distritos
 tienen una plaza real en OpenStreetMap, por eso el origen se elige con este criterio y
 la capa Origen indica cuál se aplicó: (1) una plaza llamada «Plaza de Armas», «Plaza
@@ -515,9 +500,18 @@ solo muestra los niveles presentes en la exportación y relaciona registros con
 código local, ubicación, nombre y gestión coincidentes; no agrupa por nombre
 cuando falta el código local.
 
-Antes de exportar desde la interfaz, pulsa **Elegir distrito base** sobre el
-mapa de resultados y haz clic en un distrito. Sus límites se muestran en el
-mapa. También puedes elegirlo en la capa **Origen**. Se usa su Plaza de Armas
+Al iniciar, pulsa **Elegir distrito base** y selecciona un distrito en el mapa.
+Luego pulsa **Siguiente** en la parte inferior para pasar al segundo paso: la aplicación calcula los
+distritos dentro del área de alcance y muestra una lista que puedes revisar y
+aplicar a los filtros, o posponer antes de continuar.
+También puedes pulsar **Siguiente** con el mapa maximizado.
+El resumen de búsqueda offline cuenta registros; la tabla y el mapa agrupan
+las ofertas que pertenecen a un mismo colegio.
+Los distritos sugeridos no se agregan automáticamente como búsqueda: pulsa
+**Agregar búsqueda** en la configuración, donde no se muestra el mapa, para
+utilizarlos. Puedes volver a las sugerencias y cambiar el distrito base o
+cambiarlo en el mapa de resultados.
+Se usa su Plaza de Armas
 registrada; si no está disponible, se usa una localidad homónima o un punto interior, indicando
 el criterio empleado. Excel y PDF incluyen una lista de colegios ordenados por
 distancia desde ese origen. Puedes elegir línea recta o carretera; para esta

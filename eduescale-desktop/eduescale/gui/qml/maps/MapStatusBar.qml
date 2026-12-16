@@ -22,7 +22,7 @@ Rectangle {
         id: statusText
         objectName: "mapStatusText"
         anchors.centerIn: parent
-        width: Math.min(implicitWidth, bar.parent.width - 40)
+        width: Math.min(implicitWidth, Math.max(0, bar.width - 16))
         elide: Text.ElideRight
         color: EduStyle.Style.textColor
         font.pixelSize: EduStyle.Style.smallFontSize

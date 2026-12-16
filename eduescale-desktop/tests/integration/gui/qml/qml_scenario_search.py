@@ -15,6 +15,7 @@ from PySide6.QtCore import (
 from eduescale.gui.adapters import travel_jobs as travel_time_adapter
 
 from .qml_smoke_common import (
+    WorkflowStep,
     action_bar,
     add_filter_button_label,
     application,
@@ -243,6 +244,9 @@ def run(qtbot):
         )
     view_model.setThemeMode("system")
     review_summary.setProperty("text", original_summary)
+    live_schools_map.setProperty("travelHasOrigin", True)
+    live_schools_map.setProperty("travelOriginDistrict", "Lima · Lima · Lima")
+    live_schools_map.setProperty("travelOriginCriterion", "Plaza de Armas")
     qtbot.waitUntil(lambda: not action_bar.property("visible"))
     with qtbot.waitSignal(download_runner.started, timeout=5000):
         child("startSearchButton").click()
@@ -479,7 +483,7 @@ def run(qtbot):
 
     database_path = Path(sys.argv[2]).parent / "schools.sqlite3"
     download_runner.completed.emit(str(database_path), 1, 1, 1)
-    assert window.property("workflowStep") == 3
+    assert window.property("workflowStep") == WorkflowStep.RESULTS
     quality_summary = child("schoolDataQualitySummary")
     assert quality_summary.property("visible")
     assert "colegios sin coordenadas válidas" in quality_summary.property("text")

@@ -2,6 +2,7 @@ import hashlib
 import json
 
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from scripts.geo import build_district_map
@@ -98,14 +99,21 @@ def test_district_command_requires_geopackage():
     assert "geopackage" in result.output.lower()
 
 
-def test_district_command_help_lists_options():
+@pytest.mark.parametrize("force_color", [False, True])
+def test_district_command_help_lists_options(monkeypatch, force_color):
+    if force_color:
+        monkeypatch.setenv("FORCE_COLOR", "1")
+        monkeypatch.setenv("TERM", "xterm")
+    else:
+        monkeypatch.delenv("FORCE_COLOR", raising=False)
     result = runner.invoke(build_district_map.app, ["--help"])
 
     assert result.exit_code == 0
-    assert "--output" in result.output
-    assert "--hierarchy-output" in result.output
-    assert "--source-version" in result.output
-    assert "--source-date" in result.output
+    help_text = Text.from_ansi(result.output).plain
+    assert "--output" in help_text
+    assert "--hierarchy-output" in help_text
+    assert "--source-version" in help_text
+    assert "--source-date" in help_text
 
 
 def test_district_command_records_explicit_source(tmp_path, monkeypatch):
@@ -342,15 +350,22 @@ def test_boundary_command_honors_output_paths(tmp_path, monkeypatch):
     assert "1 teselas" in result.stdout
 
 
-def test_boundary_command_help_lists_options():
+@pytest.mark.parametrize("force_color", [False, True])
+def test_boundary_command_help_lists_options(monkeypatch, force_color):
     from scripts.geo import build_boundary_tiles
 
+    if force_color:
+        monkeypatch.setenv("FORCE_COLOR", "1")
+        monkeypatch.setenv("TERM", "xterm")
+    else:
+        monkeypatch.delenv("FORCE_COLOR", raising=False)
     result = runner.invoke(build_boundary_tiles.app, ["--help"])
 
     assert result.exit_code == 0
-    assert "Genera los" in result.output
-    assert "--tiles" in result.output
-    assert "--index" in result.output
+    help_text = Text.from_ansi(result.output).plain
+    assert "Genera los" in help_text
+    assert "--tiles" in help_text
+    assert "--index" in help_text
 
 
 @pytest.mark.parametrize("timestamp", ["2026-01-01T10:00:00Z", None])

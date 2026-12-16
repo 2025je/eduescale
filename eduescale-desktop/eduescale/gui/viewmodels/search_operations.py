@@ -377,7 +377,7 @@ class SearchOperationsViewModel(QObject):
         if offline:
             self.status_text = (
                 f"Búsqueda local completada · {records:,} de {total:,} "
-                "colegios coinciden."
+                "registros coinciden."
             )
         else:
             self.status_text = (

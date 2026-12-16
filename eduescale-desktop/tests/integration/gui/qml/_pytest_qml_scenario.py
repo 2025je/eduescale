@@ -30,7 +30,7 @@ def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
         )
         for name in ("districtMapWebView", "liveSchoolsMapWebView"):
             webview = common.window.findChild(common.QObject, name)
-            if name == "liveSchoolsMapWebView" and scenario == "startup":
+            if name == "districtMapWebView" and scenario == "startup":
                 assert webview is None
                 continue
             assert webview is not None
@@ -45,6 +45,11 @@ def test_qml_scenario(qapp, qtbot, qtlog, monkeypatch):
             common.view_model.shutdown()
 
     messages = "\n".join(record.message for record in qtlog.records)
+    assert not any(
+        "LayersPanel.qml:" in record.message
+        and "Unable to assign [undefined] to QString" in record.message
+        for record in qtlog.records
+    )
     if scenario == "offline_launch":
         assert "AJAXError" not in messages
         assert "TypeError" not in messages

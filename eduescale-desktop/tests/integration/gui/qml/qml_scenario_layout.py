@@ -447,12 +447,12 @@ def run(qtbot):
     assert len(qml_value(view_model, "mapProvinceMetadata")) == 196
     expected_district_count = len(qml_value(view_model, "districtCodes"))
     assert qml_value(window, "mapLevel") == "district"
-    assert map_level_label.property("text") == "Selecciona distritos en el mapa"
+    assert map_level_label.property("text") == "Distritos seleccionados"
     assert window.findChild(QObject, "mapAdvanceButton") is None
     assert window.findChild(QObject, "mapBackButton") is None
     wait_for_map_count(qtbot, district_map, expected_district_count)
     assert location_tabs.property("currentIndex") == 0
-    assert map_location_tab.property("text") == "Mapa"
+    assert map_location_tab.property("text") == "Distritos sugeridos"
     assert combo_location_tab.property("text") == "Por ubicación"
     assert map_location_tab_indicator.property("visible")
     assert not combo_location_tab_indicator.property("visible")
@@ -744,13 +744,21 @@ def run(qtbot):
             <= scroll_view.property("contentHeight") + 1
         )
         assert source_bar.property("width") <= searches_card.property("width") + 1
-        assert action_surface.property("height") - review_button_bottom >= 22, (
+        assert action_surface.property("height") - review_button_bottom >= 10, (
             action_surface.property("height"),
             review_button_bottom,
         )
+        back_button = child("backToBaseDistrictButton")
+        back_center = back_button.mapToItem(
+            action_surface, QPointF(0, back_button.height() / 2)
+        ).y()
+        review_center = download_button.mapToItem(
+            action_surface, QPointF(0, download_button.height() / 2)
+        ).y()
+        assert abs(back_center - review_center) <= 1
         assert abs(action_bottom - dashboard_bottom) <= 1
         if height >= 720:
-            assert district_map.property("height") >= 300, (
+            assert district_map.property("height") >= 250, (
                 width,
                 height,
                 district_map.property("height"),

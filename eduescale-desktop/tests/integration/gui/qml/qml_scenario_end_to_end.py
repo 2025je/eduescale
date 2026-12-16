@@ -44,6 +44,10 @@ def run(qtbot):
     child("publicManagement").setProperty("checked", True)
     child("primaryLevel").setProperty("checked", True)
     assert QMetaObject.invokeMethod(window, "addFilterSet")
+    live_schools_map = child("liveSchoolsMap")
+    live_schools_map.setProperty("travelHasOrigin", True)
+    live_schools_map.setProperty("travelOriginDistrict", "Lima · Lima · Lima")
+    live_schools_map.setProperty("travelOriginCriterion", "Plaza de Armas")
     child("scrapeButton").click()
     qtbot.waitUntil(lambda: child("schoolWizardReviewPage").property("visible"))
     with qtbot.waitSignal(download_runner.started, timeout=5000):

@@ -161,7 +161,7 @@ def test_qml_clipboard_and_close_to_tray(qapp, qtbot, qtlog, monkeypatch, tmp_pa
     controller = system_tray.SystemTrayController(qapp, view_model)
     controller.set_window(window)
     assert window.setProperty("trayController", controller)
-    assert window.setProperty("workflowStep", 2)
+    assert window.setProperty("workflowStep", common.WorkflowStep.RESULTS)
     assert window.setProperty(
         "selectedSchoolDetails",
         {

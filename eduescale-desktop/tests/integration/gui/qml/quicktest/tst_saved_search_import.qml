@@ -13,6 +13,8 @@ TestCase {
 
     QtObject {
         id: fakeViewModel
+        signal savedSearchesLoaded(var searches)
+
         function savedSearchKey(search) {
             return search.regionCode + "|" + search.management + "|" + search.level
         }
@@ -45,7 +47,7 @@ TestCase {
 
     function test_mergeRejectsExistingAndIncomingDuplicates() {
         searches.append(search("Original", "15"))
-        panel.mergeImportedSearches([
+        fakeViewModel.savedSearchesLoaded([
             search("Misma búsqueda", "15"),
             search("Nueva", "13"),
             search("Nueva duplicada", "13")

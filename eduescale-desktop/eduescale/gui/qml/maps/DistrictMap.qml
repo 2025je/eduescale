@@ -46,6 +46,7 @@ Rectangle {
     property string appliedBasemapUrl: ""
     readonly property int baseMapStyleCount: 8
     property bool travelEnabled: false
+    property bool fullscreenContinueVisible: false
     property bool controlsExpanded: true
     property bool autoSuggestTravelDistricts: false
     property bool travelSuggestionHandled: false
@@ -165,6 +166,7 @@ Rectangle {
     property real mapMinimumZoom: 0
     readonly property int featureCount: districtCodes.length
     signal districtsSuggested(var suggestions, var parameters, var controller)
+    signal fullscreenContinueRequested()
     signal offlineSchoolVisibilityChanged(bool visible)
     signal offlineSchoolViewportChanged(real west, real south, real east, real north)
     readonly property int expectedFeatureCount: {
@@ -199,7 +201,7 @@ Rectangle {
 
     Component.onCompleted: {
         mapState.restoreState()
-        if (!schoolMode || visible)
+        if (visible)
             ensureWebView()
     }
     function ensureWebView() { webViewRequested = true }
@@ -486,8 +488,7 @@ Rectangle {
             if (travelController)
                 travelController.clearSchoolMetrics()
         } else {
-            if (schoolMode)
-                ensureWebView()
+            ensureWebView()
             scheduleTravel()
         }
     }
@@ -739,6 +740,7 @@ Rectangle {
             root.travelLatitude = Number(latitude)
             root.travelLongitude = Number(longitude)
             root.travelOriginDistrict = String(districtName || "")
+            root.travelOriginCriterion = ""
             root.travelHasOrigin = true
             root.travelError = ""
             if (root.travelController) {
@@ -1047,13 +1049,17 @@ Rectangle {
             anchors.bottom: parent.bottom
             anchors.leftMargin: 8
             anchors.bottomMargin: 34
+            width: fullscreenContinueButton.visible
+                ? Math.min(implicitWidth, Math.max(0, fullscreenContinueButton.x - x - 8))
+                : implicitWidth
         }
 
         MapMeasurePanel {
             map: root
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 72
+            anchors.bottomMargin: fullscreenContinueButton.visible
+                ? 44 + fullscreenContinueButton.height : 72
         }
 
         MapContextMenu {
@@ -1063,11 +1069,13 @@ Rectangle {
         }
 
         MapNavigationControls {
+            id: mapNavigationControls
             map: root
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.rightMargin: 12
-            anchors.bottomMargin: 36
+            anchors.bottomMargin: fullscreenContinueButton.visible
+                ? 44 + fullscreenContinueButton.height : 36
         }
 
         TravelBandsLegend {
@@ -1080,7 +1088,9 @@ Rectangle {
             anchors.rightMargin: 12
             anchors.topMargin: 8
             width: Math.min(205, parent.width - 24)
-            height: Math.min(contentImplicitHeight, Math.max(0, parent.height - y - 36))
+            height: Math.min(contentImplicitHeight, Math.max(0,
+                fullscreenContinueButton.visible ? mapNavigationControls.y - y - 8
+                    : parent.height - y - 36))
         }
 
         Label {
@@ -1144,6 +1154,25 @@ Rectangle {
                     root.cancelTravelDistrictSelection()
                 else
                     root.selectTravelDistrict(true)
+            }
+        }
+
+        StyledButton {
+            id: fullscreenContinueButton
+            objectName: "fullscreenContinueFromBaseDistrictButton"
+            anchors.bottom: parent.bottom
+            anchors.right: parent.right
+            anchors.bottomMargin: 36
+            anchors.rightMargin: 12
+            visible: root.maximized && root.fullscreenContinueVisible
+            enabled: root.mapReady && root.travelHasOrigin
+                && root.travelOriginCriterion.length > 0 && !root.waitingForTravelOrigin
+            z: 5
+            text: "Siguiente"
+            variant: "primary"
+            onClicked: {
+                fullscreenPopup.close()
+                root.fullscreenContinueRequested()
             }
         }
 

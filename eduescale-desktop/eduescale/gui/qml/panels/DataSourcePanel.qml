@@ -13,7 +13,7 @@ Rectangle {
     signal saveOfflineDatabaseRequested
     objectName: "sourceBar"
     Layout.fillWidth: true
-    visible: sourceBar.workflowStep === 0
+    visible: sourceBar.workflowStep === WorkflowStepper.Filters
     implicitHeight: sourceContent.implicitHeight + 20
     radius: EduStyle.Style.cardRadius
     color: EduStyle.Style.surfaceColor
@@ -75,7 +75,8 @@ Rectangle {
             objectName: "offlineDatabaseControls"
             Layout.fillWidth: true
             spacing: 4
-            visible: sourceBar.viewModel.dataSource === "offline" && sourceBar.workflowStep === 0
+            visible: sourceBar.viewModel.dataSource === "offline"
+                && sourceBar.workflowStep === WorkflowStepper.Filters
 
             RowLayout {
                 Layout.fillWidth: true

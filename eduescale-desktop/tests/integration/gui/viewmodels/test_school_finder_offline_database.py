@@ -398,7 +398,7 @@ def test_offline_search_keeps_database_update_statistics(
         str(tmp_path / "filtered.sqlite3"), 2, 1, 0, True
     )
 
-    assert "1 de 2 colegios coinciden" in view_model.statusText
+    assert "1 de 2 registros coinciden" in view_model.statusText
     assert view_model.offlineDatabaseStats == (
         "1 colegio único de 2 resultados · 1 página verificada · actualizada ayer"
     )

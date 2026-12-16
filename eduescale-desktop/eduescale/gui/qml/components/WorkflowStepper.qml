@@ -7,7 +7,18 @@ import EduEscale.Gui.Styles 1.0 as EduStyle
 
 Frame {
     id: root
+    enum WorkflowStep {
+        BaseDistrict,
+        Suggestions,
+        Filters,
+        Review,
+        Searching,
+        Results
+    }
     required property int workflowStep
+    readonly property int phaseIndex: workflowStep === WorkflowStepper.BaseDistrict ? 0
+        : workflowStep === WorkflowStepper.Suggestions ? 1
+        : workflowStep === WorkflowStepper.Filters || workflowStep === WorkflowStepper.Review ? 2 : 3
     objectName: "wizardStepHeader"
     visible: true
     padding: 4
@@ -25,9 +36,9 @@ Frame {
 
         Repeater {
             model: [
-                { label: "Configurar", icon: "tune" },
-                { label: "Revisar", icon: "checklist" },
-                { label: "En curso", icon: "sync" },
+                { label: "Distrito base", icon: "location_on" },
+                { label: "Sugerencias", icon: "search" },
+                { label: "Filtros", icon: "tune" },
                 { label: "Resultados", icon: "map" }
             ]
 
@@ -41,7 +52,7 @@ Frame {
                 Layout.minimumWidth: 0
                 implicitHeight: Math.round(36 * EduStyle.Style.textScale)
                 radius: height / 2
-                color: index === root.workflowStep
+                color: index === root.phaseIndex
                     ? EduStyle.Style.primarySubtleColor : "transparent"
 
                 RowLayout {
@@ -52,16 +63,16 @@ Frame {
 
                     MaterialSymbol {
                         objectName: "workflowStepIcon" + workflowStepDelegate.index
-                        visible: workflowStepDelegate.index >= root.workflowStep
+                        visible: workflowStepDelegate.index >= root.phaseIndex
                         symbolName: workflowStepDelegate.modelData.icon
                         symbolSize: 18
-                        symbolColor: workflowStepDelegate.index <= root.workflowStep
+                        symbolColor: workflowStepDelegate.index <= root.phaseIndex
                             ? EduStyle.Style.primaryColor
                             : EduStyle.Style.mutedTextColor
                     }
 
                     Label {
-                        visible: workflowStepDelegate.index < root.workflowStep
+                        visible: workflowStepDelegate.index < root.phaseIndex
                         text: "✓"
                         color: EduStyle.Style.primaryColor
                         font.pixelSize: 18
@@ -72,11 +83,11 @@ Frame {
                         Layout.fillWidth: true
                         text: workflowStepDelegate.modelData.label
                         elide: Text.ElideRight
-                        color: workflowStepDelegate.index <= root.workflowStep
+                        color: workflowStepDelegate.index <= root.phaseIndex
                             ? EduStyle.Style.primaryEmphasisColor
                             : EduStyle.Style.mutedTextColor
                         font.pixelSize: EduStyle.Style.smallFontSize
-                        font.weight: workflowStepDelegate.index === root.workflowStep
+                        font.weight: workflowStepDelegate.index === root.phaseIndex
                             ? Font.DemiBold : Font.Normal
                     }
                 }

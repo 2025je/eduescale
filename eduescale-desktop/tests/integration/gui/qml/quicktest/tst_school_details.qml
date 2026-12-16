@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import EduEscale.Gui.Components 1.0
 
 TestCase {
     name: "SchoolDetails"
@@ -9,7 +10,7 @@ TestCase {
     property var qrToggle
 
     function init() {
-        schoolWindow.workflowStep = 2
+        schoolWindow.workflowStep = WorkflowStepper.Searching
         verify(testSetup.selectSchool({
             schoolId: "school",
             nombre: "Colegio Ejemplo",

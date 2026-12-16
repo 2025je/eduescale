@@ -18,7 +18,10 @@ Item {
     anchors.top: parent.top
     anchors.topMargin: window.workflowNavigationBottom + 8
     z: 10
-    visible: window.workflowStep >= 2
+    visible: window.workflowStep === WorkflowStepper.BaseDistrict
+        || window.workflowStep === WorkflowStepper.Suggestions
+        || window.workflowStep === WorkflowStepper.Searching
+        || window.workflowStep === WorkflowStepper.Results
     property bool showTable: false
     function saveMapState() { liveSchoolsMap.saveState() }
     function exportOrigin() {
@@ -60,18 +63,18 @@ Item {
             root.showTable = false
             schoolTableView.selectedRow = -1
             root.window.schoolWizardState = "running"
-            root.window.workflowStep = 2
+            root.window.workflowStep = WorkflowStepper.Searching
         }
 
         function onSchoolSearchCompleted() {
             root.window.schoolWizardState = "completed"
-            root.window.workflowStep = 3
+            root.window.workflowStep = WorkflowStepper.Results
             Qt.callLater(liveSchoolsMap.fitSchoolLocations)
         }
 
         function onSchoolSearchStopped(reason) {
             root.window.schoolWizardState = reason
-            root.window.workflowStep = 3
+            root.window.workflowStep = WorkflowStepper.Results
             Qt.callLater(liveSchoolsMap.fitSchoolLocations)
         }
     }
@@ -93,8 +96,12 @@ Item {
                 objectName: "schoolWizardTitle"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: root.window.workflowStep === 2
-                    ? "Paso 3 de 4 · Descarga y mapa"
+                text: root.window.workflowStep === WorkflowStepper.BaseDistrict
+                    ? "Paso 1 de 4 · Elige el distrito base"
+                    : root.window.workflowStep === WorkflowStepper.Suggestions
+                    ? "Paso 2 de 4 · Distritos sugeridos"
+                    : root.window.workflowStep === WorkflowStepper.Searching
+                    ? "Paso 4 de 4 · Búsqueda en curso"
                     : "Paso 4 de 4 · Resultados"
                 color: root.window.textColor
                 font.pixelSize: root.window.appTitleFontSize
@@ -107,7 +114,11 @@ Item {
         Label {
             objectName: "schoolWizardStatusLabel"
             Layout.fillWidth: true
-            text: root.window.workflowStep === 2
+            text: root.window.workflowStep === WorkflowStepper.BaseDistrict
+                ? "Elige el distrito base y pulsa «Siguiente» para continuar."
+                : root.window.workflowStep === WorkflowStepper.Suggestions
+                ? "Revisa los distritos dentro del área de alcance y selecciona los que usarás en los filtros."
+                : root.window.workflowStep === WorkflowStepper.Searching
                 ? root.window.schoolWizardState === "starting"
                     ? "Preparando la búsqueda..."
                     : root.window.viewModel.progressMessage
@@ -126,7 +137,8 @@ Item {
         Label {
             objectName: "schoolDataQualitySummary"
             Layout.fillWidth: true
-            visible: root.window.workflowStep === 3
+            visible: root.window.workflowStep === WorkflowStepper.Searching
+                || root.window.workflowStep === WorkflowStepper.Results
                 && root.window.schoolWizardState === "completed"
             text: root.window.viewModel.schoolDataQualitySummary
             color: root.window.mutedTextColor
@@ -144,7 +156,7 @@ Item {
         StyledProgressBar {
             objectName: "schoolWizardProgress"
             Layout.fillWidth: true
-            visible: root.window.workflowStep === 2
+            visible: root.window.workflowStep === WorkflowStepper.Searching
                 && root.window.viewModel.progressVisible
             from: 0
             to: Math.max(root.window.viewModel.progressMaximum, 1)
@@ -158,6 +170,8 @@ Item {
 
             StyledButton {
                 objectName: "schoolViewMapButton"
+                visible: root.window.workflowStep === WorkflowStepper.Searching
+                    || root.window.workflowStep === WorkflowStepper.Results
                 text: "Mapa"
                 variant: root.showTable ? "secondary" : "primary"
                 onClicked: root.showTable = false
@@ -165,6 +179,7 @@ Item {
 
             StyledButton {
                 objectName: "schoolViewTableButton"
+                visible: root.window.workflowStep === WorkflowStepper.Results
                 text: "Tabla (" + schoolTableView.rows.toLocaleString() + ")"
                 variant: root.showTable ? "primary" : "secondary"
                 onClicked: root.showTable = true
@@ -174,6 +189,9 @@ Item {
 
             StyledButton {
                 objectName: "chooseBaseDistrictButton"
+                visible: root.window.workflowStep === WorkflowStepper.BaseDistrict
+                    || root.window.workflowStep === WorkflowStepper.Searching
+                    || root.window.workflowStep === WorkflowStepper.Results
                 enabled: liveSchoolsMap.mapReady
                 text: liveSchoolsMap.waitingForTravelOrigin ? "Cancelar selección"
                     : liveSchoolsMap.travelHasOrigin && liveSchoolsMap.travelOriginCriterion
@@ -186,18 +204,36 @@ Item {
                         liveSchoolsMap.selectTravelDistrict(true)
                     }
                 }
+
             }
         }
 
         Label {
             objectName: "baseDistrictStatus"
             Layout.fillWidth: true
-            visible: liveSchoolsMap.waitingForTravelOrigin
+            visible: root.window.workflowStep === WorkflowStepper.BaseDistrict
+                || root.window.workflowStep === WorkflowStepper.Suggestions
+                || liveSchoolsMap.waitingForTravelOrigin
                 || (liveSchoolsMap.travelHasOrigin && liveSchoolsMap.travelOriginCriterion.length > 0)
             text: liveSchoolsMap.waitingForTravelOrigin ? "Haz clic dentro de un distrito en el mapa."
+                : !liveSchoolsMap.travelHasOrigin || !liveSchoolsMap.travelOriginCriterion
+                ? "Pulsa «Elegir distrito base» y haz clic en el mapa."
                 : "Distrito base: " + liveSchoolsMap.travelOriginDistrict
                     + " · " + liveSchoolsMap.travelOriginCriterion
+                    + (root.window.workflowStep === WorkflowStepper.BaseDistrict
+                       ? " Pulsa «Siguiente» para continuar." : "")
             color: root.window.textColor
+            wrapMode: Text.WordWrap
+        }
+
+        Label {
+            objectName: "suggestionsStatus"
+            Layout.fillWidth: true
+            visible: root.window.workflowStep === WorkflowStepper.Suggestions && text.length > 0
+            text: !liveSchoolsMap.travelStraightEnabled && !liveSchoolsMap.travelRoadEnabled
+                ? "Activa al menos un área de alcance en las capas del mapa para obtener sugerencias."
+                : liveSchoolsMap.travelError || liveSchoolsMap.travelController.status
+            color: root.window.mutedTextColor
             wrapMode: Text.WordWrap
         }
 
@@ -206,7 +242,8 @@ Item {
             objectName: "liveMapArea"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 300
+            Layout.minimumHeight: root.window.workflowStep === WorkflowStepper.BaseDistrict
+                ? 0 : 300
 
             DistrictMap {
                 id: liveSchoolsMap
@@ -216,7 +253,10 @@ Item {
                 schoolMode: true
                 mapLevel: "district"
                 travelEnabled: true
-                autoSuggestTravelDistricts: root.window.workflowStep === 3
+                fullscreenContinueVisible: root.window.workflowStep === WorkflowStepper.BaseDistrict
+                onFullscreenContinueRequested: root.window.startDistrictSuggestions()
+                autoSuggestTravelDistricts: root.window.workflowStep === WorkflowStepper.Suggestions
+                    || root.window.workflowStep === WorkflowStepper.Results
                 travelController: root.window.viewModel.travelTimes.results
                 basemapController: root.window.viewModel.basemap
                 selectedSchoolForTravel: root.window.selectedSchoolDetails.schoolId !== undefined
@@ -353,7 +393,7 @@ Item {
                 anchors.centerIn: parent
                 visible: liveSchoolsMap.mapReady
                     && liveSchoolsMap.schoolPointCount === 0
-                    && root.window.workflowStep === 2
+                    && root.window.workflowStep === WorkflowStepper.Searching
                 text: "Los colegios con coordenadas aparecerán aquí mientras se descargan."
                 color: root.window.mutedTextColor
                 horizontalAlignment: Text.AlignHCenter
@@ -377,6 +417,8 @@ Item {
         Label {
             objectName: "schoolWizardPointCount"
             Layout.fillWidth: true
+            visible: root.window.workflowStep === WorkflowStepper.Searching
+                || root.window.workflowStep === WorkflowStepper.Results
             text: liveSchoolsMap.schoolPointCount.toLocaleString()
                 + " colegios con coordenadas en el mapa"
             color: root.window.mutedTextColor
@@ -389,8 +431,42 @@ Item {
             Item { Layout.fillWidth: true }
 
             StyledButton {
+                objectName: "continueFromBaseDistrictButton"
+                visible: root.window.workflowStep === WorkflowStepper.BaseDistrict
+                enabled: !liveSchoolsMap.waitingForTravelOrigin
+                    && !!root.exportOrigin()
+                text: "Siguiente"
+                variant: "primary"
+                onClicked: root.window.startDistrictSuggestions()
+            }
+
+            StyledButton {
+                objectName: "backToDistrictBaseButton"
+                visible: root.window.workflowStep === WorkflowStepper.Suggestions
+                text: "Cambiar distrito base"
+                onClicked: root.window.workflowStep = WorkflowStepper.BaseDistrict
+            }
+
+            StyledButton {
+                objectName: "showDistrictSuggestionsButton"
+                visible: root.window.workflowStep === WorkflowStepper.Suggestions
+                text: "Ver distritos sugeridos"
+                onClicked: root.window.openTravelDistrictSuggestions()
+                enabled: root.window.travelDistrictSuggestionModel.count > 0
+                    || root.window.travelSuggestionsAlert
+            }
+
+            StyledButton {
+                objectName: "continueToFiltersButton"
+                visible: root.window.workflowStep === WorkflowStepper.Suggestions
+                text: "Continuar a filtros"
+                variant: "primary"
+                onClicked: root.window.returnToSearchConfiguration()
+            }
+
+            StyledButton {
                 objectName: "schoolWizardCancelButton"
-                visible: root.window.workflowStep === 2
+                visible: root.window.workflowStep === WorkflowStepper.Searching
                 enabled: root.window.viewModel.operationRunning
                     && !root.window.viewModel.cancelRequested
                 text: root.window.viewModel.cancelRequested
@@ -401,7 +477,7 @@ Item {
 
             StyledButton {
                 objectName: "schoolWizardExcelButton"
-                visible: root.window.workflowStep === 3
+                visible: root.window.workflowStep === WorkflowStepper.Results
                     && root.window.viewModel.exportsAvailable
                 text: "Exportar Excel"
                 variant: "secondary"
@@ -410,7 +486,7 @@ Item {
 
             StyledButton {
                 objectName: "schoolWizardPdfButton"
-                visible: root.window.workflowStep === 3
+                visible: root.window.workflowStep === WorkflowStepper.Results
                     && root.window.viewModel.exportsAvailable
                 text: "Exportar PDF"
                 variant: "secondary"
@@ -419,7 +495,7 @@ Item {
 
             StyledButton {
                 objectName: "schoolWizardEduEscaleButton"
-                visible: root.window.workflowStep === 3
+                visible: root.window.workflowStep === WorkflowStepper.Results
                     && root.window.viewModel.exportsAvailable
                 text: "Exportar .eduescale"
                 variant: "secondary"
@@ -428,7 +504,7 @@ Item {
 
             StyledButton {
                 objectName: "schoolWizardCloseButton"
-                visible: root.window.workflowStep === 3
+                visible: root.window.workflowStep === WorkflowStepper.Results
                 text: "Volver a búsquedas"
                 variant: "primary"
                 onClicked: root.window.returnToSearchConfiguration()

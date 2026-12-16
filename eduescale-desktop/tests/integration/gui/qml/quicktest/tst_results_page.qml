@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import EduEscale.Gui.Components 1.0
 
 TestCase {
     name: "ResultsPage"
@@ -8,7 +9,7 @@ TestCase {
     property var page
 
     function init() {
-        schoolWindow.workflowStep = 2
+        schoolWindow.workflowStep = WorkflowStepper.Searching
         schoolWindow.schoolWizardState = "starting"
         page = findChild(schoolWindow, "schoolWizardPage")
         verify(page !== null)
@@ -35,10 +36,10 @@ TestCase {
     function test_runningAndCancelledStatus() {
         var title = findChild(page, "schoolWizardTitle")
         var status = findChild(page, "schoolWizardStatusLabel")
-        verify(title.text.indexOf("Paso 3") >= 0)
+        verify(title.text.indexOf("Paso 4") >= 0)
         verify(status.text.indexOf("Preparando") >= 0)
         schoolWindow.schoolWizardState = "cancelled"
-        schoolWindow.workflowStep = 3
+        schoolWindow.workflowStep = WorkflowStepper.Results
         verify(title.text.indexOf("Paso 4") >= 0)
         verify(status.text.indexOf("cancelada") >= 0)
         compare(findChild(page, "schoolWizardProgress").visible, false)

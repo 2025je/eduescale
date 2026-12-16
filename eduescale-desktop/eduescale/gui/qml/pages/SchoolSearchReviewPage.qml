@@ -15,7 +15,7 @@ Item {
     anchors.top: parent.top
     anchors.topMargin: root.window.workflowNavigationBottom + 8
     z: 10
-    visible: window.workflowStep === 1
+    visible: window.workflowStep === WorkflowStepper.Review
 
     Rectangle {
         anchors.fill: parent
@@ -34,7 +34,7 @@ Item {
                 objectName: "reviewTitle"
                 Layout.fillWidth: true
                 Layout.minimumWidth: 0
-                text: "Paso 2 de 4 · Revisar búsqueda"
+                text: "Paso 3 de 4 · Revisar búsqueda"
                 color: root.window.textColor
                 font.pixelSize: root.window.appTitleFontSize
                 font.weight: Font.DemiBold

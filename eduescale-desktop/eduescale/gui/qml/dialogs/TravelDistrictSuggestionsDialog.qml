@@ -219,6 +219,7 @@ StyledDialog {
         RowLayout {
             objectName: "travelDistrictSuggestionTableHeader"
             Layout.fillWidth: true
+            Layout.rightMargin: suggestionScrollBar.visible ? suggestionScrollBar.width + 4 : 0
             visible: root.host.travelDistrictSuggestionModel.count > 0
             spacing: 6
 
@@ -340,9 +341,11 @@ StyledDialog {
             spacing: 2
             delegate: RowLayout {
                 id: suggestionDelegate
+                objectName: "travelDistrictSuggestionDelegate"
                 required property int index
                 required property var model
                 width: ListView.view.width
+                    - (suggestionScrollBar.visible ? suggestionScrollBar.width + 4 : 0)
                 spacing: 6
 
                 StyledCheckBox {
@@ -384,6 +387,11 @@ StyledDialog {
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }
+            }
+            ScrollBar.vertical: StyledScrollBar {
+                id: suggestionScrollBar
+                objectName: "travelDistrictSuggestionScrollBar"
+                policy: ScrollBar.AsNeeded
             }
         }
 

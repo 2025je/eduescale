@@ -10,9 +10,10 @@ ColumnLayout {
     property var viewModel: null
     required property int windowWidth
     required property int searchCount
-    property int workflowStep: 0
+    property int workflowStep: WorkflowStepper.Filters
 
     signal searchRequested()
+    signal baseDistrictRequested()
 
     Shortcut {
         objectName: "reviewSearchShortcut"
@@ -42,12 +43,12 @@ ColumnLayout {
             anchors.leftMargin: 20
             anchors.rightMargin: 20
             anchors.topMargin: 10
-            anchors.bottomMargin: 24
+            anchors.bottomMargin: 12
             spacing: 4
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: root.workflowStep === 0
+                visible: root.workflowStep === WorkflowStepper.Filters
                     && (root.viewModel == null || !root.viewModel.operationRunning)
                 spacing: 6
 
@@ -76,8 +77,10 @@ ColumnLayout {
                 Layout.preferredHeight: 8
                 visible: root.viewModel != null
                     && root.viewModel.progressVisible
-                    && (root.workflowStep >= 2
-                        || (root.workflowStep === 0 && root.viewModel.operationRunning))
+                    && (root.workflowStep === WorkflowStepper.Searching
+                        || root.workflowStep === WorkflowStepper.Results
+                        || (root.workflowStep === WorkflowStepper.Filters
+                            && root.viewModel.operationRunning))
                 from: 0
                 to: root.viewModel != null
                     ? Math.max(root.viewModel.progressMaximum, 1) : 1
@@ -88,8 +91,9 @@ ColumnLayout {
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: root.workflowStep >= 2
-                    || (root.workflowStep === 0 && root.viewModel != null
+                visible: root.workflowStep === WorkflowStepper.Searching
+                    || root.workflowStep === WorkflowStepper.Results
+                    || (root.workflowStep === WorkflowStepper.Filters && root.viewModel != null
                         && root.viewModel.operationRunning)
                 spacing: 6
 
@@ -128,19 +132,30 @@ ColumnLayout {
                 rowSpacing: 8
 
                 StyledButton {
+                    objectName: "backToBaseDistrictButton"
+                    visible: root.workflowStep === WorkflowStepper.Filters
+                        && root.viewModel != null && !root.viewModel.operationRunning
+                    enabled: root.viewModel != null && !root.viewModel.exportRunning
+                    text: "Volver a sugerencias"
+                    Layout.columnSpan: Math.floor(actionButtons.columns / 2)
+                    Layout.fillWidth: true
+                    onClicked: root.baseDistrictRequested()
+                }
+
+                StyledButton {
                     id: reviewButton
                     objectName: "scrapeButton"
                     labelObjectName: "scrapeButtonLabel"
                     variant: "primary"
                     iconSize: EduStyle.Style.bodyFontSize + 8
-                    Layout.columnSpan: actionButtons.columns
+                    Layout.columnSpan: Math.ceil(actionButtons.columns / 2)
                     Layout.fillWidth: true
                     Layout.minimumHeight: EduStyle.Style.actionButtonHeight
                     implicitHeight: EduStyle.Style.actionButtonHeight + 2
                     font.pixelSize: EduStyle.Style.bodyFontSize
                     padding: 8
                     visible: root.viewModel != null
-                        && root.workflowStep === 0
+                        && root.workflowStep === WorkflowStepper.Filters
                         && !root.viewModel.operationRunning
                     iconName: "search"
                     text: root.viewModel == null ? "Revisar búsqueda"
@@ -173,14 +188,15 @@ ColumnLayout {
                     font.pixelSize: EduStyle.Style.bodyFontSize
                     padding: 8
                     visible: root.viewModel != null
-                        && (root.workflowStep === 0 || root.workflowStep === 2)
+                        && (root.workflowStep === WorkflowStepper.Filters
+                            || root.workflowStep === WorkflowStepper.Searching)
                         && root.viewModel.operationRunning
                     enabled: root.viewModel != null
                         && !root.viewModel.cancelRequested
                     iconName: "cancel"
                     text: root.viewModel != null && root.viewModel.cancelRequested
                         ? "Cancelando..."
-                        : root.workflowStep === 0 ? "Cancelar actualización" : "Cancelar"
+                        : root.workflowStep === WorkflowStepper.Filters ? "Cancelar actualización" : "Cancelar"
                     onClicked: root.viewModel.cancelOperation()
                 }
 

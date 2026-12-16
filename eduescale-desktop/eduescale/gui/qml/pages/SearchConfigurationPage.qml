@@ -409,6 +409,15 @@ ScrollView {
         width: filterScrollView.availableWidth
         spacing: 10
 
+        Label {
+            objectName: "filtersStepTitle"
+            Layout.fillWidth: true
+            text: "Paso 3 de 4 · Filtros"
+            color: filterScrollView.window.textColor
+            font.pixelSize: filterScrollView.window.sectionTitleFontSize
+            font.weight: Font.DemiBold
+        }
+
         GridLayout {
             id: searchWorkspace
             objectName: "searchWorkspace"
@@ -483,7 +492,7 @@ ScrollView {
                                     objectName: "mapLocationTab"
                                     labelObjectName: "mapLocationTabLabel"
                                     indicatorObjectName: "mapLocationTabIndicator"
-                                    text: "Mapa"
+                                    text: "Distritos sugeridos"
                                     width: (locationTabs.availableWidth - locationTabs.spacing) / 2
                                 }
                                 StyledTabButton {
@@ -520,7 +529,7 @@ ScrollView {
                                             Layout.fillWidth: true
                                             color: filterScrollView.window.textColor
                                             font.weight: Font.DemiBold
-                                            text: "Selecciona distritos en el mapa"
+                                            text: "Distritos seleccionados"
                                         }
                                     }
 
@@ -528,10 +537,11 @@ ScrollView {
                                         id: districtMap
                                         stateStore: filterScrollView.viewModel
                                         objectName: "districtMap"
+                                        visible: false
                                         schoolOverlayControl: filterScrollView.viewModel.dataSource === "offline"
                                         schoolOverlay: filterScrollView.viewModel.dataSource === "offline" && districtMap.schoolLocationsVisible
                                         travelEnabled: true
-                                        autoSuggestTravelDistricts: true
+                                        autoSuggestTravelDistricts: false
                                         travelController: filterScrollView.viewModel.travelTimes.offline
                                         basemapController: filterScrollView.viewModel.basemap
                                         selectedSchoolForTravel: filterScrollView.selectedOfflineSchoolDetails.schoolId !== undefined ? filterScrollView.selectedOfflineSchoolDetails : null
@@ -566,14 +576,67 @@ ScrollView {
                                                 filterScrollView.selectedOfflineSchoolDetails = details;
                                         }
                                         onOfflineSchoolVisibilityChanged: function (visible) {
-                                            filterScrollView.viewModel.setOfflineMapVisible(visible);
+                                            filterScrollView.viewModel.setOfflineMapVisible(districtMap.visible && visible);
                                         }
                                         onOfflineSchoolViewportChanged: function (west, south, east, north) {
-                                            filterScrollView.viewModel.setOfflineMapViewport(west, south, east, north);
+                                            if (districtMap.visible)
+                                                filterScrollView.viewModel.setOfflineMapViewport(west, south, east, north);
                                         }
+                                        onVisibleChanged: filterScrollView.viewModel.setOfflineMapVisible(
+                                            visible && districtMap.schoolLocationsVisible)
                                         Component.onCompleted: Qt.callLater(function () {
-                                            filterScrollView.viewModel.setOfflineMapVisible(districtMap.schoolLocationsVisible);
+                                            filterScrollView.viewModel.setOfflineMapVisible(
+                                                districtMap.visible && districtMap.schoolLocationsVisible);
                                         })
+                                    }
+
+                                    ListView {
+                                        objectName: "selectedDistrictList"
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        clip: true
+                                        model: filterScrollView.selectedDistrictCodes
+                                        delegate: RowLayout {
+                                            id: selectedDistrictDelegate
+                                            objectName: "selectedDistrictDelegate"
+                                            required property string modelData
+                                            width: ListView.view.width
+                                                - (selectedDistrictScrollBar.visible
+                                                   ? selectedDistrictScrollBar.width + 4 : 0)
+
+                                            Label {
+                                                Layout.fillWidth: true
+                                                wrapMode: Text.WordWrap
+                                                text: {
+                                                    let info = filterScrollView.viewModel.mapDistrictProperties(selectedDistrictDelegate.modelData)
+                                                    return info ? [info.district, info.province, info.department].filter(Boolean).join(" · ")
+                                                        : selectedDistrictDelegate.modelData
+                                                }
+                                            }
+                                            StyledButton {
+                                                objectName: "removeSuggestedDistrictButton"
+                                                text: "Quitar"
+                                                Accessible.name: "Quitar distrito " + selectedDistrictDelegate.modelData
+                                                onClicked: {
+                                                    let codes = filterScrollView.selectedDistrictCodes.slice()
+                                                    codes.splice(codes.indexOf(selectedDistrictDelegate.modelData), 1)
+                                                    filterScrollView.updateMapSelection("district", codes)
+                                                }
+                                            }
+                                        }
+                                        ScrollBar.vertical: StyledScrollBar {
+                                            id: selectedDistrictScrollBar
+                                            objectName: "selectedDistrictScrollBar"
+                                            policy: ScrollBar.AsNeeded
+                                        }
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        visible: filterScrollView.selectedDistrictCodes.length === 0
+                                        text: "No hay distritos seleccionados. Vuelve a sugerencias o elige una ubicación."
+                                        wrapMode: Text.WordWrap
+                                        color: filterScrollView.window.mutedTextColor
                                     }
 
                                     Loader {

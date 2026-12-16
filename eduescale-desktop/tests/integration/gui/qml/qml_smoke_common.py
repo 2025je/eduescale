@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import time
+from enum import IntEnum
 from pathlib import Path
 
 from packaging.version import Version
@@ -46,6 +47,15 @@ from eduescale.gui.viewmodels.updates import DesktopRelease
 from eduescale.infrastructure.persistence.local_database import (
     SqliteOfflineDatabaseRepository,
 )
+
+
+class WorkflowStep(IntEnum):
+    BASE_DISTRICT = 0
+    SUGGESTIONS = 1
+    FILTERS = 2
+    REVIEW = 3
+    SEARCHING = 4
+    RESULTS = 5
 
 
 def contrast_ratio(first, second):
@@ -206,6 +216,8 @@ assert engine.rootObjects(), (
     "\n".join(warning.toString() for warning in qml_warnings) or "Main.qml did not load"
 )
 window = engine.rootObjects()[0]
+if os.environ.get("EDUESCALE_QML_SCENARIO") != "startup":
+    assert window.setProperty("workflowStep", WorkflowStep.FILTERS)
 
 
 def child(name):
@@ -235,11 +247,22 @@ def instrument_map(webview):
     assert not expression.hasError(), expression.error().toString()
 
 
-instrument_map(child("districtMapWebView"))
-assert window.findChild(QObject, "liveSchoolsMapWebView") is None
 if os.environ.get("EDUESCALE_QML_SCENARIO") != "startup":
-    assert QMetaObject.invokeMethod(child("liveSchoolsMap"), "ensureWebView")
-    instrument_map(child("liveSchoolsMapWebView"))
+    assert QMetaObject.invokeMethod(child("districtMap"), "ensureWebView")
+    instrument_map(child("districtMapWebView"))
+assert QMetaObject.invokeMethod(child("liveSchoolsMap"), "ensureWebView")
+instrument_map(child("liveSchoolsMapWebView"))
+if os.environ.get("EDUESCALE_QML_SCENARIO") != "startup":
+    # Legacy map component scenarios exercise it independently of the filter UI.
+    for item, expression_text in (
+        (child("districtMap"), "visible = true"),
+        (child("selectedDistrictList"), "visible = false"),
+    ):
+        expression = QQmlExpression(
+            QQmlEngine.contextForObject(item), item, expression_text
+        )
+        expression.evaluate()
+        assert not expression.hasError(), expression.error().toString()
 
 
 def open_travel_settings(map_item, key="reach"):
@@ -532,8 +555,12 @@ department_combo = child("departmentCombo")
 province_combo = child("provinceCombo")
 district_combo = child("districtCombo")
 selected_district_count = child("selectedDistrictCountLabel")
-district_webview = child("districtMapWebView")
-map_profile = district_webview.property("profile")
+district_webview = (
+    child("districtMapWebView")
+    if os.environ.get("EDUESCALE_QML_SCENARIO") != "startup"
+    else None
+)
+map_profile = district_webview.property("profile") if district_webview else None
 map_level_label = child("mapLevelLabel")
 map_style_selector = district_map.property("mapStyleSelector")
 clear_criteria_selection_button = child("clearCriteriaSelectionButton")

@@ -36,6 +36,9 @@ def test_qml_with_qt_quick_test(tmp_path):
         else ""
     )
     assert result.returncode == 0, f"{report}\n{result.stdout}\n{result.stderr}"
+    assert 'Detected function "onSavedSearchesLoaded"' not in (
+        report + result.stdout + result.stderr
+    ), report
     for error in WEBENGINE_CACHE_ERRORS:
         assert error not in result.stdout + result.stderr, (
             f"{result.stdout}\n{result.stderr}"

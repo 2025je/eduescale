@@ -282,6 +282,7 @@ ColumnLayout {
 
         delegate: Item {
             id: entry
+            objectName: "layerTreeEntry"
             required property TreeView treeView
             required property int row
             required property bool isTreeNode
@@ -375,8 +376,19 @@ ColumnLayout {
 
                 Label {
                     id: dragHandle
-                    text: entry.nodeKind === "group"
-                        ? panel.kindGlyphs.group : panel.kindGlyphs[entry.nodeGeometry]
+                    objectName: "layerGeometryGlyph"
+                    text: {
+                        if (entry.nodeKind === "group")
+                            return panel.kindGlyphs.group
+                        if (!entry.nodeGeometry)
+                            return ""
+                        const glyph = panel.kindGlyphs[entry.nodeGeometry]
+                        if (entry.nodeGeometry === "group" || typeof glyph !== "string") {
+                            console.warn("Geometría de capa no reconocida: " + entry.nodeGeometry)
+                            return "?"
+                        }
+                        return glyph
+                    }
                     color: entry.nodeEffectiveVisible
                         ? EduStyle.Style.textColor : EduStyle.Style.mutedTextColor
                     Layout.preferredWidth: 22

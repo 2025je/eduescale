@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import EduEscale.Gui.Components 1.0
 
 TestCase {
     name: "SearchConfiguration"
@@ -91,7 +92,7 @@ TestCase {
         selectCriteria()
         addButton.click()
         reviewButton.click()
-        compare(schoolWindow.workflowStep, 1)
+        compare(schoolWindow.workflowStep, WorkflowStepper.Review)
         var reviewPage = findChild(schoolWindow, "schoolWizardReviewPage")
         tryCompare(reviewPage, "visible", true)
         var summary = findChild(schoolWindow, "searchReviewSummary").text
@@ -99,7 +100,7 @@ TestCase {
         verify(summary.indexOf("primaria") >= 0)
 
         findChild(schoolWindow, "backToSearchButton").click()
-        compare(schoolWindow.workflowStep, 0)
+        compare(schoolWindow.workflowStep, WorkflowStepper.Filters)
         compare(searches.count, 1)
         compare(reviewButton.enabled, true)
     }
